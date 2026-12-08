@@ -66,6 +66,8 @@ if(WIN32)
   target_sources(bicho_core PRIVATE src/os/win32/window_win32.cpp)
   target_link_libraries(bicho_core PUBLIC gdi32 user32 shell32)
   set(GUI_RC src/app/bicho.rc)
+  # El .rc incluye el ícono: si cambia el .ico hay que recompilarlo.
+  set_source_files_properties(src/app/bicho.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/assets/gen/bicho.ico")
 else()
   find_package(X11 REQUIRED)
   target_sources(bicho_core PRIVATE src/os/posix/window_x11.cpp)

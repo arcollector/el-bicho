@@ -262,11 +262,14 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   AdjustWindowRectEx(&r, kStyle, FALSE, kExStyle);
   int ow = r.right - r.left, oh = r.bottom - r.top;
 
-  // Centrada en el área de trabajo.
+  // Centrada en el área de trabajo. En pantallas chicas (800x600, 1024x768) se achica para entrar.
   RECT work;
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-  int x = work.left + ((work.right - work.left) - ow) / 2;
-  int y = work.top + ((work.bottom - work.top) - oh) / 2;
+  int ww = work.right - work.left, wh = work.bottom - work.top;
+  if (ow > ww) ow = ww;
+  if (oh > wh) oh = wh;
+  int x = work.left + (ww - ow) / 2;
+  int y = work.top + (wh - oh) / 2;
 
   std::wstring title = widen(title_utf8);
   g_hwnd = CreateWindowExW(kExStyle, wc.lpszClassName, title.c_str(), kStyle, x, y, ow, oh, nullptr, nullptr,

@@ -391,6 +391,9 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   if (DefaultDepth(g_dpy, scr) < 24) return 2;
 
   int sw = DisplayWidth(g_dpy, scr), sh = DisplayHeight(g_dpy, scr);
+  // En pantallas chicas se achica para entrar (el gestor de ventanas agrega el marco).
+  if (w > sw) w = sw;
+  if (h > sh - 40) h = sh - 40;
   g_w = w;
   g_h = h;
   g_win = XCreateSimpleWindow(g_dpy, RootWindow(g_dpy, scr), (sw - w) / 2, (sh - h) / 2, w, h, 0, 0, 0);

@@ -9,3 +9,11 @@
 
 // En Windows, mbedTLS usa gmtime_s, que el msvcrt.dll de XP no exporta. Va una propia.
 #define MBEDTLS_PLATFORM_GMTIME_R_ALT
+
+// Con MinGW, mbedTLS arma su propio snprintf encima de vsnprintf_s, que el msvcrt.dll de XP
+// tampoco exporta (el .exe ni arrancaba: STATUS_ENTRYPOINT_NOT_FOUND). Se usan las versiones
+// de MinGW, que quedan dentro del .exe y siguen C99.
+#if defined(__MINGW32__)
+#define MBEDTLS_PLATFORM_SNPRINTF_MACRO __mingw_snprintf
+#define MBEDTLS_PLATFORM_VSNPRINTF_MACRO __mingw_vsnprintf
+#endif

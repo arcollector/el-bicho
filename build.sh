@@ -34,7 +34,9 @@ case "$TARGET" in
            echo "$n: $(wc -l < tools/xp_exports/$n.txt) funciones"
          done' ;;
   test-x11) run "LANG=C.UTF-8 sh tools/test_x11.sh" ;;
+  # Corre en el host, no en Docker: maneja la VM de VirtualBox con XP (ver tools/test_xp.ps1).
+  test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
   shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
-  *) echo "uso: $0 [xp|linux|all|test|test-x11|assets|xp-exports|shell]"; exit 1 ;;
+  *) echo "uso: $0 [xp|linux|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
 esac

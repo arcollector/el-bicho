@@ -17,7 +17,14 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - La ventana anda en Windows 10 (el `.exe` de XP) y en Linux/X11 (probada en Xvfb, sin gestor de ventanas). **Cambio (2026-12-08):** la barra de título dibujada por nosotros se reemplazó por el **marco nativo del sistema** (título, minimizar, maximizar, cerrar, bordes): Luna en XP, el de Windows 10, y el del gestor de ventanas en Linux. En Windows 10 y en GNOME la barra se pone oscura con el tema oscuro (`DwmSetWindowAttribute`, cargada a mano porque XP no tiene `dwmapi.dll`; `_GTK_THEME_VARIANT` en X11).
 - `bicho-cli ping-llm`: TLS 1.3 con verificación de certificados contra OpenAI, OpenRouter y Anthropic, desde el `.exe` de XP y desde Linux.
 
-**Pendiente de la fase 1:** correr `bicho.exe` y `bicho-cli.exe ping-llm` en la VM con XP SP3, copiar sus DLLs a `tools/xp_dlls/` y correr `./build.sh xp-exports`. Probar arrastrar, redimensionar y maximizar en un escritorio Linux de verdad.
+**Probado en XP (2026-12-08)**, en una VM de VirtualBox (`bicho-xp`) con "Windows XP Professional SP3 Integral Edition 2019", que **no es un XP original**: trae actualizaciones integradas.
+- La primera corrida falló: `bicho-cli.exe` no arrancaba (STATUS_ENTRYPOINT_NOT_FOUND) porque mbedTLS usaba `_vsnprintf_s`, que el `msvcrt.dll` de XP no tiene. Se arregló en `mbedtls_user_config.h` (usa `__mingw_snprintf`). La lista negra no la tenía: por eso hacen falta las listas reales.
+- Las listas de funciones de XP (`tools/xp_exports/`) salen de las DLLs de esa VM. Como es un XP actualizado, pueden tener funciones de más; cuando haya un XP SP3 original conviene regenerarlas.
+- En XP andan `bicho-cli selftest`, `bench` (con 300 mensajes: 6 ms el diagramado de todo, 1,3 ms un cuadro con scroll o arrastrando selección) y `ping-llm` (TLS 1.3 contra OpenAI, OpenRouter y Anthropic). `bicho.exe` abre con el marco de XP, en 800x600 (la ventana se achica para entrar) y en 1280x800.
+- El ícono no se veía en XP: el `.ico` tenía las imágenes en PNG, que XP no lee. Ahora va en BMP.
+- `./build.sh test-xp` (`tools/test_xp.ps1`) prueba todo eso solo, desde el host: copia los `.exe` a la VM, corre `bicho-cli --version`, `selftest`, `bench` y `ping-llm`, abre `bicho.exe` a 800x600 y 1280x800 y guarda capturas en `out/test-xp/`. Sale con error si algo falla, así sirve para integración continua. Necesita VirtualBox y la VM `bicho-xp` (usuario `Admin`; contraseña en `BICHO_XP_PASSWORD`, o `bicho`).
+
+**Pendiente de la fase 1:** probar arrastrar, redimensionar y maximizar en un escritorio Linux de verdad.
 
 **Cambios respecto del plan original (ya reflejados en el código):**
 - El contenedor no trae Wine: los `.exe` se prueban directo en Windows (la máquina de desarrollo y la VM con XP).
@@ -35,7 +42,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - Fuentes nuevas: DM Sans 14/700 y 16/700 para las negritas.
 
 **Pendiente de la fase 2:**
-- Correr `bicho.exe` y `bicho-cli.exe bench` en la VM con XP (rendimiento real, y `WM_CHAR` con el teclado en español de XP).
+- Escribir con el teclado en español en la VM con XP (`WM_CHAR` con teclas muertas), y probar selección y portapapeles a mano ahí.
 - Probar las teclas muertas en un escritorio Linux de verdad. `xdotool` manda los caracteres ya compuestos, así que en Xvfb no se prueba la composición.
 - `jobs.cpp` (cola de tareas en segundo plano). Recién hace falta con el escáner (fase 3) y el LLM (fase 5).
 - Los links `bicho:artista/...` y `bicho:play/...`: solo andan `https://`, `bicho:ajustes` y `bicho:abrir/<carpeta>`. Los otros necesitan el índice (fase 3) y el reproductor (fase 4).

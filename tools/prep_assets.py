@@ -2,7 +2,7 @@
 
 - Material Symbols: el TTF original pesa ~10 MB. Se fija la instancia por defecto
   (wght 400, FILL 0, GRAD 0, opsz 20) y se recorta a los íconos que usa el bicho.
-- Logo: del PNG de 1024x1024 del mock salen logo_64.png (para la barra) y bicho.ico (16/32/48).
+- Logo: del PNG de 1024x1024 del mock sale bicho.ico (16/32/48, en BMP para que XP lo lea).
 """
 import os
 from fontTools.ttLib import TTFont
@@ -67,9 +67,9 @@ def dmsans():
 
 def logo():
     img = Image.open(os.path.join(ROOT, "assets", "logo.png")).convert("RGBA")
-    img.resize((64, 64), Image.LANCZOS).save(os.path.join(OUT, "logo_64.png"))
-    img.save(os.path.join(OUT, "bicho.ico"), sizes=[(16, 16), (32, 32), (48, 48)])
-    print("logo_64.png, bicho.ico")
+    # XP no sabe leer íconos guardados como PNG (eso es de Vista en adelante): van en BMP.
+    img.save(os.path.join(OUT, "bicho.ico"), sizes=[(16, 16), (32, 32), (48, 48)], bitmap_format="bmp")
+    print("bicho.ico")
 
 
 if __name__ == "__main__":

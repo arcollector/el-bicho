@@ -8,3 +8,6 @@ tools/xp_dlls/*.DLL
 # Editores
 .vscode/
 *.swp
+
+# ISOs y otras cosas grandes que no van al repo
+trash/
