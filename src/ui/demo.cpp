@@ -1,0 +1,107 @@
+// Datos de muestra para la fase 2 (y para render-mock). Después esto sale de la base y del LLM.
+#include <string>
+
+#include "ui/ui.h"
+
+namespace {
+
+Message user(const std::string& t) {
+  Message m;
+  m.kind = Message::User;
+  m.src = t;
+  return m;
+}
+
+Message bicho(const std::string& t) {
+  Message m;
+  m.kind = Message::Bicho;
+  m.src = t;
+  return m;
+}
+
+Message tracks(std::vector<std::string> t, int mode = 0) {
+  Message m;
+  m.kind = Message::Tracks;
+  m.tracks = std::move(t);
+  m.mode = mode;
+  return m;
+}
+
+void field(TextEdit& f, const TextStyle& st, const std::string& text, bool prompt = false) {
+  f.style = st;
+  f.wrap = prompt;
+  f.multiline = prompt;
+  f.max_lines = 6;
+  f.set_text(text);
+}
+
+}  // namespace
+
+static void demo_fields(AppData& d, const Ui& ui);
+
+void demo_fill(AppData& d, const Ui& ui) {
+  demo_fields(d, ui);
+  d.chats.clear();
+  d.chats.resize(4);
+
+  // 0: el chat del mock, igual que el HTML.
+  d.chats[0].title = "as i lay dying / paredes";
+  Conversation& c0 = d.chats[0].convo;
+  c0.add(user("Quiero metalcore para romper las paredes, dame los mejores temas de As I Lay Dying."));
+  c0.add(bicho("Arm\xC3\xA9 5 cl\xC3\xA1sicos sin intros lentas. No ten\xC3\xA9s The Powerless Rise, "
+               "as\xC3\xAD que Parallels qued\xC3\xB3 afuera. Ya suena en Winamp."));
+  c0.add(tracks({"01 94 Hours \xE2\x80\x94 As I Lay Dying 03:11", "02 Confined \xE2\x80\x94 As I Lay Dying 03:12",
+                 "03 Through Struggle \xE2\x80\x94 As I Lay Dying 03:58",
+                 "04 Nothing Left \xE2\x80\x94 As I Lay Dying 03:43",
+                 "05 The Sound of Truth \xE2\x80\x94 As I Lay Dying 04:20"}));
+  c0.add(user("Che, alto tema el que est\xC3\xA1 sonando, \xC2\xBF" "de d\xC3\xB3nde son estos forros?"));
+  c0.add(bicho("Icon of Evil: death metal de Wroc\xC5\x82" "aw, Polonia (2011, antes se llamaban Evil). Sacado de tu "
+               "carpeta y del .nfo de Locust Worship. Ten\xC3\xA9s dos discos m\xC3\xA1s de ellos y Vader / "
+               "Decapitated."));
+
+  // 1: formato mezclado, links y colores en medio de la frase.
+  d.chats[1].title = "d\xC3\xAD" "a de lluvia / katatonia";
+  Conversation& c1 = d.chats[1].convo;
+  c1.add(user("Algo para un d\xC3\xAD" "a de lluvia, tipo Katatonia pero que no sea Katatonia."));
+  c1.add(bicho("Tengo **3 discos** que andan: **Anathema** \xE2\x80\x94 `Alternative 4` (1998), "
+               "**Novembers Doom** y {acento|October Tide}. El .nfo de Alternative 4 dice que es la edici\xC3\xB3n "
+               "remasterizada; si quer\xC3\xA9s ver la ficha: https://www.metal-archives.com/bands/Anathema/39 "
+               "o abr\xC3\xAD [la carpeta](bicho:abrir/D:\\Flac_Under\\Anathema)."));
+  c1.add(tracks({"01 Shroud of Frost \xE2\x80\x94 Anathema 05:31", "02 Lost Control \xE2\x80\x94 Anathema 05:50",
+                 "03 Rain Without End \xE2\x80\x94 October Tide 05:12"},
+                1));
+  c1.add(user("\xC2\xBFY October Tide de d\xC3\xB3nde sale?"));
+  c1.add(bicho("Es el proyecto paralelo de **Fred Norrman** y Jonas Renkse (s\xC3\xAD, el de Katatonia: "
+               "{error|perd\xC3\xB3n}).\nNo encontr\xC3\xA9 el .nfo de {gris|Rain Without End}, as\xC3\xAD que el "
+               "a\xC3\xB1o lo saqu\xC3\xA9 del nombre de la carpeta: `October_Tide-Rain_Without_End-1997-FLAC`."));
+
+  // 2: respuesta con un error de conexión.
+  d.chats[2].title = "icon of evil \xE2\x80\x94 origen";
+  Conversation& c2 = d.chats[2].convo;
+  c2.add(user("\xC2\xBF" "De d\xC3\xB3nde son Icon of Evil?"));
+  c2.add(bicho("{error|No pude hablar con el cerebro}: el servidor en `http://192.168.1.40:11434` no contest\xC3\xB3 "
+               "en 30 segundos. Fijate en [ajustes](bicho:ajustes) que la direcci\xC3\xB3n est\xC3\xA9 bien."));
+
+  // 3: 300 mensajes, para medir que la selección y el scroll anden rápido en XP.
+  d.chats[3].title = "grind sueco 2006";
+  Conversation& c3 = d.chats[3].convo;
+  const char* bands[] = {"Nasum", "Rotten Sound", "Gadget", "Coldworker", "Insect Warfare", "Phobia"};
+  for (int i = 0; i < 150; ++i) {
+    const char* b = bands[i % 6];
+    c3.add(user(std::to_string(i + 1) + ". \xC2\xBFQu\xC3\xA9 ten\xC3\xA9s de " + b + " del 2006?"));
+    c3.add(bicho("De **" + std::string(b) + "** encontr\xC3\xA9 " + std::to_string(i % 4 + 1) +
+                 " discos en `D:\\Flac_Under\\Grind`. El m\xC3\xA1s cercano a 2006 es el que tiene el .nfo con "
+                 "fecha de ripeo m\xC3\xA1s vieja; los otros son reediciones. "
+                 "Mensaje n\xC3\xBAmero " + std::to_string(2 * i + 2) + " de 300."));
+  }
+}
+
+// Campos con los valores del mock. Se llama aparte porque necesita los estilos de Ui.
+static void demo_fields(AppData& d, const Ui& ui) {
+  field(d.prompt, ui.body_lg, "", true);
+  d.prompt.placeholder = "pedile algo al bicho...";
+  field(d.folder, ui.mono_md, "C:\\Musica\\Grind");
+  field(d.player_path, ui.mono_sm, "C:\\Program Files\\Winamp\\winamp.exe");
+  field(d.llm_host, ui.mono_sm, "http://192.168.1.40:11434");
+  field(d.roots, ui.mono_sm, "C:\\Musica; D:\\Flac_Under");
+}

@@ -1,0 +1,40 @@
+#!/bin/sh
+# ./build.sh [xp|linux|all|assets|xp-exports|shell]   (por defecto: all)
+# Compila dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux.
+set -e
+cd "$(dirname "$0")"
+TARGET="${1:-all}"
+
+docker build -q -t bicho-build docker/ >/dev/null
+
+# En Git Bash de Windows, evitar que MSYS reescriba las rutas que se pasan a docker.
+export MSYS_NO_PATHCONV=1
+
+run() {
+  docker run --rm -v "$(pwd)":/src -w /src bicho-build sh -c "$1"
+}
+
+XP='cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release &&
+    cmake --build out/xp &&
+    sh tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe'
+LINUX='cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release &&
+    cmake --build out/linux'
+
+case "$TARGET" in
+  xp)     run "$XP" ;;
+  linux)  run "$LINUX" ;;
+  all)    run "$XP && $LINUX" ;;
+  assets) run "python3 tools/prep_assets.py" ;;
+  xp-exports)
+    # Listas de funciones que exportan las DLLs de XP (ver tools/xp_dlls/README.md).
+    run 'mkdir -p tools/xp_exports && for f in tools/xp_dlls/*.dll tools/xp_dlls/*.DLL; do
+           [ -f "$f" ] || continue
+           n=$(basename "$f" | tr A-Z a-z); n=${n%.dll}
+           i686-w64-mingw32-objdump -p "$f" | awk "/\[Ordinal\/Name Pointer\] Table/{t=1;next} t && /^\t\[/{print \$NF} t && /^$/{t=0}" | sort -u > tools/xp_exports/$n.txt
+           echo "$n: $(wc -l < tools/xp_exports/$n.txt) funciones"
+         done' ;;
+  test-x11) run "LANG=C.UTF-8 sh tools/test_x11.sh" ;;
+  test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
+  shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
+  *) echo "uso: $0 [xp|linux|all|test|test-x11|assets|xp-exports|shell]"; exit 1 ;;
+esac

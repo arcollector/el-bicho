@@ -1,0 +1,2 @@
+// Recursos de bicho.exe: ícono (id 1, lo carga la ventana).
+1 ICON "assets/gen/bicho.ico"

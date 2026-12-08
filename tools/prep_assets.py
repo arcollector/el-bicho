@@ -1,0 +1,78 @@
+"""Prepara los assets que se embeben en el binario. Corre dentro del contenedor (./build.sh assets).
+
+- Material Symbols: el TTF original pesa ~10 MB. Se fija la instancia por defecto
+  (wght 400, FILL 0, GRAD 0, opsz 20) y se recorta a los íconos que usa el bicho.
+- Logo: del PNG de 1024x1024 del mock salen logo_64.png (para la barra) y bicho.ico (16/32/48).
+"""
+import os
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
+from fontTools import subset
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FONTS = os.path.join(ROOT, "assets", "fonts")
+OUT = os.path.join(ROOT, "assets", "gen")
+os.makedirs(OUT, exist_ok=True)
+
+# Íconos usados (nombre -> codepoint), ver assets/fonts/MaterialSymbolsOutlined.codepoints
+ICONS = {
+    "album": 0xE019,
+    "close": 0xE5CD,
+    "crop_square": 0xE3C6,
+    "pause": 0xE034,
+    "play_arrow": 0xE037,
+    "remove": 0xE15B,
+}
+
+
+def icons_font():
+    src = os.path.join(FONTS, "MaterialSymbolsOutlined.ttf")
+    dst = os.path.join(OUT, "icons.ttf")
+    font = TTFont(src)
+    font = instancer.instantiateVariableFont(font, {"FILL": 0, "GRAD": 0, "opsz": 20, "wght": 400})
+    opts = subset.Options()
+    opts.layout_features = []
+    opts.notdef_outline = True
+    opts.name_IDs = ["*"]
+    sub = subset.Subsetter(opts)
+    sub.populate(unicodes=list(ICONS.values()))
+    sub.subset(font)
+    font.save(dst)
+    print("icons.ttf", os.path.getsize(dst), "bytes")
+
+
+# DM Sans: el navegador usa la fuente variable con tamaño óptico automático (opsz = font-size).
+# stb_truetype no maneja fuentes variables, así que se genera una instancia estática por token.
+DMSANS = [  # (tamaño = opsz, peso)
+    (12, 400),  # body-sm
+    (12, 500),  # body-sm medium (chat o pantalla activa)
+    (14, 400),  # body-md
+    (14, 700),  # body-md en negrita (markup **...** en las respuestas)
+    (16, 400),  # body-lg
+    (16, 700),  # body-lg en negrita
+    (18, 700),  # title-lg
+]
+
+
+def dmsans():
+    src = os.path.join(FONTS, "DMSans-Variable.ttf")
+    for size, wght in DMSANS:
+        font = TTFont(src)
+        inst = instancer.instantiateVariableFont(font, {"opsz": size, "wght": wght})
+        dst = os.path.join(OUT, "DMSans-%d-%d.ttf" % (size, wght))
+        inst.save(dst)
+        print(os.path.basename(dst), os.path.getsize(dst), "bytes")
+
+
+def logo():
+    img = Image.open(os.path.join(ROOT, "assets", "logo.png")).convert("RGBA")
+    img.resize((64, 64), Image.LANCZOS).save(os.path.join(OUT, "logo_64.png"))
+    img.save(os.path.join(OUT, "bicho.ico"), sizes=[(16, 16), (32, 32), (48, 48)])
+    print("logo_64.png, bicho.ico")
+
+
+if __name__ == "__main__":
+    icons_font()
+    dmsans()
+    logo()

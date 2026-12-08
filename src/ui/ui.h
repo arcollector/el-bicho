@@ -1,0 +1,109 @@
+#pragma once
+#include <string>
+#include <vector>
+
+#include "ui/canvas.h"
+#include "ui/conversation.h"
+#include "ui/font.h"
+#include "ui/text.h"
+#include "ui/textedit.h"
+#include "ui/theme.h"
+
+enum class Screen { Chat, Scan, Settings };
+
+// Zonas clickeables del último cuadro dibujado.
+enum ZoneId {
+  Z_NONE = 0,
+  Z_CAPTION,       // barra de título: arrastra la ventana
+  Z_MINIMIZE,
+  Z_MAXIMIZE,
+  Z_CLOSE,
+  Z_NEW_CHAT,
+  Z_CHAT_0,        // Z_CHAT_0 + i: chat i de la columna (hasta Z_SCAN)
+  Z_SCAN = 100,
+  Z_SETTINGS,
+  Z_PLAY,
+  Z_PAUSE,
+  Z_LINK,          // texto clickeable genérico
+  Z_CONVO = 300,   // la conversación (selección, links, rueda)
+  Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_ROOTS
+  Z_FIELD_FOLDER,
+  Z_FIELD_PLAYER,
+  Z_FIELD_LLM,
+  Z_FIELD_ROOTS,
+  Z_MODES = 400,         // Z_MODES + 10 * grupo + opción
+  Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
+};
+
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_LLM, MG_THEME };
+
+inline bool is_field_zone(int z) { return z >= Z_PROMPT && z <= Z_FIELD_ROOTS; }
+
+struct Zone {
+  Rect r;
+  int id;
+};
+
+struct ChatData {
+  std::string title;
+  Conversation convo;
+};
+
+// Lo que el usuario ve y edita: chats, campos y opciones. En la fase 2 se llena con datos de
+// muestra (demo.cpp); más adelante sale de la base de datos y del LLM.
+struct AppData {
+  std::vector<ChatData> chats;
+  TextEdit prompt, folder, player_path, llm_host, roots;
+  int scan_mode = 1, player = 0, llm = 0;
+
+  TextEdit* field(int zone);
+};
+
+// Estado de la ventana que afecta cómo se dibuja.
+struct UiState {
+  Screen screen = Screen::Chat;
+  bool dark = false;
+  bool maximized = false;
+  int hover = Z_NONE;     // zona bajo el mouse
+  int active_chat = 0;
+  int focus = Z_PROMPT;   // campo con el teclado, o Z_CONVO, o Z_NONE
+  bool caret_on = true;   // parpadeo
+};
+
+// Fuentes, estilos, imágenes y zonas. Se crea una vez por ventana.
+class Ui {
+ public:
+  bool init();
+
+  const Theme& theme(const UiState& s) const { return s.dark ? theme_dark() : theme_light(); }
+
+  // Dibuja la ventana entera en `cv` según `s` y recalcula las zonas.
+  void draw(Canvas& cv, const UiState& s, AppData& data);
+
+  // Zona en (x, y) del último cuadro, o Z_NONE.
+  int hit(int x, int y) const;
+  const Zone* zone(int id) const;
+  const std::vector<Zone>& zones() const { return zones_; }
+
+  // "a / b" con el activo en acento y subrayado. Si `align_right`, `x` es el borde derecho.
+  // Agrega una zona por opción: zone_base + i. Devuelve el ancho total.
+  float draw_modes(Canvas& cv, const Theme& th, float x, float baseline, const std::vector<std::string>& items,
+                   int active, bool align_right, int hover, int zone_base);
+
+  // Tamaños fijos del marco (los usa la ventana para arrastrar y redimensionar).
+  static constexpr int kTitlebarH = 36;
+  static constexpr int kButtonW = 44;
+
+  // DM Sans: una instancia por token, con el tamaño óptico de ese tamaño (como el navegador).
+  Font dm_12, dm_12_medium, dm_14, dm_14_bold, dm_16, dm_16_bold, dm_18_bold, mono, mono_bold, icons;
+  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, mono_sm, mono_md,
+      icon_14, icon_12, icon_15;
+  Image logo20, cover28;
+
+  // Usado por las pantallas mientras dibujan.
+  void add_zone(const Rect& r, int id) { zones_.push_back({r, id}); }
+  std::vector<Zone> zones_;
+};
+
+// Datos de muestra: el chat del mock, uno con formato y links, y uno con 300 mensajes.
+void demo_fill(AppData& d, const Ui& ui);

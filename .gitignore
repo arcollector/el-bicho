@@ -1,0 +1,10 @@
+# Compilados
+out/
+
+# DLLs copiadas de XP (son de Microsoft: no van al repo). Las listas generadas sí.
+tools/xp_dlls/*.dll
+tools/xp_dlls/*.DLL
+
+# Editores
+.vscode/
+*.swp

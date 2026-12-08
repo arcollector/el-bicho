@@ -1,0 +1,262 @@
+#include "ui/conversation.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "ui/markup.h"
+#include "ui/ui.h"
+
+namespace {
+
+constexpr float MD = 16, XL = 32, SM = 8;
+constexpr float kTrackLine = 20;  // mono-sm (16) + gap-1 (4) entre temas
+constexpr float kModesH = 16;
+constexpr float kWheelStep = 48;  // píxeles por muesca de la rueda
+
+// Separación entre un mensaje y el siguiente (sacada del mock).
+float gap_between(const Message& a, const Message& b) {
+  if (a.kind == Message::Bicho && b.kind == Message::Tracks) return MD;
+  return XL;
+}
+
+const char* kModes[2] = {"reemplazar lista", "encolar (/ADD)"};
+
+}  // namespace
+
+void Conversation::add(Message m) {
+  bool stick = msgs.empty() || at_bottom();
+  msgs.push_back(std::move(m));
+  dirty_ = true;
+  if (stick) scroll = 1e9f;  // se ajusta en layout()
+}
+
+void Conversation::clear() {
+  msgs.clear();
+  anchor = caret = ConvoPos{};
+  scroll = 0;
+  dirty_ = true;
+}
+
+void Conversation::layout(const Ui& ui, float width) {
+  if (!dirty_ && width == width_) return;
+  bool stick = at_bottom() || scroll >= 1e8f;
+  width_ = width;
+  dirty_ = false;
+
+  MarkupStyles bicho{ui.body_md, ui.body_md_bold, ui.mono_md, InkRole::Text2};
+  float user_w = std::min(width, 65 * ch_width(ui.body_lg));  // max-w-prose
+  float bicho_w = std::min(width, 65 * ch_width(ui.body_md));
+  float mark_w = text_width(ui.mono_sm, ">") + SM;
+  TextStyle track = ui.mono_sm;
+  track.line_height = kTrackLine;
+
+  float y = 0;
+  for (size_t i = 0; i < msgs.size(); ++i) {
+    Message& m = msgs[i];
+    if (m.rich.chars == 0 || m.rich.text.empty()) {
+      m.rich.clear();
+      switch (m.kind) {
+        case Message::User:
+          m.rich.append(m.src, ui.body_lg, InkRole::Text);
+          break;
+        case Message::Bicho:
+          markup_append(m.rich, m.src, bicho);
+          break;
+        case Message::Tracks:
+          for (size_t k = 0; k < m.tracks.size(); ++k) {
+            m.rich.append(m.tracks[k], track, InkRole::Text);
+            if (k + 1 < m.tracks.size()) m.rich.append("\n", track, InkRole::Text);
+          }
+          break;
+      }
+    }
+    switch (m.kind) {
+      case Message::User:
+        m.lay = layout_rich(m.rich, ui.body_lg, user_w, mark_w);
+        m.text_h = m.h = m.lay.height;
+        break;
+      case Message::Bicho:
+        m.lay = layout_rich(m.rich, ui.body_md, bicho_w);
+        m.text_h = m.h = m.lay.height;
+        break;
+      case Message::Tracks:
+        m.lay = layout_rich(m.rich, track, width);
+        m.text_h = m.lay.height - (kTrackLine - 16);  // la última línea no lleva el gap de abajo
+        m.h = m.text_h + MD + kModesH;
+        break;
+    }
+    if (i > 0) y += gap_between(msgs[i - 1], m);
+    m.y = y;
+    y += m.h;
+  }
+  content_h_ = y;
+  if (stick) scroll = 1e9f;
+  clamp_scroll();
+}
+
+void Conversation::set_view_height(float h) {
+  bool stick = at_bottom();
+  view_h_ = h;
+  if (stick) scroll = 1e9f;
+  clamp_scroll();
+}
+
+void Conversation::clamp_scroll() { scroll = std::clamp(scroll, 0.0f, std::max(0.0f, content_h_ - view_h_)); }
+
+void Conversation::scroll_by(float notches) {
+  scroll -= notches * kWheelStep;
+  clamp_scroll();
+}
+
+void Conversation::scroll_to_bottom() {
+  scroll = 1e9f;
+  clamp_scroll();
+}
+
+// --- Hit-test y selección --------------------------------------------------------
+
+namespace {
+// Las listas de temas se dibujan 2 px más arriba: el interlineado de 20 centra el texto,
+// pero en el mock cada tema es una línea de 16 con 4 de separación debajo.
+float text_dy(const Message& m) { return m.kind == Message::Tracks ? -(kTrackLine - 16) / 2 : 0; }
+}  // namespace
+
+ConvoPos Conversation::hit(float x, float y) const {
+  float cy = y + scroll;
+  if (msgs.empty()) return {};
+  for (int k = 0; k < (int)msgs.size(); ++k) {
+    const Message& m = msgs[k];
+    if (cy < m.y) {
+      // En el hueco antes de este mensaje: final del anterior.
+      if (k == 0) return {0, 0};
+      return {k - 1, msgs[k - 1].lay.chars()};
+    }
+    if (cy < m.y + m.h) {
+      if (cy >= m.y + m.text_h) return {k, m.lay.chars()};  // fila de modos
+      return {k, m.lay.hit(x, cy - m.y - text_dy(m))};
+    }
+  }
+  return {(int)msgs.size() - 1, msgs.back().lay.chars()};
+}
+
+std::string Conversation::link_at(float x, float y, int* msg, int* link) const {
+  float cy = y + scroll;
+  for (int k = 0; k < (int)msgs.size(); ++k) {
+    const Message& m = msgs[k];
+    if (cy < m.y || cy >= m.y + m.text_h || m.rich.links.empty()) continue;
+    int ch = m.lay.char_at(x, cy - m.y - text_dy(m));
+    if (ch < 0) return {};
+    int l = m.rich.run_at(ch).link;
+    if (l < 0) return {};
+    if (msg) *msg = k;
+    if (link) *link = l;
+    return m.rich.links[l];
+  }
+  return {};
+}
+
+bool Conversation::text_at(float x, float y) const {
+  float cy = y + scroll;
+  for (const Message& m : msgs)
+    if (cy >= m.y && cy < m.y + m.text_h) return x >= 0 && x < m.lay.max_w;
+  return false;
+}
+
+void Conversation::mouse_down(float x, float y, int clicks, bool shift) {
+  ConvoPos p = hit(x, y);
+  drag_mode_ = std::min(clicks, 3);
+  if (clicks >= 2 && !msgs.empty()) {
+    int a, b;
+    if (clicks == 2) word_range(msgs[p.msg].lay, p.ch, a, b);
+    else para_range(msgs[p.msg].lay, p.ch, a, b);
+    drag_a_ = {p.msg, a};
+    drag_b_ = {p.msg, b};
+    anchor = drag_a_;
+    caret = drag_b_;
+    return;
+  }
+  caret = p;
+  if (!shift) anchor = p;
+}
+
+void Conversation::mouse_drag(float x, float y) {
+  ConvoPos p = hit(x, y);
+  if (drag_mode_ >= 2 && !msgs.empty()) {
+    int a, b;
+    if (drag_mode_ == 2) word_range(msgs[p.msg].lay, p.ch, a, b);
+    else para_range(msgs[p.msg].lay, p.ch, a, b);
+    if (p < drag_a_) {
+      anchor = drag_b_;
+      caret = {p.msg, a};
+    } else {
+      anchor = drag_a_;
+      caret = std::max(ConvoPos{p.msg, b}, drag_b_);
+    }
+    return;
+  }
+  caret = p;
+}
+
+void Conversation::select_all() {
+  if (msgs.empty()) return;
+  anchor = {0, 0};
+  caret = {(int)msgs.size() - 1, msgs.back().lay.chars()};
+}
+
+std::string Conversation::selected_text() const {
+  if (!has_selection()) return {};
+  ConvoPos a = std::min(anchor, caret), b = std::max(anchor, caret);
+  std::string out;
+  for (int k = a.msg; k <= b.msg && k < (int)msgs.size(); ++k) {
+    const Message& m = msgs[k];
+    int from = k == a.msg ? a.ch : 0;
+    int to = k == b.msg ? b.ch : m.lay.chars();
+    if (k > a.msg) out += "\n\n";
+    out += m.lay.slice(m.rich.text, from, to);
+  }
+  return out;
+}
+
+// --- Dibujo ------------------------------------------------------------------------
+
+void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int zone_base) const {
+  cv.push_clip(view);
+  ConvoPos a = std::min(anchor, caret), b = std::max(anchor, caret);
+  float x = (float)view.x;
+  for (int k = 0; k < (int)msgs.size(); ++k) {
+    const Message& m = msgs[k];
+    float top = view.y + m.y - scroll;
+    if (top > view.bottom()) break;
+    if (top + m.h < view.y) continue;
+
+    RichDraw d;
+    d.theme = &th;
+    if (k >= a.msg && k <= b.msg && a != b) {
+      d.sel_a = k == a.msg ? a.ch : 0;
+      d.sel_b = k == b.msg ? b.ch : m.lay.chars();
+    }
+    if (k == hover_msg) d.hover_link = hover_link;
+
+    if (m.kind == Message::User) {
+      // ">" en mono, gris, sobre la línea base de la primera línea.
+      draw_text(cv, ui.mono_sm, x, top + m.lay.lines[0].baseline, ">", Ink{th.text2, 1.0f, th.text_lut});
+    }
+    draw_rich(cv, m.rich, m.lay, x, top + text_dy(m), d);
+
+    if (m.kind == Message::Tracks) {
+      float my = top + m.text_h + MD;
+      float bl = std::round(baseline_for(ui.mono_sm, my));
+      ui.draw_modes(cv, th, x, bl, {kModes[0], kModes[1]}, m.mode, false, hover_zone, zone_base + 2 * k);
+    }
+  }
+
+  cv.pop_clip();
+
+  // Barra de scroll fina en el margen derecho, solo si no entra todo.
+  if (content_h_ > view_h_ + 0.5f && view_h_ > 0) {
+    float frac = view_h_ / content_h_;
+    int bh = std::max(24, (int)std::round(view.h * frac));
+    int by = view.y + (int)std::round((view.h - bh) * (scroll / (content_h_ - view_h_)));
+    cv.fill_rect(Rect{view.right() + 14, by, 3, bh}, th.line);
+  }
+}
