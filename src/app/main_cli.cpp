@@ -1,6 +1,8 @@
 // bicho-cli(.exe): herramientas de consola para desarrollar.
 //   bicho-cli --version
 //   bicho-cli render-mock chat[0-3]|escanear|ajustes claro|oscuro salida.png [ancho alto]
+#include <sqlite3.h>
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -8,12 +10,20 @@
 #include <string>
 #include <vector>
 
+#include "core/config.h"
+#include "core/strutil.h"
 #include "net/https.h"
+#include "os/fs.h"
+#include "scan/db.h"
+#include "scan/foldername.h"
+#include "scan/nfo.h"
+#include "scan/sample.h"
+#include "scan/scanner.h"
 #include "stb/stb_image_write.h"
 #include "ui/markup.h"
 #include "ui/ui.h"
 
-#define BICHO_VERSION "0.2.0-fase2"
+#define BICHO_VERSION "0.3.0-fase3"
 
 namespace {
 
@@ -24,7 +34,10 @@ int usage() {
                "  bicho-cli render-mock chat[0-3]|escanear|ajustes claro|oscuro salida.png [ancho alto]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (motor de texto, editor, selección)\n"
-               "  bicho-cli bench         (chat de 300 mensajes)\n");
+               "  bicho-cli bench         (chat de 300 mensajes)\n"
+               "  bicho-cli scan [--db bicho.db] carpeta...   (sin carpetas: las raíces del ini)\n"
+               "  bicho-cli stats [--db bicho.db]\n"
+               "  bicho-cli gen-muestra carpeta   (colección de prueba para el escáner)\n");
   return 2;
 }
 
@@ -73,6 +86,246 @@ void expect(bool ok, const char* what, const std::string& got = {}) {
   if (ok) return;
   ++g_fails;
   std::printf("FALLA %s%s%s\n", what, got.empty() ? "" : " -> ", got.c_str());
+}
+
+// --- Autotests del escáner -----------------------------------------------------------
+
+std::string guess_str(const AlbumGuess& g) {
+  return g.artist + " | " + g.album + " | " + std::to_string(g.year) + " | " + g.source + " | " + g.group;
+}
+
+void expect_folder(const char* name, const char* parent, const char* want) {
+  std::string got = guess_str(parse_folder_name(name, parent));
+  expect(got == want, name, got);
+}
+
+const AlbumInfo* find_album(const std::vector<AlbumInfo>& v, const std::string& album) {
+  for (const AlbumInfo& a : v)
+    if (a.album == album) return &a;
+  return nullptr;
+}
+
+// Escanea `dir` con un índice en `db` y espera a que termine.
+ScanStatus run_scan(const std::string& db, const std::vector<std::string>& paths, std::vector<std::string>& roots) {
+  RootPlan plan = plan_roots(paths, roots);
+  roots = plan.roots;
+  Scanner sc;
+  sc.start(db, plan, nullptr);
+  sc.wait();
+  return sc.snapshot();
+}
+
+std::vector<AlbumInfo> load_albums(const std::string& db_path) {
+  std::vector<AlbumInfo> out;
+  Db db;
+  if (!db.open(db_path)) return out;
+  sqlite3_stmt* s = nullptr;
+  sqlite3_prepare_v2(db.raw(),
+                     "SELECT a.id, artist, album, year, source, genre, label, format, has_nfo, rel_path FROM albums a "
+                     "ORDER BY rel_path",
+                     -1, &s, nullptr);
+  while (sqlite3_step(s) == SQLITE_ROW) {
+    AlbumInfo a;
+    auto col = [&](int i) {
+      const unsigned char* t = sqlite3_column_text(s, i);
+      return t ? std::string((const char*)t) : std::string();
+    };
+    int64_t id = sqlite3_column_int64(s, 0);
+    a.artist = col(1);
+    a.album = col(2);
+    a.year = sqlite3_column_int(s, 3);
+    a.source = col(4);
+    a.genre = col(5);
+    a.label = col(6);
+    a.format = col(7);
+    a.has_nfo = sqlite3_column_int(s, 8) != 0;
+    a.rel_path = col(9);
+    sqlite3_stmt* t = nullptr;
+    sqlite3_prepare_v2(db.raw(), "SELECT title, tracknum, disc, duration_s, artist, rel_path FROM tracks WHERE album_id = ? "
+                       "ORDER BY disc, tracknum, rel_path", -1, &t, nullptr);
+    sqlite3_bind_int64(t, 1, id);
+    while (sqlite3_step(t) == SQLITE_ROW) {
+      TrackInfo tr;
+      const unsigned char* x = sqlite3_column_text(t, 0);
+      tr.title = x ? (const char*)x : "";
+      tr.tracknum = sqlite3_column_int(t, 1);
+      tr.disc = sqlite3_column_int(t, 2);
+      tr.duration_s = sqlite3_column_int(t, 3);
+      x = sqlite3_column_text(t, 4);
+      tr.artist = x ? (const char*)x : "";
+      x = sqlite3_column_text(t, 5);
+      tr.rel_path = x ? (const char*)x : "";
+      a.tracks.push_back(tr);
+    }
+    sqlite3_finalize(t);
+    out.push_back(a);
+  }
+  sqlite3_finalize(s);
+  return out;
+}
+
+void selftest_scan() {
+  // Texto.
+  expect(norm_name("The Screams Of Widow's Son") == "screams of widows son", "norm_name the/apóstrofo",
+         norm_name("The Screams Of Widow's Son"));
+  expect(norm_name("Mot\xC3\xB6rhead") == "motorhead", "norm_name acentos", norm_name("Mot\xC3\xB6rhead"));
+  expect(norm_name("  S.O.D. - Speak_English ") == "sod speak english", "norm_name puntuación",
+         norm_name("  S.O.D. - Speak_English "));
+  expect(norm_name("The") == "the", "norm_name solo the");
+  expect(thousands(3412) == "3.412" && thousands(52118) == "52.118" && thousands(14) == "14", "miles");
+  expect(cp437_to_utf8("\xDB\xB1 Ca\xA4" "a") == "\xE2\x96\x88\xE2\x96\x92 Ca\xC3\xB1" "a", "cp437",
+         cp437_to_utf8("\xDB\xB1 Ca\xA4" "a"));
+  expect(nfo_decode("Coraz\xF3n y canci\xF3n") == "Coraz\xC3\xB3n y canci\xC3\xB3n", "nfo 1252",
+         nfo_decode("Coraz\xF3n y canci\xF3n"));
+  expect(mask_key("sk-or-v1-abcdefwxyz").size() == 15 * 3 + 4 && ends_with_icase(mask_key("sk-or-v1-abcdefwxyz"), "wxyz"),
+         "clave tapada", mask_key("sk-or-v1-abcdefwxyz"));
+
+  // Nombres de carpeta.
+  expect_folder("As_I_Lay_Dying-Shadows_Are_Security-2005-RNS", "Metalcore",
+                "As I Lay Dying | Shadows Are Security | 2005 |  | RNS");
+  expect_folder("The_Screams_Of_Widows_Son-Perverse_Violence-WEB-2024-ENTiTLE", "",
+                "The Screams Of Widows Son | Perverse Violence | 2024 | WEB | ENTiTLE");
+  expect_folder("Artist-Album-(CAT123)-WEB-FLAC-2024-GRP", "", "Artist | Album | 2024 | WEB | GRP");
+  expect_folder("Icon_Of_Evil-Locust_Worship-2CD-2011-GRP", "", "Icon Of Evil | Locust Worship | 2011 | CD | GRP");
+  expect_folder("VA-Grind_Your_Mind-2010-XXX", "", "Varios | Grind Your Mind | 2010 |  | XXX");
+  expect_folder("Shift (2004)", "Nasum", "Nasum | Shift | 2004 |  | ");
+  expect_folder("Nasum - Shift (2004)", "Grind", "Nasum | Shift | 2004 |  | ");
+  expect_folder("Nasum - 2004 - Shift", "", "Nasum | Shift | 2004 |  | ");
+  expect_folder("2004 - Shift", "Nasum", "Nasum | Shift | 2004 |  | ");
+  expect_folder("Shift [FLAC]", "mp3", " | Shift | 0 |  | ");
+  expect_folder("Anathema - A Fine Day To Exit [2001] (WEB)", "", "Anathema | A Fine Day To Exit | 2001 | WEB | ");
+  expect_folder("nasum-shift-2004-grp", "", "nasum | shift | 2004 |  | grp");
+  {
+    TrackGuess t = parse_track_name("01-as_i_lay_dying-meaning_in_tragedy");
+    expect(t.tracknum == 1 && t.artist == "as i lay dying" && t.title == "meaning in tragedy", "tema escena", t.title);
+    t = parse_track_name("103 - Tema Largo");
+    expect(t.disc == 1 && t.tracknum == 3 && t.title == "Tema Largo", "tema 103", t.title);
+    t = parse_track_name("07. Fear of the Future");
+    expect(t.tracknum == 7 && t.title == "Fear of the Future", "tema con punto", t.title);
+    t = parse_track_name("1349 - Riders");
+    expect(t.title == "Riders" && t.artist == "", "tema con número de 4 cifras no es número", t.title);
+  }
+  expect(is_disc_subfolder("CD1") && is_disc_subfolder("cd 2") && is_disc_subfolder("Disc_3") &&
+             is_disc_subfolder("CD2 - Live") && !is_disc_subfolder("Cdmx") && !is_disc_subfolder("Covers"),
+         "subcarpetas CD1/CD2");
+
+  // .nfo.
+  {
+    std::string raw = "\xC9\xCD\xCD\xBB\r\n\xBA  Artist....: Nasum    \xBA\r\n\xBA Genre : Grindcore     Year : 2004 \xBA\r\n"
+                      " Label......... Relapse Records\r\n\r\n  1. Particles  1:02\r\n  2. Wrath (0:55)\r\n"
+                      "  3) Nasum - Fear of the Future ... 2:11\r\n";
+    NfoInfo n = nfo_parse(nfo_decode(raw));
+    expect(n.guess.artist == "Nasum" && n.guess.genre == "Grindcore" && n.guess.year == 2004 &&
+               n.guess.label == "Relapse Records",
+           "nfo campos", guess_str(n.guess) + " / " + n.guess.genre + " / " + n.guess.label);
+    expect(n.tracks.size() == 3 && n.tracks[1].title == "Wrath" && n.tracks[1].duration_s == 55 &&
+               n.tracks[2].title == "Fear of the Future",
+           "nfo tracklist", n.tracks.size() > 2 ? n.tracks[2].title : std::to_string(n.tracks.size()));
+  }
+
+  // Raíces.
+  {
+#ifdef _WIN32
+    RootPlan p = plan_roots({"C:\\Musica\\Grind", "D:\\Flac"}, {"C:\\Musica"});
+    expect(p.targets.size() == 2 && p.targets[0].root == "C:\\Musica" && p.roots.size() == 2, "raíz existente");
+    p = plan_roots({"c:\\"}, {"C:\\Musica", "D:\\Flac"});
+    expect(p.absorbed.size() == 1 && p.roots.size() == 2 && p.roots[1] == "c:\\", "raíz absorbida");
+#else
+    RootPlan p = plan_roots({"/m/musica/grind", "/d/flac"}, {"/m/musica"});
+    expect(p.targets.size() == 2 && p.targets[0].root == "/m/musica" && p.roots.size() == 2, "raíz existente");
+    p = plan_roots({"/m"}, {"/m/musica", "/d/flac"});
+    expect(p.absorbed.size() == 1 && p.roots.size() == 2 && p.roots[1] == "/m", "raíz absorbida");
+#endif
+  }
+
+  // Escaneo completo de la colección de muestra.
+  std::string base = join_path(temp_dir(), "bicho-test-\xC3\xB1");
+  remove_tree(base);
+  std::string coll = join_path(base, "colecci\xC3\xB3n"), db = join_path(base, "bicho.db");
+  std::string err;
+  if (!make_sample_collection(coll, &err)) {
+    expect(false, "muestra", err);
+    return;
+  }
+  std::vector<std::string> roots;
+  ScanStatus s = run_scan(db, {coll}, roots);
+  expect(s.phase == ScanStatus::Done, "escaneo terminó", s.error);
+  expect(s.folders_total == 6 && s.read == 6, "escaneo: 6 discos", std::to_string(s.folders_total));
+  expect(s.nfos == 1, "escaneo: 1 .nfo", std::to_string(s.nfos));
+  expect(s.errors == 1, "escaneo: 1 error (el roto)", std::to_string(s.errors));
+  expect(s.tracks == 4 + 3 + 3 + 4 + 3 + 1, "escaneo: temas", std::to_string(s.tracks));
+  std::vector<AlbumInfo> al = load_albums(db);
+  const AlbumInfo* a = find_album(al, "Shadows Are Security");
+  expect(a && a->artist == "As I Lay Dying" && a->year == 2005 && a->format == "flac" && a->genre == "Metalcore" &&
+             a->tracks.size() == 4 && a->tracks[0].title == "Meaning in Tragedy" && a->tracks[0].duration_s == 180,
+         "disco escena + tags", a ? album_line(*a) : "no está");
+  a = find_album(al, "Perverse Violence");
+  expect(a && a->artist == "The Screams Of Widow's Son" && a->genre == "Death Metal" && a->year == 2024 &&
+             a->source == "WEB" && a->label == "Self-Released" && a->has_nfo,
+         "disco con .nfo y sin tags", a ? album_line(*a) + " / " + a->label + " / " + a->source : "no está");
+  if (a && a->tracks.size() == 3)
+    expect(a->tracks[2].title == "Ca\xC3\xB1" "da Libre" && a->tracks[1].title == "Gravedigger's Lament" &&
+               a->tracks[0].artist == "The Screams Of Widow's Son" && a->tracks[0].duration_s == 180,
+           "temas desde el .nfo", a->tracks[2].title + " / " + a->tracks[0].artist);
+  a = find_album(al, "Locust Worship");
+  expect(a && a->tracks.size() == 4 && a->tracks[2].disc == 2 && a->tracks[2].tracknum == 1, "CD1/CD2 juntos",
+         a ? std::to_string(a->tracks.size()) : "no está");
+  a = find_album(al, "Shift");
+  expect(a && a->artist == "Nasum" && a->year == 2004 && a->format == "mp3" && a->tracks.size() == 3 &&
+             a->tracks[0].duration_s >= 2,
+         "disco Artista/Disco (año)", a ? album_line(*a) + " " + std::to_string(a->tracks[0].duration_s) : "no está");
+  a = find_album(al, "Canci\xC3\xB3n de cuna");
+  expect(a && a->artist == "\xC3\x91u" && a->tracks.size() == 3 && a->tracks[0].title == "Ma\xC3\xB1" "ana",
+         "acentos en rutas y tags", a ? album_line(*a) : "no está");
+
+  // Segunda pasada: nada cambió, nada se lee.
+  s = run_scan(db, {coll}, roots);
+  expect(s.phase == ScanStatus::Done && s.read == 0 && s.skipped == 6 && s.tracks == 18, "incremental: sin cambios",
+         std::to_string(s.read) + " leídos");
+  // Un disco borrado sale del índice; uno tocado se vuelve a leer.
+  remove_tree(join_path(coll, "Roto"));
+  make_sample_collection(join_path(base, "otra"), &err);
+  std::string nasum = join_path(coll, "Grind/Nasum/Shift (2004)");
+  std::string extra;
+  read_file(join_path(base, "otra/Grind/Nasum/Shift (2004)/01-Particles.mp3"), extra);
+  write_file_atomic(join_path(nasum, "04-Bonus.mp3"), extra);
+  // El mtime tiene resolución de 1-2 s: se fuerza la diferencia cambiando lo guardado.
+  {
+    Db d;
+    d.open(db);
+    d.exec("UPDATE albums SET folder_mtime = folder_mtime - 10 WHERE album = 'Shift'");
+  }
+  s = run_scan(db, {coll}, roots);
+  expect(s.removed == 1 && s.read == 1 && s.skipped == 4, "incremental: borrado y cambiado",
+         std::to_string(s.removed) + " borrados, " + std::to_string(s.read) + " leídos");
+  {
+    Db d;
+    d.open(db);
+    IndexStats st = d.stats();
+    expect(st.albums == 5 && st.tracks == 18, "stats", std::to_string(st.albums) + " / " + std::to_string(st.tracks));
+    // Escanear la carpeta de arriba absorbe la raíz sin volver a leer.
+    roots = {coll};
+  }
+  s = run_scan(db, {base}, roots);
+  expect(roots.size() == 1 && path_equal(roots[0], base) && s.skipped == 5 && s.read == 6,
+         "raíz absorbida sin releer", std::to_string(s.skipped) + " sin cambios, " + std::to_string(s.read) + " leídos");
+  {
+    Db d;
+    d.open(db);
+    int n = d.remove_root(base);
+    expect(n == 11 && d.stats().albums == 0 && d.stats().artists == 0, "sacar raíz", std::to_string(n));
+  }
+  // Cancelar enseguida.
+  {
+    RootPlan plan = plan_roots({base}, {});
+    Scanner sc;
+    sc.start(db, plan, nullptr);
+    sc.cancel();
+    sc.wait();
+    ScanStatus c = sc.snapshot();
+    expect(c.phase == ScanStatus::Cancelled || c.phase == ScanStatus::Done, "cancelar");
+  }
+  remove_tree(base);
 }
 
 int selftest() {
@@ -183,6 +436,8 @@ int selftest() {
       if (c1.link_at(x, y) == "bicho:abrir/D:\\Flac_Under\\Anathema") found = true;
   expect(found, "convo link clickeable");
 
+  selftest_scan();
+
   std::printf(g_fails ? "%d fallas\n" : "ok\n", g_fails);
   return g_fails ? 1 : 0;
 }
@@ -282,6 +537,99 @@ int render_mock(int argc, char** argv) {
   return 0;
 }
 
+// --- Escáner desde la consola ----------------------------------------------------------
+
+std::string arg_db(std::vector<std::string>& args) {
+  for (size_t i = 0; i + 1 < args.size(); ++i)
+    if (args[i] == "--db") {
+      std::string d = args[i + 1];
+      args.erase(args.begin() + i, args.begin() + i + 2);
+      return d;
+    }
+  return join_path(data_dir(), "bicho.db");
+}
+
+int cmd_scan(std::vector<std::string> args) {
+  bool explicit_db = false;
+  for (const std::string& a : args) explicit_db = explicit_db || a == "--db";
+  std::string db = arg_db(args);
+  Config cfg;
+  // Con --db no se toca el ini: las raíces salen del mismo índice.
+  std::vector<std::string> roots;
+  if (explicit_db) {
+    Db d;
+    if (d.open(db)) {
+      sqlite3_stmt* s = nullptr;
+      sqlite3_prepare_v2(d.raw(), "SELECT DISTINCT root FROM albums", -1, &s, nullptr);
+      while (s && sqlite3_step(s) == SQLITE_ROW) roots.push_back((const char*)sqlite3_column_text(s, 0));
+      sqlite3_finalize(s);
+    }
+  } else {
+    cfg.load(join_path(data_dir(), "bicho.ini"));
+    roots = cfg.roots;
+  }
+  std::vector<std::string> paths(args.begin() + 2, args.end());
+  if (paths.empty()) paths = roots;
+  if (paths.empty()) {
+    std::fprintf(stderr, "no hay carpetas para escanear\n");
+    return 2;
+  }
+  RootPlan plan = plan_roots(paths, roots);
+  if (!explicit_db) {
+    cfg.roots = plan.roots;
+    cfg.save();
+  }
+  std::printf("\xC3\xADndice: %s\n", db.c_str());
+  Scanner sc;
+  if (!sc.start(db, plan, nullptr)) return 1;
+  int printed = 0;
+  for (;;) {
+    ScanStatus s = sc.snapshot();
+    int first = s.log_total - (int)s.log.size();
+    for (int i = std::max(printed, first); i < s.log_total; ++i) {
+      const ScanLogLine& l = s.log[i - first];
+      std::printf("%s  %s\n", l.ok ? "ok " : "err", l.text.c_str());
+    }
+    printed = s.log_total;
+    if (!s.busy()) {
+      if (s.phase == ScanStatus::Failed) {
+        std::printf("FALLA %s\n", s.error.c_str());
+        return 1;
+      }
+      std::printf("%s (%d le\xC3\xAD" "dos, %d sin cambios, %d borrados, %.1f s)\n", scan_summary(s).c_str(), s.read,
+                  s.skipped, s.removed, s.seconds);
+      return 0;
+    }
+    sleep_ms(100);
+  }
+}
+
+int cmd_stats(std::vector<std::string> args) {
+  std::string db = arg_db(args);
+  Db d;
+  std::string err;
+  if (!file_info(db).exists || !d.open(db, &err)) {
+    std::fprintf(stderr, "no hay \xC3\xADndice en %s %s\n", db.c_str(), err.c_str());
+    return 1;
+  }
+  IndexStats s = d.stats();
+  std::printf("%s discos \xC2\xB7 %s temas \xC2\xB7 %s artistas \xC2\xB7 %s .nfo \xC2\xB7 %lld ra\xC3\xAD" "ces \xC2\xB7 %lld horas\n",
+              thousands(s.albums).c_str(), thousands(s.tracks).c_str(), thousands(s.artists).c_str(),
+              thousands(s.nfos).c_str(), (long long)s.roots, (long long)(s.seconds / 3600));
+  return 0;
+}
+
+int cmd_gen_sample(const std::vector<std::string>& args) {
+  if (args.size() < 3) return usage();
+  std::string err;
+  if (!make_sample_collection(args[2], &err)) {
+    std::fprintf(stderr, "%s\n", err.c_str());
+    return 1;
+  }
+  std::printf("muestra en %s\n", args[2].c_str());
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -294,5 +642,10 @@ int main(int argc, char** argv) {
   if (!std::strcmp(argv[1], "ping-llm")) return ping_llm(argc, argv);
   if (!std::strcmp(argv[1], "selftest")) return selftest();
   if (!std::strcmp(argv[1], "bench")) return bench();
+  console_utf8();
+  std::vector<std::string> args = utf8_args(argc, argv);
+  if (args[1] == "scan") return cmd_scan(args);
+  if (args[1] == "stats") return cmd_stats(args);
+  if (args[1] == "gen-muestra") return cmd_gen_sample(args);
   return usage();
 }

@@ -7,6 +7,9 @@ OUT=out
 Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &
 XVFB=$!
 export DISPLAY=:99
+# Config e índice en una carpeta de prueba (no los de la máquina).
+export XDG_CONFIG_HOME=$(mktemp -d)
+rm -rf /tmp/muestra && $OUT/linux/bicho-cli gen-muestra /tmp/muestra >/dev/null
 sleep 1
 $OUT/linux/bicho &
 APP=$!
@@ -71,6 +74,24 @@ sleep 0.3
 mv_to 600 264; xdotool click --repeat 10 4
 sleep 0.3
 shot 3_scroll
+
+# 6. Escanear la colección de muestra desde la pantalla de escanear.
+mv_to 60 641; xdotool click 1
+sleep 0.3
+xdotool type --delay 10 "/tmp/muestra"
+xdotool key Return
+sleep 2
+shot 4_escaneo
+check "escaneo desde la ventana" "$($OUT/linux/bicho-cli stats --db $XDG_CONFIG_HOME/bicho/bicho.db | cut -d" " -f1-4)" "6 discos · 18"
+check "raíz guardada en bicho.ini" "$(grep raices $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "raices = /tmp/muestra"
+
+# 7. Ajustes: la raíz aparece sola; el tema oscuro se guarda.
+mv_to 60 671; xdotool click 1
+sleep 0.3
+shot 5_ajustes
+xdotool key F12
+sleep 0.3
+check "tema guardado" "$(grep tema $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "tema = oscuro"
 
 kill $APP; wait $APP 2>/dev/null
 kill $XVFB

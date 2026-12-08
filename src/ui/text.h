@@ -34,6 +34,8 @@ inline float baseline_for(const TextStyle& st, float line_top) {
 
 // Recorta con "…" para que entre en `max_w`.
 std::string ellipsize(const TextStyle& st, std::string_view s, float max_w);
+// Igual pero corta en el medio: "C:Musica…-tema.mp3" (para rutas, que importan por las puntas).
+std::string ellipsize_middle(const TextStyle& st, std::string_view s, float max_w);
 
 // Avance del carácter "0" (la unidad `ch` de CSS).
 float ch_width(const TextStyle& st);

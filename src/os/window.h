@@ -26,6 +26,7 @@ struct WinEvent {
     Timer,       // tick del timer de window_set_timer
     FocusLost,
     Resize,
+    Wake,        // otro hilo llamó a window_wake() (p. ej. el escáner avanzó)
   } type = MouseMove;
   int x = 0, y = 0;   // posición del mouse, en píxeles de la ventana
   int button = 0;     // 1 = izquierdo
@@ -57,6 +58,9 @@ void window_set_dark(bool dark);
 void window_set_cursor(MouseCursor c);
 // Timer periódico (un solo timer por ventana). 0 lo apaga.
 void window_set_timer(int ms);
+// Despierta el bucle de la ventana desde otro hilo: llega un evento Wake al hilo de la ventana.
+// Es lo único de esta interfaz que se puede llamar desde otro hilo.
+void window_wake();
 
 // Portapapeles. Copiar es inmediato; pegar llega después como evento Paste
 // (en X11 el texto lo manda el otro programa, y puede tardar).

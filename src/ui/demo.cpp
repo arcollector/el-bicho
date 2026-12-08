@@ -104,4 +104,15 @@ static void demo_fields(AppData& d, const Ui& ui) {
   field(d.player_path, ui.mono_sm, "C:\\Program Files\\Winamp\\winamp.exe");
   field(d.llm_host, ui.mono_sm, "http://192.168.1.40:11434");
   field(d.roots, ui.mono_sm, "C:\\Musica; D:\\Flac_Under");
+
+  // El escaneo a mitad de camino, como en el mock.
+  ScanView& s = d.scan;
+  s.progress = 0.54f;
+  s.counters = "1.842 / 3.412 carpetas \xC2\xB7 28.410 temas \xC2\xB7 612 .nfo";
+  s.percent = "54%";
+  s.current = "C:\\Musica\\Grind\\Nasum-Shift-2004\\00-nasum-shift.nfo";
+  s.log = {{ScanLine::Ok, "ok As I Lay Dying \xE2\x80\x94 Shadows Are Security (2005) \xC2\xB7 flac \xC2\xB7 .nfo"},
+           {ScanLine::Ok, "ok Icon of Evil \xE2\x80\x94 Locust Worship (2011) \xC2\xB7 flac \xC2\xB7 .nfo"},
+           {ScanLine::Ok, "ok The Screams Of Widow's Son \xE2\x80\x94 Perverse Violence (2024) \xC2\xB7 flac \xC2\xB7 .nfo"},
+           {ScanLine::Busy, "... Nasum \xE2\x80\x94 Shift (2004)"}};
 }

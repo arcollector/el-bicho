@@ -6,6 +6,7 @@
 #include <string>
 
 #include "os/window.h"
+#include "os/win32/utf16.h"
 
 #ifndef WM_MOUSEWHEEL
 #define WM_MOUSEWHEEL 0x020A
@@ -21,22 +22,8 @@ wchar_t g_high_surrogate = 0;
 bool g_dark = false;
 const DWORD kStyle = WS_OVERLAPPEDWINDOW;
 const DWORD kExStyle = WS_EX_APPWINDOW;
-
-std::wstring widen(const std::string& s) {
-  if (s.empty()) return std::wstring();
-  int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
-  std::wstring w(n, L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n);
-  return w;
-}
-
-std::string narrow(const wchar_t* w, size_t len) {
-  if (!len) return std::string();
-  int n = WideCharToMultiByte(CP_UTF8, 0, w, (int)len, nullptr, 0, nullptr, nullptr);
-  std::string s(n, '\0');
-  WideCharToMultiByte(CP_UTF8, 0, w, (int)len, &s[0], n, nullptr, nullptr);
-  return s;
-}
+const UINT WM_BICHO_WAKE = WM_APP + 1;
+volatile LONG g_wake_pending = 0;
 
 void send(WinEvent e) {
   if (g_handler) g_handler->on_event(e);
@@ -223,6 +210,14 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
 
+    case WM_BICHO_WAKE: {
+      InterlockedExchange(&g_wake_pending, 0);
+      WinEvent e;
+      e.type = WinEvent::Wake;
+      send(e);
+      return 0;
+    }
+
     case WM_KILLFOCUS: {
       WinEvent e;
       e.type = WinEvent::FocusLost;
@@ -374,4 +369,10 @@ void clipboard_request() {
 
 void open_url(const std::string& url) {
   ShellExecuteW(nullptr, L"open", widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void window_wake() {
+  // Se llama desde otros hilos: varios avisos seguidos se juntan en un solo mensaje.
+  HWND h = g_hwnd;
+  if (h && InterlockedExchange(&g_wake_pending, 1) == 0) PostMessageW(h, WM_BICHO_WAKE, 0, 0);
 }

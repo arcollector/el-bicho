@@ -84,6 +84,16 @@ struct Painter {
     ui.add_zone(pause, Z_PAUSE);
     int left_max = play.x - MD;
 
+    // Escaneando en segundo plano: "escaneando… 54%" a la izquierda de los botones; lleva a la pantalla.
+    if (!d.scan.bar.empty()) {
+      float sw = text_width(ui.mono_sm, d.scan.bar);
+      int sx = (int)std::round(left_max - sw);
+      bool hot = st.hover == Z_SCAN_STATUS;
+      text(ui.mono_sm, (float)sx, cy + (kRow - 16) / 2.0f, d.scan.bar, th.bar_fg, hot ? 1.0f : 0.75f);
+      ui.add_zone(Rect{sx, cy, (int)std::ceil(sw), kRow}, Z_SCAN_STATUS);
+      left_max = sx - LG;
+    }
+
     // Izquierda: tapa, ícono de disco, "Artista — Disco", tiempo.
     cv.draw_image(ui.cover28, x, cy + (kRow - 28) / 2, 4);
     float lx = x + 28 + SM;
@@ -178,8 +188,11 @@ struct Painter {
   void scan() {
     Rect m = main_box();
     float x = m.x, w = m.w;
-    // Alturas: sección 1 = 24 + 24 + 27, sección 2 = 4+16+16+20+16+(16*4+4*3); separadas por 48.
-    float h1 = 24 + LG + 27, h2 = 4 + MD + 16 + MD + (XS + 16) + MD + (4 * 16 + 3 * XS);
+    const ScanView& sv = d.scan;
+    int n = (int)sv.log.size();
+    int rows = std::max(4, n);  // el bloque no salta mientras se llena el registro
+    // Alturas: sección 1 = 24 + 24 + 27, sección 2 = 4+16+16+20+16+(16*filas + 4*(filas-1)); separadas por 48.
+    float h1 = 24 + LG + 27, h2 = 4 + MD + 16 + MD + (XS + 16) + MD + (rows * 16 + (rows - 1) * XS);
     float y = m.y + std::max(0.0f, (m.h - (h1 + SECTION + h2)) / 2);
 
     float bl = std::round(baseline_for(ui.title_lg, y));
@@ -193,20 +206,19 @@ struct Painter {
     y += 27 + SECTION;
 
     cv.fill_rect(Rect{(int)x, (int)y, (int)w, 4}, th.hover);
-    cv.fill_rect(Rect{(int)x, (int)y, (int)std::round(w * 0.54f), 4}, th.accent);
+    float p = std::min(1.0f, std::max(0.0f, sv.progress));
+    if (p > 0) cv.fill_rect(Rect{(int)x, (int)y, std::max(1, (int)std::round(w * p)), 4}, th.accent);
     y += 4 + MD;
-    text(ui.mono_sm, x, y, "1.842 / 3.412 carpetas \xC2\xB7 28.410 temas \xC2\xB7 612 .nfo", th.text2);
-    float pw = text_width(ui.mono_sm, "54%");
-    text(ui.mono_sm, x + w - pw, y, "54%", th.text2);
+    float pw = sv.percent.empty() ? 0 : text_width(ui.mono_sm, sv.percent);
+    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.counters, w - pw - (pw > 0 ? MD : 0)),
+         sv.counters_error ? th.error : th.text2);
+    if (pw > 0) text(ui.mono_sm, x + w - pw, y, sv.percent, th.text2);
     y += 16 + MD + XS;
-    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, "C:\\Musica\\Grind\\Nasum-Shift-2004\\00-nasum-shift.nfo", w), th.text);
+    text(ui.mono_sm, x, y, ellipsize_middle(ui.mono_sm, sv.current, w), th.text);
     y += 16 + MD + MD;
-    const char* log[] = {"ok As I Lay Dying \xE2\x80\x94 Shadows Are Security (2005) \xC2\xB7 flac \xC2\xB7 .nfo",
-                         "ok Icon of Evil \xE2\x80\x94 Locust Worship (2011) \xC2\xB7 flac \xC2\xB7 .nfo",
-                         "ok The Screams Of Widow's Son \xE2\x80\x94 Perverse Violence (2024) \xC2\xB7 flac \xC2\xB7 .nfo",
-                         "... Nasum \xE2\x80\x94 Shift (2004)"};
-    for (int i = 0; i < 4; ++i) {
-      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, log[i], w), i == 3 ? th.text : th.text2);
+    for (const ScanLine& l : sv.log) {
+      Color c = l.kind == ScanLine::Err ? th.error : l.kind == ScanLine::Busy ? th.text : th.text2;
+      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, l.text, w), c);
       y += 16 + XS;
     }
   }
@@ -222,14 +234,20 @@ struct Painter {
     y += 24 + SECTION;
 
     auto section = [&](bool first, bool last, const char* label, std::vector<std::string> opts, int active,
-                       int group, const char* flabel, int fzone) {
+                       int group, const char* flabel, int fzone, int sect) {
       if (!first) {
         hline((int)x, (int)y, (int)w, th.line);
         y += 1 + LG;
       }
       float bl = std::round(baseline_for(ui.mono_sm, y));
-      draw_text(cv, ui.mono_sm, x, bl, label, ink(th.text2));
-      if (!opts.empty()) modes(x + w, bl, opts, active, true, group);
+      float label_w = draw_text(cv, ui.mono_sm, x, bl, label, ink(th.text2));
+      float modes_w = opts.empty() ? 0 : modes(x + w, bl, opts, active, true, group);
+      // Aviso de validación (o la confirmación de sacar una raíz) al lado del título, en color Error.
+      const std::string& msg = sect == SS_ROOTS && !d.roots_confirm.empty() ? d.roots_confirm : d.settings_err[sect];
+      if (!msg.empty()) {
+        float mx = x + label_w + MD, mw = x + w - modes_w - (modes_w > 0 ? MD : 0) - mx;
+        if (mw > 0) draw_text(cv, ui.mono_sm, mx, bl, ellipsize(ui.mono_sm, msg, mw), ink(th.error));
+      }
       y += 16;
       if (flabel) {
         y += MD;
@@ -240,10 +258,11 @@ struct Painter {
       if (!last) y += LG;
     };
     section(true, false, "reproductor", {"winamp (xp)", "audacious (linux)"}, d.player, MG_PLAYER, "ruta:",
-            Z_FIELD_PLAYER);
-    section(false, false, "cerebro (llm)", {"local / red", "externo"}, d.llm, MG_LLM, "host / key:", Z_FIELD_LLM);
-    section(false, false, "carpetas", {}, 0, -1, "ra\xC3\xADz:", Z_FIELD_ROOTS);
-    section(false, true, "tema", {"claro", "oscuro"}, st.dark ? 1 : 0, MG_THEME, nullptr, 0);
+            Z_FIELD_PLAYER, SS_PLAYER);
+    section(false, false, "cerebro (llm)", {"local / red", "externo"}, d.llm, MG_LLM, "host / key:", Z_FIELD_LLM,
+            SS_LLM);
+    section(false, false, "carpetas", {}, 0, -1, "ra\xC3\xADz:", Z_FIELD_ROOTS, SS_ROOTS);
+    section(false, true, "tema", {"claro", "oscuro"}, st.dark ? 1 : 0, MG_THEME, nullptr, 0, SS_THEME);
   }
 };
 

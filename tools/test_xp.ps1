@@ -9,7 +9,7 @@ Necesita: VirtualBox en el host, la VM con Guest Additions y un usuario con cont
 $env:BICHO_XP_PASSWORD, o "bicho" si no está.
 
 Qué hace: copia bicho.exe y bicho-cli.exe a C:\bicho en la VM, corre
-bicho-cli --version / selftest / bench / ping-llm, abre bicho.exe a 800x600 y a 1280x800,
+bicho-cli --version / selftest / bench / scan de la muestra / ping-llm, abre bicho.exe a 800x600 y a 1280x800,
 se fija que siga vivo y guarda capturas en out\test-xp. Sale con 1 si algo falla.
 #>
 param(
@@ -105,6 +105,16 @@ if ($r.Code -eq 0 -and $r.Out[-1] -eq "ok") { Ok "selftest" } else { Fail "selft
 $r = Guest-Run "C:\bicho\bicho-cli.exe bench"
 if ($r.Code -eq 0) { Ok "bench"; $r.Out | ForEach-Object { Write-Host "      $_" } } else { Fail "bench" $r.Out }
 
+# Escáner: colección de muestra, primera pasada (lee todo) y segunda (no lee nada).
+Guest-Run "rmdir /s /q C:\bicho\muestra & del C:\bicho\muestra.db* 2>nul" 30000 | Out-Null
+$r = Guest-Run "C:\bicho\bicho-cli.exe gen-muestra C:\bicho\muestra"
+if ($r.Code -eq 0) { Ok "gen-muestra" } else { Fail "gen-muestra" $r.Out }
+$r = Guest-Run "C:\bicho\bicho-cli.exe scan --db C:\bicho\muestra.db C:\bicho\muestra"
+if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '6 le\S+dos') { Ok "scan: $($r.Out[-1])" } else { Fail "scan" $r.Out }
+$r = Guest-Run "C:\bicho\bicho-cli.exe scan --db C:\bicho\muestra.db C:\bicho\muestra"
+if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '6 sin cambios') { Ok "scan incremental: $($r.Out[-1])" }
+else { Fail "scan incremental" $r.Out }
+
 if ($NoNet) {
   Write-Host "--    ping-llm (salteado por -NoNet)"
 } else {
@@ -126,6 +136,31 @@ foreach ($mode in @(@(800, 600), @(1280, 800))) {
   else { Fail "bicho.exe se cerró solo a ${w}x${h}" $r.Out; Shot "bicho_${w}x${h}_falla" | Out-Null }
   Guest-Kill
 }
+
+# Escanear desde la ventana: bicho.ini portable al lado del .exe con la carpeta de muestra,
+# bicho.exe --escanear y un Enter por el teclado de la VM.
+Guest-Run "del C:\bicho\bicho.ini C:\bicho\bicho.db* 2>nul & (echo [general]& echo folder = C:\bicho\muestra)> C:\bicho\bicho.ini" 30000 | Out-Null
+Guest-Kill
+# Directo y no por Vbm: al llamar a una función, PowerShell se come el "--".
+& $vbm guestcontrol $Vm @auth start --exe "C:\bicho\bicho.exe" -- --escanear 2>&1 | Out-Null
+# El Enter va a la ventana que tenga el foco: solo se manda cuando bicho.exe ya está abierto.
+$up = $false
+for ($i = 0; $i -lt 15 -and -not $up; $i++) {
+  Start-Sleep -Seconds 2
+  $up = ((Guest-Run "tasklist /FI `"IMAGENAME eq bicho.exe`" /NH" 30000).Out -join "`n") -match 'bicho\.exe'
+}
+if ($up) {
+  Start-Sleep -Seconds 3
+  Vbm controlvm $Vm keyboardputscancode 1c 9c | Out-Null  # Enter
+  Start-Sleep -Seconds 4
+}
+$png = Shot "bicho_escaneo"
+$r = Guest-Run "C:\bicho\bicho-cli.exe stats --db C:\bicho\bicho.db" 30000
+if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '^6 discos') { Ok "escaneo desde la ventana: $png" }
+else { Fail "escaneo desde la ventana ($png)" $r.Out }
+$r = Guest-Run "type C:\bicho\bicho.ini" 30000
+if (($r.Out -join "`n") -match 'raices = C:\\bicho\\muestra') { Ok "raíz guardada en bicho.ini" } else { Fail "raíz en bicho.ini" $r.Out }
+Guest-Kill
 
 Write-Host ""
 if ($script:fails) { Write-Host "$($script:fails) fallas" -ForegroundColor Red; exit 1 }

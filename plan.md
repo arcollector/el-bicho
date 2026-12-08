@@ -47,6 +47,24 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - `jobs.cpp` (cola de tareas en segundo plano). Recién hace falta con el escáner (fase 3) y el LLM (fase 5).
 - Los links `bicho:artista/...` y `bicho:play/...`: solo andan `https://`, `bicho:ajustes` y `bicho:abrir/<carpeta>`. Los otros necesitan el índice (fase 3) y el reproductor (fase 4).
 
+**Fase 3: hecha y probada en XP real; faltan los nombres reales de tu colección.**
+- Dependencias nuevas, compiladas adentro: **SQLite 3.55.0** y **TagLib 2.3.2** (bajo MPL 1.1; ver `LICENCIAS.txt`). SQLite 3.55 usa `GetTickCount64` y `SRWLOCK`, que son de Vista: `src/scan/sqlite_xp.h` los reemplaza (un candado con `InterlockedCompareExchange` en el lugar del `SRWLOCK`). El control de funciones de XP pasa.
+- Capa del sistema nueva: `os/fs.h` (carpetas, archivos y rutas en UTF-8, con la API "W" en Windows y rutas de más de 260 caracteres), `os/thread.h` (`CreateThread` + `CRITICAL_SECTION` / pthreads) y `window_wake()` para que el hilo del escáner despierte la ventana (`PostMessage` / un pipe en X11).
+- `bicho.ini` (`core/config`): al lado del `.exe` si se puede escribir ahí (portable, lo normal en XP); si no, `%APPDATA%\bicho` o `~/.config/bicho`. Conserva comentarios y claves que el programa no conoce. `bicho.db` va en la misma carpeta.
+- El escáner (`src/scan/`): `walk` (primera pasada, junta CD1/CD2, saltea carpetas del sistema y symlinks), `foldername` (escena y nombres a mano), `nfo` (cp437/1252/UTF-8, campos y tracklist), `tags` (TagLib, archivo roto = error y sigue), `db` (esquema, incremental por `mtime`, transacciones de a 200 discos) y `scanner` (hilo aparte, dos pasadas, Esc corta). Cada campo sale de la primera fuente que lo tenga (`.nfo`, carpeta, tags), pero si un tag dice lo mismo con otra escritura ("AS I LAY DYING", "As_I_Lay_Dying") se usa la del tag.
+- **Rutas en el índice:** raíz + ruta relativa con `/` (R11). Escanear una carpeta que ya está adentro de una raíz usa esa raíz; escanear una carpeta que contiene raíces viejas las absorbe sin volver a leer nada.
+- Pantalla de escanear con datos reales: contando / leyendo / listo / cortado, registro con `ok`, `err` (en color Error) y `...` para el que se está leyendo, ruta actual recortada al medio. `escaneando… 54%` en la barra de reproducción (clic = vuelve a la pantalla). Ajustes: todo se guarda en `bicho.ini`, la clave va tapada salvo los últimos 4 caracteres, cada modo del LLM recuerda su valor, sacar una raíz pide confirmación en la misma línea y borra sus discos, avisos en color Error ("no encuentro winamp.exe").
+- `bicho-cli scan [--db] carpeta...`, `stats` y `gen-muestra` (colección de prueba generada en C++: MP3 con ID3v2, FLAC, `.nfo` en cp437, CD1/CD2, acentos, un archivo roto, un RECYCLER).
+- Pruebas: `selftest` suma ~40 casos del escáner (nombres, `.nfo`, raíces, escaneo completo de la muestra en una carpeta con `ñ`, incremental, borrados, raíz absorbida, cancelar). `test-x11` escanea desde la ventana y revisa el ini. `test-xp` corre todo eso en la VM con XP y además escanea desde la ventana (`bicho.exe --escanear` + Enter por el teclado de la VM). **Todo pasa en XP.**
+- Velocidad (Linux, 1.800 discos de muestra): primera pasada 0,9 s, segunda 0,1 s. Falta medir con un disco de verdad en XP.
+- Las capturas de escanear y ajustes siguen dando idénticas a `tests/golden/`.
+
+**Pendiente de la fase 3:**
+- Los tests de `foldername` con **100 nombres reales** de tu colección (pasame un `dir /s /b /ad` de la carpeta de música). Hoy son ~12 nombres inventados.
+- El `.nfo` de *The Screams Of Widow's Son* de verdad: la muestra tiene uno parecido, armado a mano.
+- "No responde" del LLM en ajustes: necesita el cliente HTTP de la fase 5. Hoy solo se valida el formato (`http://...`, `sk-...`).
+- Probar el escaneo de un disco grande de verdad en XP (con miles de carpetas y archivos rotos de verdad).
+
 ---
 
 ## 0. Decisiones técnicas
@@ -444,16 +462,16 @@ artists(id, name, norm_name UNIQUE, genres, country, notes, locked)  -- genres/c
 4. Nombre del archivo (`01-artista-tema.mp3`).
 
 **Tareas:**
-- [ ] `walk.cpp`: una carpeta con audio (`.mp3 .flac .ogg .m4a .wma`) cuenta como disco. Las subcarpetas `CD1/CD2` se juntan en un solo disco.
-- [ ] `foldername.cpp` + tests con **100 nombres reales** de la colección.
-- [ ] `nfo.cpp`: tabla cp437 → UTF-8 y, si no parece texto, Windows-1252. Buscar `Genre`, `Year`, `Label` y el tracklist. Caso estrella: el `.nfo` de *The Screams Of Widow's Son*.
-- [ ] `tags.cpp`: TagLib con rutas `wchar_t` en Windows, tolerante a archivos rotos.
-- [ ] **Escaneo incremental** por `mtime` de carpeta, con inserts en transacciones por lotes.
-- [ ] `norm_name`: minúsculas, sin acentos, sin `the`, sin puntuación.
-- [ ] **El escaneo va en dos pasadas**, porque el mock muestra "1.842 / **3.412** carpetas":
+- [x] `walk.cpp`: una carpeta con audio (`.mp3 .flac .ogg .m4a .wma`) cuenta como disco. Las subcarpetas `CD1/CD2` se juntan en un solo disco.
+- [ ] `foldername.cpp` + tests con **100 nombres reales** de la colección. (Hecho con nombres inventados; faltan los reales.)
+- [x] `nfo.cpp`: tabla cp437 → UTF-8 y, si no parece texto, Windows-1252. Buscar `Genre`, `Year`, `Label` y el tracklist. Caso estrella: el `.nfo` de *The Screams Of Widow's Son*.
+- [x] `tags.cpp`: TagLib con rutas `wchar_t` en Windows, tolerante a archivos rotos.
+- [x] **Escaneo incremental** por `mtime` de carpeta, con inserts en transacciones por lotes.
+- [x] `norm_name`: minúsculas, sin acentos, sin `the`, sin puntuación.
+- [x] **El escaneo va en dos pasadas**, porque el mock muestra "1.842 / **3.412** carpetas":
   1. **Contar:** recorrer el árbol y juntar las carpetas que tienen audio. Es rápido porque no abre archivos. Mientras tanto la pantalla dice "contando carpetas… 1.204" y la barra no avanza.
   2. **Leer:** abrir cada carpeta de la lista (nombre, `.nfo`, tags) y guardarla. Esta pasada mueve la barra, los contadores (carpetas · temas · `.nfo`) y el porcentaje.
-- [ ] **Pantalla de escanear** ([el_bicho_leyendo_tu_hdd.html](el_bicho_leyendo_tu_hdd.html)):
+- [x] **Pantalla de escanear** ([el_bicho_leyendo_tu_hdd.html](el_bicho_leyendo_tu_hdd.html)):
   - **"leer tu folder de mierda"** (modo por defecto): se escanea la ruta del campo `folder:`. Enter o volver a hacer clic en el modo arranca el escaneo.
   - **"escanear todo el hdd"**: en XP, todas las unidades fijas (`GetLogicalDrives` + `GetDriveTypeW == DRIVE_FIXED`); en Linux, `$HOME` + lo montado en `/mnt` y `/media`. Se saltean las carpetas del sistema: `C:\WINDOWS`, `Archivos de programa`/`Program Files`, `RECYCLER`, `System Volume Information` y, en Linux, `/proc`, `/sys`, `/dev`, `/run`, `/usr`, etc.
   - **Registro:** cada disco leído agrega una línea `ok   Artista — Disco (año) · flac · .nfo`. El que se está leyendo va con `...` y en color más oscuro. Si falla: `err  C:\ruta\rota — motivo`. Se muestran las últimas ~8 líneas.
@@ -462,7 +480,7 @@ artists(id, name, norm_name UNIQUE, genres, country, notes, locked)  -- genres/c
   - **Cortar:** Esc corta el escaneo (el mock no tiene botón de cancelar). Lo leído hasta ahí queda guardado y la próxima vez sigue de donde quedó, gracias al escaneo incremental.
   - Cada carpeta escaneada queda registrada como **raíz** (ver R11), para poder volver a escanearla y para mapear rutas entre máquinas.
   - Al terminar: `listo: 3.412 carpetas · 52.118 temas · 1.130 .nfo · 14 errores`.
-- [ ] **Pantalla de ajustes** ([el_bicho_ajustes.html](el_bicho_ajustes.html)):
+- [x] **Pantalla de ajustes** ([el_bicho_ajustes.html](el_bicho_ajustes.html)):
   - **reproductor:** `winamp (xp) / audacious (linux)`. Por defecto, el del sistema en el que corre. `ruta:` es la del ejecutable del reproductor elegido (default: `C:\Program Files\Winamp\winamp.exe` o `C:\Archivos de programa\Winamp\winamp.exe` en XP, `audacious` en Linux).
   - **cerebro (llm):** `local / red / externo`, con un solo campo `host / key:`:
     - **local / red:** el campo es la dirección del servidor (`http://192.168.1.40:11434`), que puede estar en la misma PC o en otra de la red. Sin clave. El modelo se elige solo: el primero que devuelva `/v1/models` (o `/api/tags` en Ollama), y se puede cambiar en el ini.
@@ -472,7 +490,7 @@ artists(id, name, norm_name UNIQUE, genres, country, notes, locked)  -- genres/c
   - **tema:** `claro / oscuro`, se aplica al instante.
   - **Validación:** si la ruta del reproductor o una raíz no existe, o el LLM no responde, se muestra un aviso corto en `mono-sm` y el color "Error" del tema al lado de la etiqueta de la sección ("no encuentro winamp.exe", "no responde"). El mock no muestra errores: es el mínimo para no dejarte a ciegas.
   - Todo se guarda en `bicho.ini`.
-- [ ] En `bicho-cli`: `scan`, `stats`.
+- [x] En `bicho-cli`: `scan`, `stats`.
 
 **Listo cuando:** la pantalla de escanear lee la muestra en XP y en Linux con barra, contadores y registro andando, sin congelar la ventana; Esc corta y la segunda pasada tarda segundos.
 

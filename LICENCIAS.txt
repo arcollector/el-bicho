@@ -1,0 +1,30 @@
+El Bicho Musical usa estos componentes de terceros. Van compilados adentro del programa.
+
+TagLib 2.3.2 (lectura de tags)
+  https://taglib.org
+  Se usa bajo la Mozilla Public License 1.1 (TagLib se publica con LGPL 2.1 o MPL 1.1, a elección).
+  El código fuente de TagLib, tal como se usa en este programa y sin modificaciones, está en
+  https://github.com/taglib/taglib/releases/tag/v2.3.2
+  Texto de la licencia: https://www.mozilla.org/MPL/1.1/
+  Incluye utfcpp (Boost Software License 1.0).
+
+SQLite 3.55.0 (índice de la colección)
+  https://sqlite.org
+  Dominio público.
+
+Mbed TLS 3.6.8 (conexiones HTTPS)
+  https://www.trustedfirmware.org/projects/mbed-tls/
+  Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+stb_image, stb_image_write, stb_truetype
+  https://github.com/nothings/stb
+  Dominio público (o licencia MIT, a elección).
+
+DM Sans y Space Mono (fuentes)
+  SIL Open Font License 1.1: https://openfontlicense.org
+
+Material Symbols (íconos)
+  Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Certificados raíz (cacert.pem, de Mozilla, vía curl.se)
+  Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/

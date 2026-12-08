@@ -7,6 +7,8 @@
 #include <spawn.h>
 #include <sys/select.h>
 #include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <clocale>
@@ -36,6 +38,7 @@ int g_cursor_now = -1;
 
 int g_timer_ms = 0;
 double g_timer_next = 0;
+int g_wake_pipe[2] = {-1, -1};  // window_wake() escribe un byte desde otro hilo
 
 Atom WM_DELETE;
 Atom CLIPBOARD, UTF8_STRING, TARGETS, INCR, BICHO_SEL, TEXT_ATOM;
@@ -452,6 +455,10 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   XMapWindow(g_dpy, g_win);
 
   int fd = ConnectionNumber(g_dpy);
+  if (g_wake_pipe[0] < 0 && pipe(g_wake_pipe) == 0) {
+    for (int p : g_wake_pipe) fcntl(p, F_SETFL, fcntl(p, F_GETFL) | O_NONBLOCK);
+  }
+  int wfd = g_wake_pipe[0];
   g_running = true;
   while (g_running) {
     if (g_dirty && !XPending(g_dpy)) paint();
@@ -460,6 +467,7 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
       fd_set fds;
       FD_ZERO(&fds);
       FD_SET(fd, &fds);
+      if (wfd >= 0) FD_SET(wfd, &fds);
       timeval tv, *tvp = nullptr;
       if (g_timer_ms > 0) {
         double wait = g_timer_next - now_ms();
@@ -468,7 +476,15 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
         tv.tv_usec = (long)((wait - tv.tv_sec * 1000) * 1000);
         tvp = &tv;
       }
-      select(fd + 1, &fds, nullptr, nullptr, tvp);
+      select(std::max(fd, wfd) + 1, &fds, nullptr, nullptr, tvp);
+      if (wfd >= 0 && FD_ISSET(wfd, &fds)) {
+        char buf[64];
+        while (read(wfd, buf, sizeof buf) > 0) {
+        }
+        WinEvent e;
+        e.type = WinEvent::Wake;
+        send(e);
+      }
       if (g_timer_ms > 0 && now_ms() >= g_timer_next) {
         g_timer_next = now_ms() + g_timer_ms;
         WinEvent e;
@@ -551,5 +567,14 @@ void open_url(const std::string& url) {
   if (posix_spawnp(&pid, "xdg-open", nullptr, nullptr, (char* const*)argv, environ) == 0) {
     // No esperamos: xdg-open vuelve enseguida. Se recoge para no dejar zombis.
     waitpid(pid, nullptr, WNOHANG);
+  }
+}
+
+void window_wake() {
+  // write() a un pipe es seguro desde cualquier hilo. Si el pipe está lleno ya hay aviso pendiente.
+  if (g_wake_pipe[1] >= 0) {
+    char b = 1;
+    ssize_t r = write(g_wake_pipe[1], &b, 1);
+    (void)r;
   }
 }

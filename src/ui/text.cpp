@@ -69,6 +69,28 @@ std::string ellipsize(const TextStyle& st, std::string_view s, float max_w) {
   return dots;
 }
 
+std::string ellipsize_middle(const TextStyle& st, std::string_view s, float max_w) {
+  if (text_width(st, s) <= max_w) return std::string(s);
+  const char* dots = "…";
+  float room = max_w - text_width(st, dots);
+  if (room <= 0) return dots;
+  std::vector<size_t> cuts;
+  size_t i = 0;
+  while (i < s.size()) {
+    cuts.push_back(i);
+    utf8_next(s.data(), s.size(), i);
+  }
+  cuts.push_back(s.size());
+  // La cola (el nombre del archivo) se lleva hasta el 60% del lugar; la cabeza, lo que sobra.
+  size_t t = cuts.size() - 1;
+  while (t > 0 && text_width(st, s.substr(cuts[t - 1])) <= room * 0.6f) --t;
+  std::string_view tail = s.substr(cuts[t]);
+  float left = room - text_width(st, tail);
+  size_t h = 0;
+  while (h + 1 < t && text_width(st, s.substr(0, cuts[h + 1])) <= left) ++h;
+  return std::string(s.substr(0, cuts[h])) + dots + std::string(tail);
+}
+
 float ch_width(const TextStyle& st) { return st.font->advance('0', st.size); }
 
 // --- Párrafos ----------------------------------------------------------------

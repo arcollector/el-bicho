@@ -1,12 +1,39 @@
 // bicho(.exe): la ventana. Fase 2: chat con datos de muestra, texto seleccionable y campos editables.
+// Fase 3: escáner en segundo plano, índice y ajustes guardados en bicho.ini.
 #include <chrono>
 #include <cstdlib>
 #include <string>
 
+#include "core/config.h"
+#include "core/strutil.h"
+#include "os/fs.h"
 #include "os/window.h"
+#include "scan/db.h"
+#include "scan/scanner.h"
 #include "ui/ui.h"
 
 namespace {
+
+const char* kEllipsis = "\xE2\x80\xA6";  // …
+
+// ¿Existe el programa? Con ruta, se mira el archivo; sin ruta ("audacious"), se busca en el PATH.
+bool program_exists(const std::string& p) {
+  if (p.empty()) return false;
+  if (p.find('/') != std::string::npos || p.find('\\') != std::string::npos) return file_info(p).exists;
+  const char* path = std::getenv("PATH");
+  if (!path) return false;
+#ifdef _WIN32
+  const char sep = ';';
+  const char* exts[] = {"", ".exe"};
+#else
+  const char sep = ':';
+  const char* exts[] = {""};
+#endif
+  for (const std::string& dir : split(path, sep))
+    for (const char* e : exts)
+      if (!dir.empty() && file_info(join_path(dir, p + e)).exists) return true;
+  return false;
+}
 
 constexpr int kBlinkMs = 530;      // parpadeo del caret (el de Windows)
 constexpr int kDoubleClickMs = 500;
@@ -20,10 +47,18 @@ class App : public WindowHandler {
  public:
   bool init() {
     if (!ui_.init()) return false;
-    demo_fill(data_, ui_);
+    demo_fill(data_, ui_);  // los chats siguen siendo de muestra hasta la fase 5
+    std::string dir = data_dir();
+    cfg_.load(join_path(dir, "bicho.ini"));
+    db_path_ = join_path(dir, "bicho.db");
+    load_config_into_ui();
+    show_index_stats();
+    validate_settings();
     window_set_timer(kBlinkMs);
     return true;
   }
+
+  void open_scan() { click(Z_SCAN); }
 
   void on_event(const WinEvent& e) override {
     switch (e.type) {
@@ -43,6 +78,7 @@ class App : public WindowHandler {
         window_invalidate();
         break;
       case WinEvent::Resize: window_invalidate(); break;
+      case WinEvent::Wake: scan_progress(); break;
     }
   }
 
@@ -85,7 +121,11 @@ class App : public WindowHandler {
 
   void set_focus(int z) {
     if (state_.focus == z) return;
+    int old = state_.focus;
     state_.focus = z;
+    // Los campos de ajustes se guardan al salir de ellos; la clave se destapa al entrar.
+    if (old != Z_PROMPT && is_field_zone(old)) commit_field(old);
+    if (z == Z_FIELD_LLM && cfg_.llm == LLM_EXTERNAL) data_.llm_host.set_text(cfg_.llm_key);
     if (z != Z_CONVO)
       if (Conversation* c = convo()) c->anchor = c->caret;  // un solo lugar con selección a la vez
     wake_caret();
@@ -119,7 +159,7 @@ class App : public WindowHandler {
         if (!c->link_at(lx, ly, &hl_msg, &hl_link).empty()) cur = CURSOR_HAND;
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
-    } else if (z >= Z_MODES || z == Z_NEW_CHAT) {
+    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS) {
       cur = CURSOR_HAND;
     }
     if (Conversation* c = convo()) {
@@ -240,7 +280,7 @@ class App : public WindowHandler {
   }
 
   void click(int z) {
-    if (z == Z_SCAN) {
+    if (z == Z_SCAN || z == Z_SCAN_STATUS) {
       state_.screen = Screen::Scan;
       set_focus(Z_FIELD_FOLDER);
     } else if (z == Z_SETTINGS) {
@@ -260,10 +300,10 @@ class App : public WindowHandler {
     } else if (z >= Z_MODES) {
       int group = (z - Z_MODES) / 10, opt = (z - Z_MODES) % 10;
       switch (group) {
-        case MG_SCAN: data_.scan_mode = opt; break;
-        case MG_PLAYER: data_.player = opt; break;
-        case MG_LLM: data_.llm = opt; break;
-        case MG_THEME: state_.dark = opt == 1; break;
+        case MG_SCAN: set_scan_mode(opt); break;
+        case MG_PLAYER: set_player(opt); break;
+        case MG_LLM: set_llm_mode(opt); break;
+        case MG_THEME: set_dark(opt == 1); break;
       }
     }
     window_invalidate();
@@ -293,11 +333,25 @@ class App : public WindowHandler {
   void key(const WinEvent& e) {
     bool ctrl = e.mods & KMOD_CTRL;
     if (e.key == KEY_F12) {
-      state_.dark = !state_.dark;
-      window_invalidate();
+      set_dark(!state_.dark);
       return;
     }
     wake_caret();
+
+    // "¿sacar D:\Flac_Under del índice? Enter / Esc"
+    if (!data_.roots_confirm.empty() && (e.key == KEY_ENTER || e.key == KEY_ESC)) {
+      confirm_remove_roots(e.key == KEY_ENTER);
+      return;
+    }
+    // Esc corta el escaneo (el mock no tiene botón de cancelar).
+    if (e.key == KEY_ESC && state_.screen == Screen::Scan && scanner_.busy()) {
+      scanner_.cancel();
+      return;
+    }
+    if (e.key == KEY_ENTER && state_.screen == Screen::Scan && state_.focus == Z_NONE) {
+      start_scan();
+      return;
+    }
 
     if (state_.focus == Z_CONVO) {
       Conversation* c = convo();
@@ -342,8 +396,14 @@ class App : public WindowHandler {
         clipboard_request();
         break;
       case EditAction::Submit:
-        if (state_.focus == Z_PROMPT) send_prompt();
-        else set_focus(Z_NONE);
+        if (state_.focus == Z_PROMPT) {
+          send_prompt();
+        } else if (state_.focus == Z_FIELD_FOLDER) {
+          commit_field(Z_FIELD_FOLDER);
+          start_scan();
+        } else {
+          set_focus(Z_NONE);
+        }
         break;
       case EditAction::Cancel:
         if (state_.focus == Z_PROMPT) {
@@ -421,6 +481,250 @@ class App : public WindowHandler {
     data_.prompt.set_text("");
   }
 
+  // --- Configuración ------------------------------------------------------------
+
+  void load_config_into_ui() {
+    state_.dark = cfg_.dark;
+    data_.scan_mode = cfg_.scan_mode;
+    data_.player = cfg_.player;
+    data_.llm = cfg_.llm;
+    data_.folder.placeholder = home_dir();
+    data_.folder.set_text(cfg_.scan_mode == 0 ? join_roots(all_disk_roots()) : cfg_.folder);
+    data_.player_path.set_text(cfg_.player_path[cfg_.player]);
+    show_llm_value();
+    data_.llm_host.placeholder = cfg_.llm == LLM_LOCAL ? "http://localhost:11434" : "sk-...";
+    data_.roots.set_text(join_roots(cfg_.roots));
+    data_.roots.placeholder = "se agregan solas al escanear";
+  }
+
+  // El campo "host / key:": en modo externo, la clave tapada salvo los últimos 4.
+  void show_llm_value() {
+    if (cfg_.llm == LLM_LOCAL) data_.llm_host.set_text(cfg_.llm_host);
+    else data_.llm_host.set_text(state_.focus == Z_FIELD_LLM ? cfg_.llm_key : mask_key(cfg_.llm_key));
+  }
+
+  void save_config() {
+    cfg_.save();
+    validate_settings();
+  }
+
+  void commit_field(int zone) {
+    switch (zone) {
+      case Z_FIELD_FOLDER:
+        if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
+        break;
+      case Z_FIELD_PLAYER:
+        cfg_.player_path[cfg_.player] = trim(data_.player_path.text());
+        break;
+      case Z_FIELD_LLM:
+        cfg_.llm_value() = trim(data_.llm_host.text());
+        show_llm_value();
+        break;
+      case Z_FIELD_ROOTS: {
+        std::vector<std::string> now = parse_roots(data_.roots.text());
+        pending_remove_.clear();
+        for (const std::string& r : cfg_.roots) {
+          bool kept = false;
+          for (const std::string& n : now) kept = kept || path_equal(n, r);
+          if (!kept) pending_remove_.push_back(r);
+        }
+        pending_roots_ = now;
+        if (!pending_remove_.empty()) {
+          // Sacar una raíz borra sus discos del índice: se pregunta en la misma línea.
+          std::string what = pending_remove_[0];
+          if (pending_remove_.size() > 1) what += " y " + std::to_string(pending_remove_.size() - 1) + " m\xC3\xA1s";
+          data_.roots_confirm = "\xC2\xBFsacar " + what + " del \xC3\xADndice? Enter / Esc";
+          return;  // se guarda al confirmar
+        }
+        cfg_.roots = now;
+        data_.roots.set_text(join_roots(cfg_.roots));
+        break;
+      }
+      default:
+        return;
+    }
+    save_config();
+  }
+
+  void confirm_remove_roots(bool yes) {
+    data_.roots_confirm.clear();
+    if (yes && scanner_.busy()) {
+      data_.settings_err[SS_ROOTS] = "esper\xC3\xA1 a que termine el escaneo";
+      yes = false;
+    }
+    if (yes) {
+      Db db;
+      if (db.open(db_path_)) {
+        db.begin();
+        for (const std::string& r : pending_remove_) db.remove_root(r);
+        db.commit();
+      }
+      cfg_.roots = pending_roots_;
+      save_config();
+      show_index_stats();
+    }
+    pending_remove_.clear();
+    data_.roots.set_text(join_roots(cfg_.roots));
+    window_invalidate();
+  }
+
+  void set_scan_mode(int opt) {
+    if (opt == cfg_.scan_mode) {  // volver a hacer clic en el modo activo arranca el escaneo
+      start_scan();
+      return;
+    }
+    if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
+    cfg_.scan_mode = data_.scan_mode = opt;
+    data_.folder.set_text(opt == 0 ? join_roots(all_disk_roots()) : cfg_.folder);
+    save_config();
+  }
+
+  void set_player(int opt) {
+    cfg_.player_path[cfg_.player] = trim(data_.player_path.text());
+    cfg_.player = data_.player = opt;
+    data_.player_path.set_text(cfg_.player_path[opt]);
+    save_config();
+  }
+
+  void set_llm_mode(int opt) {
+    if (state_.focus == Z_FIELD_LLM) cfg_.llm_value() = trim(data_.llm_host.text());
+    cfg_.llm = data_.llm = opt;
+    data_.llm_host.placeholder = opt == LLM_LOCAL ? "http://localhost:11434" : "sk-...";
+    show_llm_value();
+    save_config();
+  }
+
+  void set_dark(bool dark) {
+    state_.dark = cfg_.dark = dark;
+    save_config();
+    window_invalidate();
+  }
+
+  // Avisos cortos al lado del título de cada sección de ajustes. "No responde" del LLM es de la fase 5.
+  void validate_settings() {
+    std::string& p = data_.settings_err[SS_PLAYER];
+    const std::string& pp = cfg_.player_path[cfg_.player];
+    if (pp.empty()) p = "falta la ruta";
+    else if (!program_exists(pp)) p = "no encuentro " + path_name(pp);
+    else p.clear();
+
+    std::string& l = data_.settings_err[SS_LLM];
+    l.clear();
+    if (cfg_.llm == LLM_LOCAL && !cfg_.llm_host.empty() && !starts_with(cfg_.llm_host, "http://") &&
+        !starts_with(cfg_.llm_host, "https://"))
+      l = "tiene que empezar con http://";
+    if (cfg_.llm == LLM_EXTERNAL && !cfg_.llm_key.empty() && !starts_with(cfg_.llm_key, "sk-"))
+      l = "no reconozco la clave";
+
+    std::string& r = data_.settings_err[SS_ROOTS];
+    r.clear();
+    for (const std::string& root : cfg_.roots)
+      if (!file_info(root).is_dir) {
+        r = "no encuentro " + root;
+        break;
+      }
+  }
+
+  // --- Escaneo ------------------------------------------------------------------
+
+  // Sin escaneo en curso: lo que hay en el índice.
+  void show_index_stats() {
+    ScanView& v = data_.scan;
+    v = ScanView();
+    IndexStats s;
+    if (file_info(db_path_).exists) {
+      Db db;
+      if (db.open(db_path_)) s = db.stats();
+    }
+    if (s.albums > 0) {
+      v.counters = "en el \xC3\xADndice: " + thousands(s.albums) + " discos \xC2\xB7 " + thousands(s.tracks) +
+                   " temas \xC2\xB7 " + thousands(s.nfos) + " .nfo";
+      v.current = "Enter para escanear de nuevo (solo lee lo que cambi\xC3\xB3)";
+    } else {
+      v.counters = "el \xC3\xADndice est\xC3\xA1 vac\xC3\xADo";
+      v.current = "eleg\xC3\xAD una carpeta y apret\xC3\xA1 Enter";
+    }
+  }
+
+  void start_scan() {
+    if (scanner_.busy()) return;
+    std::vector<std::string> paths =
+        cfg_.scan_mode == 0 ? all_disk_roots() : parse_roots(data_.folder.text());
+    ScanView& v = data_.scan;
+    auto fail = [&](const std::string& msg) {
+      show_index_stats();
+      v.counters = msg;
+      v.counters_error = true;
+      window_invalidate();
+    };
+    if (paths.empty()) return fail("escrib\xC3\xAD una carpeta");
+    for (const std::string& p : paths)
+      if (!file_info(p).is_dir) return fail("no encuentro " + p);
+    if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
+    // Cada carpeta escaneada queda registrada como raíz (R11), aunque se corte el escaneo.
+    RootPlan plan = plan_roots(paths, cfg_.roots);
+    cfg_.roots = plan.roots;
+    data_.roots.set_text(join_roots(cfg_.roots));
+    save_config();
+    if (!scanner_.start(db_path_, plan, [] { window_wake(); })) return fail("no pude arrancar el escaneo");
+    scan_progress();
+  }
+
+  // Llega un aviso del hilo del escáner: se copia su estado a la pantalla.
+  void scan_progress() {
+    ScanStatus s = scanner_.snapshot();
+    if (s.phase == ScanStatus::Idle) return;
+    ScanView& v = data_.scan;
+    v.counters_error = false;
+    v.log.clear();
+    for (const ScanLogLine& l : s.log)
+      v.log.push_back({l.ok ? ScanLine::Ok : ScanLine::Err, (l.ok ? "ok " : "err ") + l.text});
+    switch (s.phase) {
+      case ScanStatus::Counting:
+        v.progress = 0;
+        v.counters = "contando carpetas" + std::string(kEllipsis) + " " + thousands(s.folders_total);
+        v.percent.clear();
+        v.current = s.current;
+        v.bar = "escaneando" + std::string(kEllipsis);
+        break;
+      case ScanStatus::Reading:
+        v.progress = s.folders_total ? (float)s.folders_done / s.folders_total : 0;
+        v.counters = thousands(s.folders_done) + " / " + thousands(s.folders_total) + " carpetas \xC2\xB7 " +
+                     thousands(s.tracks) + " temas \xC2\xB7 " + thousands(s.nfos) + " .nfo";
+        v.percent = std::to_string(s.percent()) + "%";
+        v.current = s.current;
+        if (!s.current_album.empty()) v.log.push_back({ScanLine::Busy, "... " + s.current_album});
+        v.bar = "escaneando" + std::string(kEllipsis) + " " + v.percent;
+        break;
+      case ScanStatus::Done:
+      case ScanStatus::Cancelled:
+        v.progress = s.phase == ScanStatus::Done ? 1.0f : (s.folders_total ? (float)s.folders_done / s.folders_total : 0);
+        v.counters = scan_summary(s);
+        v.percent = s.phase == ScanStatus::Done ? "100%" : "";
+        v.current = s.phase == ScanStatus::Done ? "" : "Enter para seguir donde qued\xC3\xB3";
+        v.bar.clear();
+        break;
+      case ScanStatus::Failed:
+        v.progress = 0;
+        v.counters = s.error;
+        v.counters_error = true;
+        v.percent.clear();
+        v.current.clear();
+        v.bar.clear();
+        break;
+      default:
+        break;
+    }
+    // Recortar el registro a lo que entra (el último, el que se está leyendo, siempre queda).
+    while (v.log.size() > 8) v.log.erase(v.log.begin());
+    window_invalidate();
+  }
+
+  Config cfg_;
+  std::string db_path_;
+  Scanner scanner_;
+  std::vector<std::string> pending_remove_, pending_roots_;
+
   Ui ui_;
   Canvas canvas_;
   UiState state_;
@@ -439,9 +743,12 @@ class App : public WindowHandler {
   std::string draft_;
 };
 
-int run() {
+// bicho --escanear: arranca en la pantalla de escanear (lo usan las pruebas automáticas).
+int run(int argc, char** argv) {
   App app;
   if (!app.init()) return 3;
+  for (const std::string& a : utf8_args(argc, argv))
+    if (a == "--escanear") app.open_scan();
   return window_run(&app, 1000, 700, "El Bicho Musical");
 }
 
@@ -449,7 +756,7 @@ int run() {
 
 #ifdef _WIN32
 #include <windows.h>
-int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { return run(); }
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { return run(__argc, __argv); }
 #else
-int main() { return run(); }
+int main(int argc, char** argv) { return run(argc, argv); }
 #endif

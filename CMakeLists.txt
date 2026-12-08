@@ -56,6 +56,9 @@ add_library(bicho_core STATIC
   src/ui/textedit.cpp
   src/ui/conversation.cpp
   src/ui/demo.cpp
+  src/core/strutil.cpp
+  src/core/ini.cpp
+  src/core/config.cpp
 )
 target_include_directories(bicho_core PUBLIC src third_party)
 
@@ -63,14 +66,14 @@ target_include_directories(bicho_core PUBLIC src third_party)
 if(WIN32)
   enable_language(RC)
   set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_SOURCE_DIR}")
-  target_sources(bicho_core PRIVATE src/os/win32/window_win32.cpp)
+  target_sources(bicho_core PRIVATE src/os/win32/window_win32.cpp src/os/win32/fs_win32.cpp)
   target_link_libraries(bicho_core PUBLIC gdi32 user32 shell32)
   set(GUI_RC src/app/bicho.rc)
   # El .rc incluye el ícono: si cambia el .ico hay que recompilarlo.
   set_source_files_properties(src/app/bicho.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/assets/gen/bicho.ico")
 else()
   find_package(X11 REQUIRED)
-  target_sources(bicho_core PRIVATE src/os/posix/window_x11.cpp)
+  target_sources(bicho_core PRIVATE src/os/posix/window_x11.cpp src/os/posix/fs_posix.cpp)
   target_include_directories(bicho_core PUBLIC ${X11_INCLUDE_DIR})
   target_link_libraries(bicho_core PUBLIC ${X11_LIBRARIES})
   set(GUI_RC "")
@@ -100,9 +103,62 @@ if(WIN32)
   target_link_libraries(bicho_net PUBLIC ws2_32 advapi32)
 endif()
 
+# --- Índice: SQLite (amalgamation, dominio público) ---------------------------
+add_library(sqlite3 STATIC third_party/sqlite/sqlite3.c)
+target_include_directories(sqlite3 PUBLIC third_party/sqlite)
+target_compile_definitions(sqlite3 PUBLIC
+  SQLITE_THREADSAFE=1           # el escáner escribe desde otro hilo
+  SQLITE_DEFAULT_FOREIGN_KEYS=1
+  SQLITE_DQS=0
+  SQLITE_OMIT_LOAD_EXTENSION
+  SQLITE_OMIT_DEPRECATED
+  SQLITE_ENABLE_FTS5            # búsqueda de texto (fase 4)
+  SQLITE_DEFAULT_WAL_SYNCHRONOUS=1)
+target_compile_options(sqlite3 PRIVATE -w)
+if(WIN32)
+  target_compile_options(sqlite3 PRIVATE -include "${CMAKE_SOURCE_DIR}/src/scan/sqlite_xp.h")
+endif()
+if(NOT WIN32)
+  find_package(Threads REQUIRED)
+  target_link_libraries(sqlite3 PUBLIC Threads::Threads ${CMAKE_DL_LIBS} m)
+endif()
+
+# --- Tags: TagLib 2.3 (usada bajo la licencia MPL 1.1, ver plan.md) -------------
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(BUILD_BINDINGS OFF CACHE BOOL "" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(WITH_ZLIB OFF CACHE BOOL "" FORCE)
+set(WITH_MATROSKA OFF CACHE BOOL "" FORCE)
+set(WITH_MOD OFF CACHE BOOL "" FORCE)
+set(WITH_SHORTEN OFF CACHE BOOL "" FORCE)
+set(WITH_TRUEAUDIO OFF CACHE BOOL "" FORCE)
+set(WITH_DSF OFF CACHE BOOL "" FORCE)
+add_subdirectory(third_party/taglib EXCLUDE_FROM_ALL)
+target_compile_options(tag PRIVATE -w)
+# TagLib solo publica sus headers al instalarla: para usarla desde el árbol se agregan a mano.
+file(GLOB TAGLIB_DIRS LIST_DIRECTORIES true "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib/*")
+list(FILTER TAGLIB_DIRS EXCLUDE REGEX "[.][a-z]+$")
+add_library(taglib_bicho INTERFACE)
+target_link_libraries(taglib_bicho INTERFACE tag)
+target_include_directories(taglib_bicho INTERFACE
+  "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib" ${TAGLIB_DIRS} "${CMAKE_BINARY_DIR}/third_party/taglib")
+
+# --- Escáner e índice ---------------------------------------------------------
+add_library(bicho_scan STATIC
+  src/scan/db.cpp
+  src/scan/foldername.cpp
+  src/scan/nfo.cpp
+  src/scan/tags.cpp
+  src/scan/walk.cpp
+  src/scan/scanner.cpp
+  src/scan/sample.cpp
+)
+target_link_libraries(bicho_scan PUBLIC bicho_core sqlite3 taglib_bicho)
+
 # --- Programas ---------------------------------------------------------------
 add_executable(bicho WIN32 src/app/main_gui.cpp ${GUI_RC})
-target_link_libraries(bicho PRIVATE bicho_core)
+target_link_libraries(bicho PRIVATE bicho_core bicho_scan)
 
 add_executable(bicho-cli src/app/main_cli.cpp)
-target_link_libraries(bicho-cli PRIVATE bicho_core bicho_net)
+target_link_libraries(bicho-cli PRIVATE bicho_core bicho_scan bicho_net)

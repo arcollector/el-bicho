@@ -21,6 +21,7 @@ enum ZoneId {
   Z_PLAY,
   Z_PAUSE,
   Z_LINK,          // texto clickeable genérico
+  Z_SCAN_STATUS,   // "escaneando… 54%" en la barra de reproducción
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_ROOTS
   Z_FIELD_FOLDER,
@@ -40,6 +41,23 @@ struct Zone {
   int id;
 };
 
+// Lo que muestra la pantalla de escanear (lo arma la ventana a partir del escáner).
+struct ScanLine {
+  enum Kind { Ok, Err, Busy } kind = Ok;
+  std::string text;
+};
+struct ScanView {
+  float progress = 0;           // 0..1
+  std::string counters;         // "1.842 / 3.412 carpetas · 28.410 temas · 612 .nfo"
+  bool counters_error = false;  // el texto de arriba es un error (color Error)
+  std::string percent;          // "54%"
+  std::string current;          // archivo que se está leyendo
+  std::vector<ScanLine> log;
+  std::string bar;              // "escaneando… 54%" en la barra de reproducción; vacío si no escanea
+};
+
+enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_COUNT };
+
 struct ChatData {
   std::string title;
   Conversation convo;
@@ -51,6 +69,9 @@ struct AppData {
   std::vector<ChatData> chats;
   TextEdit prompt, folder, player_path, llm_host, roots;
   int scan_mode = 1, player = 0, llm = 0;
+  ScanView scan;
+  std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes
+  std::string roots_confirm;           // "¿sacar D:lac_under del índice? enter / esc"
 
   TextEdit* field(int zone);
 };
