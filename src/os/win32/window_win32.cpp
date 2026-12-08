@@ -18,6 +18,9 @@ WindowHandler* g_handler = nullptr;
 bool g_tracking_leave = false;
 HCURSOR g_cursor = nullptr;
 wchar_t g_high_surrogate = 0;
+bool g_dark = false;
+const DWORD kStyle = WS_OVERLAPPEDWINDOW;
+const DWORD kExStyle = WS_EX_APPWINDOW;
 
 std::wstring widen(const std::string& s) {
   if (s.empty()) return std::wstring();
@@ -84,46 +87,6 @@ WinEvent mouse_event(WinEvent::Type t, LPARAM lp) {
 
 LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
-    case WM_NCCALCSIZE:
-      // Toda la ventana es área cliente: no hay borde ni barra del sistema.
-      // Maximizada, Windows la agranda el ancho del borde hacia afuera de la pantalla: se compensa.
-      if (wp && IsZoomed(hwnd)) {
-        NCCALCSIZE_PARAMS* p = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp);
-        int fx = GetSystemMetrics(SM_CXFRAME), fy = GetSystemMetrics(SM_CYFRAME);
-        p->rgrc[0].left += fx;
-        p->rgrc[0].top += fy;
-        p->rgrc[0].right -= fx;
-        p->rgrc[0].bottom -= fy;
-      }
-      return 0;
-
-    case WM_NCACTIVATE:
-      return TRUE;  // que no dibuje la barra de título del sistema
-
-    case WM_NCPAINT:
-      return 0;
-
-    case WM_NCHITTEST: {
-      POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
-      ScreenToClient(hwnd, &pt);
-      RECT rc;
-      GetClientRect(hwnd, &rc);
-      if (!IsZoomed(hwnd)) {
-        bool l = pt.x < kResizeBorder, r = pt.x >= rc.right - kResizeBorder;
-        bool t = pt.y < kResizeBorder, b = pt.y >= rc.bottom - kResizeBorder;
-        if (t && l) return HTTOPLEFT;
-        if (t && r) return HTTOPRIGHT;
-        if (b && l) return HTBOTTOMLEFT;
-        if (b && r) return HTBOTTOMRIGHT;
-        if (l) return HTLEFT;
-        if (r) return HTRIGHT;
-        if (t) return HTTOP;
-        if (b) return HTBOTTOM;
-      }
-      if (g_handler && g_handler->on_hittest(pt.x, pt.y) == HIT_CAPTION) return HTCAPTION;
-      return HTCLIENT;
-    }
-
     case WM_SETCURSOR:
       if (LOWORD(lp) == HTCLIENT) {
         SetCursor(g_cursor ? g_cursor : LoadCursor(nullptr, IDC_ARROW));
@@ -132,20 +95,11 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       break;
 
     case WM_GETMINMAXINFO: {
+      RECT r{0, 0, kWindowMinW, kWindowMinH};
+      AdjustWindowRectEx(&r, kStyle, FALSE, kExStyle);
       MINMAXINFO* mm = reinterpret_cast<MINMAXINFO*>(lp);
-      mm->ptMinTrackSize.x = kWindowMinW;
-      mm->ptMinTrackSize.y = kWindowMinH;
-      // Maximizada ocupa el área de trabajo (sin tapar la barra de tareas) más el borde que se
-      // esconde en WM_NCCALCSIZE.
-      MONITORINFO mi{};
-      mi.cbSize = sizeof(mi);
-      if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) {
-        int fx = GetSystemMetrics(SM_CXFRAME), fy = GetSystemMetrics(SM_CYFRAME);
-        mm->ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left - fx;
-        mm->ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top - fy;
-        mm->ptMaxSize.x = (mi.rcWork.right - mi.rcWork.left) + 2 * fx;
-        mm->ptMaxSize.y = (mi.rcWork.bottom - mi.rcWork.top) + 2 * fy;
-      }
+      mm->ptMinTrackSize.x = r.right - r.left;
+      mm->ptMinTrackSize.y = r.bottom - r.top;
       return 0;
     }
 
@@ -303,19 +257,22 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   wc.lpszClassName = L"BichoMusical";
   RegisterClassExW(&wc);
 
+  // w x h es el área de adentro: el marco del sistema se suma alrededor.
+  RECT r{0, 0, w, h};
+  AdjustWindowRectEx(&r, kStyle, FALSE, kExStyle);
+  int ow = r.right - r.left, oh = r.bottom - r.top;
+
   // Centrada en el área de trabajo.
   RECT work;
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-  int x = work.left + ((work.right - work.left) - w) / 2;
-  int y = work.top + ((work.bottom - work.top) - h) / 2;
+  int x = work.left + ((work.right - work.left) - ow) / 2;
+  int y = work.top + ((work.bottom - work.top) - oh) / 2;
 
   std::wstring title = widen(title_utf8);
-  g_hwnd = CreateWindowExW(WS_EX_APPWINDOW, wc.lpszClassName, title.c_str(),
-                           WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU, x, y, w, h,
-                           nullptr, nullptr, inst, nullptr);
+  g_hwnd = CreateWindowExW(kExStyle, wc.lpszClassName, title.c_str(), kStyle, x, y, ow, oh, nullptr, nullptr,
+                           inst, nullptr);
   if (!g_hwnd) return 1;
-  // Forzar el recálculo del marco con nuestro WM_NCCALCSIZE.
-  SetWindowPos(g_hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
+  if (g_dark) window_set_dark(true);
   ShowWindow(g_hwnd, SW_SHOW);
   UpdateWindow(g_hwnd);
 
@@ -332,18 +289,28 @@ void window_invalidate() {
   if (g_hwnd) InvalidateRect(g_hwnd, nullptr, FALSE);
 }
 
-void window_minimize() {
-  if (g_hwnd) ShowWindow(g_hwnd, SW_MINIMIZE);
-}
-
-void window_toggle_maximize() {
-  if (g_hwnd) ShowWindow(g_hwnd, IsZoomed(g_hwnd) ? SW_RESTORE : SW_MAXIMIZE);
-}
-
-bool window_is_maximized() { return g_hwnd && IsZoomed(g_hwnd); }
-
 void window_close() {
   if (g_hwnd) PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
+}
+
+void window_set_dark(bool dark) {
+  g_dark = dark;
+  if (!g_hwnd) return;
+  // DwmSetWindowAttribute(DWMWA_USE_IMMERSIVE_DARK_MODE). dwmapi.dll no existe en XP: se carga
+  // a mano para que el .exe no dependa de ella. Atributo 20 desde Windows 10 20H1, 19 antes.
+  typedef HRESULT(WINAPI * SetAttr)(HWND, DWORD, LPCVOID, DWORD);
+  static HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+  if (!dwm) return;
+  SetAttr set = (SetAttr)(void*)GetProcAddress(dwm, "DwmSetWindowAttribute");
+  if (!set) return;
+  BOOL on = dark ? TRUE : FALSE;
+  if (FAILED(set(g_hwnd, 20, &on, sizeof(on)))) set(g_hwnd, 19, &on, sizeof(on));
+  // Windows no repinta la barra hasta que cambia la activación: se fuerza.
+  SetWindowPos(g_hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+  if (GetActiveWindow() == g_hwnd) {
+    DefWindowProcW(g_hwnd, WM_NCACTIVATE, FALSE, 0);
+    DefWindowProcW(g_hwnd, WM_NCACTIVATE, TRUE, 0);
+  }
 }
 
 void window_set_cursor(MouseCursor c) {

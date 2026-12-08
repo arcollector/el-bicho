@@ -25,7 +25,6 @@ set(EMBED_FILES
   assets/fonts/SpaceMono-Regular.ttf
   assets/fonts/SpaceMono-Bold.ttf
   assets/gen/icons.ttf
-  assets/gen/logo_64.png
   assets/cacert.pem
 )
 set(EMBED_DEPS "")

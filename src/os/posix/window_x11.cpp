@@ -1,4 +1,4 @@
-// Ventana para Linux: X11 pelado, sin decoraciones del gestor de ventanas.
+// Ventana para Linux: X11 pelado. El marco (título, botones, bordes) lo pone el gestor de ventanas.
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -26,10 +26,9 @@ Window g_win = 0;
 WindowHandler* g_handler = nullptr;
 bool g_dirty = true;
 bool g_running = false;
-bool g_maximized = false;
+bool g_dark = false;
 int g_w = 0, g_h = 0;
 GC g_gc;
-Time g_last_click = 0;
 XIM g_im = nullptr;
 XIC g_ic = nullptr;
 Cursor g_cursors[3];
@@ -38,7 +37,7 @@ int g_cursor_now = -1;
 int g_timer_ms = 0;
 double g_timer_next = 0;
 
-Atom WM_DELETE, NET_WM_STATE, NET_MAX_V, NET_MAX_H, NET_MOVERESIZE;
+Atom WM_DELETE;
 Atom CLIPBOARD, UTF8_STRING, TARGETS, INCR, BICHO_SEL, TEXT_ATOM;
 
 // --- Portapapeles -----------------------------------------------------------
@@ -101,40 +100,6 @@ int map_keysym(KeySym ks) {
     case XK_F12: return KEY_F12;
     default: return KEY_NONE;
   }
-}
-
-// Direcciones de _NET_WM_MOVERESIZE.
-enum { MR_TOPLEFT = 0, MR_TOP, MR_TOPRIGHT, MR_RIGHT, MR_BOTTOMRIGHT, MR_BOTTOM, MR_BOTTOMLEFT, MR_LEFT, MR_MOVE };
-
-int edge_at(int x, int y) {
-  if (g_maximized) return -1;
-  bool l = x < kResizeBorder, r = x >= g_w - kResizeBorder, t = y < kResizeBorder, b = y >= g_h - kResizeBorder;
-  if (t && l) return MR_TOPLEFT;
-  if (t && r) return MR_TOPRIGHT;
-  if (b && l) return MR_BOTTOMLEFT;
-  if (b && r) return MR_BOTTOMRIGHT;
-  if (l) return MR_LEFT;
-  if (r) return MR_RIGHT;
-  if (t) return MR_TOP;
-  if (b) return MR_BOTTOM;
-  return -1;
-}
-
-// Le pide al gestor de ventanas que mueva o redimensione con el mouse (como arrastrar la barra).
-void start_moveresize(int root_x, int root_y, int dir) {
-  XUngrabPointer(g_dpy, CurrentTime);
-  XEvent ev{};
-  ev.xclient.type = ClientMessage;
-  ev.xclient.window = g_win;
-  ev.xclient.message_type = NET_MOVERESIZE;
-  ev.xclient.format = 32;
-  ev.xclient.data.l[0] = root_x;
-  ev.xclient.data.l[1] = root_y;
-  ev.xclient.data.l[2] = dir;
-  ev.xclient.data.l[3] = Button1;
-  ev.xclient.data.l[4] = 1;
-  XSendEvent(g_dpy, DefaultRootWindow(g_dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
-  XFlush(g_dpy);
 }
 
 void paint() {
@@ -321,26 +286,13 @@ void handle(XEvent& ev) {
         e.mods = mods_of(ev.xbutton.state);
         send(e);
       } else if (ev.xbutton.button == Button1) {
-        int edge = edge_at(ev.xbutton.x, ev.xbutton.y);
-        if (edge >= 0) {
-          start_moveresize(ev.xbutton.x_root, ev.xbutton.y_root, edge);
-        } else if (g_handler && g_handler->on_hittest(ev.xbutton.x, ev.xbutton.y) == HIT_CAPTION) {
-          if (ev.xbutton.time - g_last_click < 400) {
-            window_toggle_maximize();
-            g_last_click = 0;
-          } else {
-            g_last_click = ev.xbutton.time;
-            start_moveresize(ev.xbutton.x_root, ev.xbutton.y_root, MR_MOVE);
-          }
-        } else {
-          WinEvent e;
-          e.type = WinEvent::MouseDown;
-          e.button = 1;
-          e.x = ev.xbutton.x;
-          e.y = ev.xbutton.y;
-          e.mods = mods_of(ev.xbutton.state);
-          send(e);
-        }
+        WinEvent e;
+        e.type = WinEvent::MouseDown;
+        e.button = 1;
+        e.x = ev.xbutton.x;
+        e.y = ev.xbutton.y;
+        e.mods = mods_of(ev.xbutton.state);
+        send(e);
       }
       break;
     case ButtonRelease:
@@ -446,10 +398,6 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
               LeaveWindowMask | KeyPressMask | FocusChangeMask | PropertyChangeMask;
 
   WM_DELETE = XInternAtom(g_dpy, "WM_DELETE_WINDOW", False);
-  NET_WM_STATE = XInternAtom(g_dpy, "_NET_WM_STATE", False);
-  NET_MAX_V = XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False);
-  NET_MAX_H = XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
-  NET_MOVERESIZE = XInternAtom(g_dpy, "_NET_WM_MOVERESIZE", False);
   CLIPBOARD = XInternAtom(g_dpy, "CLIPBOARD", False);
   UTF8_STRING = XInternAtom(g_dpy, "UTF8_STRING", False);
   TARGETS = XInternAtom(g_dpy, "TARGETS", False);
@@ -463,11 +411,6 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   if (!max_req) max_req = XMaxRequestSize(g_dpy);
   g_max_chunk = (size_t)max_req * 4 - 1024;
   if (g_max_chunk > 256 * 1024) g_max_chunk = 256 * 1024;
-
-  // Sin decoraciones: la barra de título la dibujamos nosotros.
-  struct { unsigned long flags, functions, decorations; long input_mode; unsigned long status; } hints{2, 0, 0, 0, 0};
-  Atom motif = XInternAtom(g_dpy, "_MOTIF_WM_HINTS", False);
-  XChangeProperty(g_dpy, g_win, motif, motif, 32, PropModeReplace, (unsigned char*)&hints, 5);
 
   // Título (UTF-8) y nombre de clase.
   Atom net_name = XInternAtom(g_dpy, "_NET_WM_NAME", False);
@@ -502,6 +445,7 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   g_cursors[CURSOR_HAND] = XCreateFontCursor(g_dpy, XC_hand2);
 
   g_gc = XCreateGC(g_dpy, g_win, 0, nullptr);
+  window_set_dark(g_dark);
   XMapWindow(g_dpy, g_win);
 
   int fd = ConnectionNumber(g_dpy);
@@ -547,27 +491,15 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
 
 void window_invalidate() { g_dirty = true; }
 
-void window_minimize() {
-  if (g_dpy) XIconifyWindow(g_dpy, g_win, DefaultScreen(g_dpy));
-}
-
-void window_toggle_maximize() {
+void window_set_dark(bool dark) {
+  g_dark = dark;
   if (!g_dpy) return;
-  g_maximized = !g_maximized;
-  XEvent ev{};
-  ev.xclient.type = ClientMessage;
-  ev.xclient.window = g_win;
-  ev.xclient.message_type = NET_WM_STATE;
-  ev.xclient.format = 32;
-  ev.xclient.data.l[0] = 2;  // _NET_WM_STATE_TOGGLE
-  ev.xclient.data.l[1] = (long)NET_MAX_V;
-  ev.xclient.data.l[2] = (long)NET_MAX_H;
-  ev.xclient.data.l[3] = 1;
-  XSendEvent(g_dpy, DefaultRootWindow(g_dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+  // GNOME y otros escritorios GTK pintan la barra de título oscura con esta propiedad.
+  Atom variant = XInternAtom(g_dpy, "_GTK_THEME_VARIANT", False);
+  const char* v = dark ? "dark" : "light";
+  XChangeProperty(g_dpy, g_win, variant, UTF8_STRING, 8, PropModeReplace, (const unsigned char*)v, (int)std::strlen(v));
   XFlush(g_dpy);
 }
-
-bool window_is_maximized() { return g_maximized; }
 
 void window_close() { g_running = false; }
 

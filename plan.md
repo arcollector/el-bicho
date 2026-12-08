@@ -14,7 +14,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - `./build.sh` (Docker) genera `bicho.exe` / `bicho-cli.exe` (XP, 32 bits, sin DLLs extra) y `bicho` / `bicho-cli` (Linux).
 - El control de funciones de XP pasa: 102 funciones en `bicho.exe` y 113 en `bicho-cli.exe`, todas de DLLs que XP tiene. Por ahora se compara solo contra la lista negra: faltan las listas reales de XP (`tools/xp_dlls/README.md`).
 - Las tres pantallas, en claro y oscuro, dan igual que los mocks en el navegador (comparadas con capturas de Edge). Capturas de referencia en `tests/golden/`.
-- La ventana sin bordes anda en Windows 10 (el `.exe` de XP) y en Linux/X11 (probada en Xvfb, sin gestor de ventanas).
+- La ventana anda en Windows 10 (el `.exe` de XP) y en Linux/X11 (probada en Xvfb, sin gestor de ventanas). **Cambio (2026-12-08):** la barra de título dibujada por nosotros se reemplazó por el **marco nativo del sistema** (título, minimizar, maximizar, cerrar, bordes): Luna en XP, el de Windows 10, y el del gestor de ventanas en Linux. En Windows 10 y en GNOME la barra se pone oscura con el tema oscuro (`DwmSetWindowAttribute`, cargada a mano porque XP no tiene `dwmapi.dll`; `_GTK_THEME_VARIANT` en X11).
 - `bicho-cli ping-llm`: TLS 1.3 con verificación de certificados contra OpenAI, OpenRouter y Anthropic, desde el `.exe` de XP y desde Linux.
 
 **Pendiente de la fase 1:** correr `bicho.exe` y `bicho-cli.exe ping-llm` en la VM con XP SP3, copiar sus DLLs a `tools/xp_dlls/` y correr `./build.sh xp-exports`. Probar arrastrar, redimensionar y maximizar en un escritorio Linux de verdad.
@@ -50,7 +50,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 | Compilación | **Cross-compiling con Docker** desde la PC Linux: un contenedor genera los binarios de XP (32 bits) y de Linux | Un solo comando genera todo. Nadie instala compiladores a mano y el entorno es siempre el mismo. |
 | Compilador XP | **MinGW-w64 i686** (variante con `msvcrt`, no `ucrt`), `-D_WIN32_WINNT=0x0501`, linkeado estático | `msvcrt.dll` viene con XP y `ucrt` no. El `.exe` no necesita ninguna DLL extra. |
 | Build | **CMake** + un archivo de toolchain para MinGW | Es el estándar y todas las librerías lo soportan. |
-| **GUI** | **Propia, dibujada por nosotros, igual al mock.** Ventana sin bordes, el programa pinta cada píxel en un buffer en memoria y una capa mínima por sistema lo muestra: **Win32 + GDI** en XP, **X11** en Linux | Ninguna librería de GUI se ve como el mock. El mock es casi todo tipografía y espacio, así que hay pocas piezas que programar. Anda igual en XP y en Linux, sin licencias de terceros. |
+| **GUI** | **Propia, dibujada por nosotros, igual al mock.** Ventana con el marco nativo del sistema; adentro el programa pinta cada píxel en un buffer en memoria y una capa mínima por sistema lo muestra: **Win32 + GDI** en XP, **X11** en Linux | Ninguna librería de GUI se ve como el mock. El mock es casi todo tipografía y espacio, así que hay pocas piezas que programar. Anda igual en XP y en Linux, sin licencias de terceros. |
 | Fuentes | **DM Sans** (400/500/600/700) y **Space Mono** (400/700), metidas en el binario, dibujadas con **stb_truetype** | Las del mock. Las dos tienen licencia OFL, que permite incluirlas en un programa cerrado y vendido. Hay que adjuntar el texto de la OFL. |
 | Imágenes | **stb_image** (logo, ícono, tapas) | Un solo header de dominio público. |
 | Edición de texto | **stb_textedit** | Lógica de edición de varias líneas (cursor, selección, palabras, deshacer) ya resuelta. Un solo header de dominio público. |
@@ -80,7 +80,7 @@ Los mocks son la referencia. Si la ventana no se ve igual, está mal la ventana,
 - Tapas achicadas con un método más simple (más pixeladas) si el escalado bueno es lento.
 - Antialiasing del texto más simple o sin corrección gamma.
 - Sin desplazamiento automático al arrastrar una selección.
-- Ventana sin sombra (XP no le pone sombra a una ventana sin bordes).
+- El marco de la ventana (título y botones) es el del sistema, no el del mock.
 
 Cada degradación queda anotada en `molestias.md` con el motivo, para revisarla si después aparece una solución.
 
@@ -90,7 +90,7 @@ Cada degradación queda anotada en `molestias.md` con el motivo, para revisarla 
 | **Escanear** | [el_bicho_leyendo_tu_hdd.html](el_bicho_leyendo_tu_hdd.html) | "escanear hdd" |
 | **Ajustes** | [el_bicho_ajustes.html](el_bicho_ajustes.html) | "ajustes" |
 
-La barra de título, la **barra de reproducción** y la columna izquierda son las mismas en todas las pantallas. Abajo de la columna van **"escanear hdd"** y **"ajustes"**, y la pantalla activa se marca con el color "Texto" del tema y peso 500.
+La **barra de reproducción** y la columna izquierda son las mismas en todas las pantallas. Abajo de la columna van **"escanear hdd"** y **"ajustes"**, y la pantalla activa se marca con el color "Texto" del tema y peso 500.
 
 **La barra de reproducción va en las tres pantallas.** Solo aparece en el mock del chat, que es el más nuevo, pero ocupa todo el ancho por encima de la columna, así que es parte del marco de la ventana y no del chat. Los mocks de escanear y ajustes se hicieron antes de que existiera.
 
@@ -98,7 +98,7 @@ La barra de título, la **barra de reproducción** y la columna izquierda son la
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ [logo] el bicho                                   —   □   ✕ │  barra de título propia, 36 px
+│ (marco nativo del sistema: "El Bicho Musical"     —   □   ✕) │  no lo dibujamos nosotros
 ├──────────────────────────────────────────────────────────────┤
 │▓▓▓▓▓▓▓▓ [tapa] ◉ Icon of Evil — Locust Worship 02:14   ▶ ❚❚ ▓▓│  barra de reproducción, oscura,
 ├──────────────┬───────────────────────────────────────────────┤    todo el ancho, contenido centrado
@@ -179,7 +179,7 @@ Los dos temas van **desde la fase 1**. Los colores salen de los tokens del mock 
 | Rol | Claro | Oscuro | Dónde |
 |---|---|---|---|
 | Fondo | `#FFFFFF` | `#0C0F10` | contenido |
-| Fondo columna y barra de título | `#F3F4F6` | `#191C1E` | columna izquierda, barra de título |
+| Fondo columna | `#F3F4F6` | `#191C1E` | columna izquierda |
 | Hover / fondo de la barra de progreso | `#E7E8EA` | `#282A2C` | botones de la barra, barra de progreso vacía |
 | Línea | `#BDC9C6` | `#3E4947` | bordes de 1 px, separadores |
 | Texto | `#191C1E` | `#E1E2E4` | pedidos, chat activo, listas |
@@ -246,7 +246,6 @@ bicho/
       markup.cpp              # **negrita**, `mono`, [links](...), {acento|...} -> tramos
       theme.h                 # tokens del mock: tema claro y oscuro
       widgets/
-        titlebar.cpp          # logo + "el bicho" + — □ ✕, arrastrar, redimensionar
         sidebar.cpp           # "+ nuevo chat", lista de chats, "escanear hdd", "ajustes"
         progress_bar.cpp      # barra de 4 px
         link.cpp              # texto clickeable: hover, activo subrayado
@@ -353,8 +352,8 @@ Lista lo que importa cada `.exe` (`i686-w64-mingw32-objdump -p`) y lo compara co
 - [ ] Capa `os/`: archivos y carpetas con UTF-8 ↔ UTF-16, procesos, hilos, aleatoriedad.
 - [ ] **Prueba de HTTPS desde XP (bloqueante):** `bicho-cli.exe ping-llm` contra cada API que se piense usar. Que muestre la versión de TLS y el cifrado. En Windows, mbedTLS 3.x saca la aleatoriedad de `BCryptGenRandom`, que XP no tiene: hay que desactivar la fuente de la plataforma (`MBEDTLS_NO_PLATFORM_ENTROPY`) y registrar una propia con `RtlGenRandom` (`SystemFunction036` de `advapi32`).
 - [ ] **Ventana:**
-  - **XP:** `WS_POPUP` + `WM_NCHITTEST` (la barra devuelve `HTCAPTION` para arrastrar y los bordes `HTLEFT`, `HTBOTTOMRIGHT`, etc. para redimensionar). En `WM_PAINT` se muestra el buffer con `SetDIBitsToDevice`.
-  - **Linux:** ventana X11 sin decoraciones (`_MOTIF_WM_HINTS`), arrastre y redimensión con `_NET_WM_MOVERESIZE`, y el buffer con `XPutImage`.
+  - **XP:** ventana normal (`WS_OVERLAPPEDWINDOW`): el sistema dibuja el marco y se encarga de arrastrar, redimensionar y maximizar. En `WM_PAINT` se muestra el buffer con `SetDIBitsToDevice`.
+  - **Linux:** ventana X11 normal, decorada por el gestor de ventanas, y el buffer con `XPutImage`.
   - La ventana se redibuja solo cuando pasa algo (eventos o timers), no en un loop continuo, para no comerse el CPU de una XP.
 - [ ] `canvas.cpp` + `font.cpp`: rectángulos, líneas de 1 px, imagen escalada y texto antialiasado con DM Sans y Space Mono, con kerning y UTF-8.
 - [ ] **Showcase estático:** la ventana muestra **los tres mocks con el texto fijo** (la conversación de As I Lay Dying, el escaneo al 54% y ajustes). Se cambia de pantalla con la columna izquierda y de tema con una tecla (F12, solo en el showcase; después va en ajustes). Los botones — □ ✕ andan y la ventana se arrastra y se redimensiona.
@@ -414,7 +413,7 @@ Esta fase incluye tres cosas que no están en los mocks pero van desde el princi
 - [x] Lo que se escribe en el chat es texto plano: el formato es solo para las respuestas del bicho.
 - [x] `sidebar.cpp`: "+ nuevo chat", lista de chats (activo en negrita y el resto en gris, con hover, recortando con "…" los títulos largos) y "escanear hdd" / "ajustes" abajo, con la pantalla activa marcada.
 - [x] `progress_bar.cpp`, `link.cpp` (hover, activo en acento con subrayado) y `log_list.cpp` (líneas mono, la última más oscura, recorte con "…" de las rutas largas).
-- [x] `titlebar.cpp`: hover de los botones según los tokens, doble clic para maximizar.
+- [x] ~~`titlebar.cpp`~~: reemplazada por el marco nativo del sistema.
 - [ ] `jobs.cpp`: cola de tareas en segundo plano. La ventana nunca espera al disco ni a internet. Mientras el bicho piensa, se muestra un "…" en la conversación.
 - [x] Ícono del `.exe` y de la ventana.
 
@@ -582,7 +581,7 @@ Al LLM se le pasan los últimos mensajes del chat, para que entienda cosas como 
 | R3 | XP no se conecta por HTTPS | Causas probables: **reloj de XP mal** (avisar claro en la conversación), **CA faltante** (`ca_file=`), cifrado no soportado (mbedTLS tiene TLS 1.3, así que no debería pasar). No hay máquina puente. |
 | R4 | **La GUI propia se come el tiempo** | Pocas piezas y bien definidas por el mock. Lo más caro es el motor de texto (formato, selección, edición de varias líneas), que se hace **una sola vez** y lo usan la conversación y todos los campos. Si se complica, el orden para recortar es: deshacer/rehacer → triple clic → scroll automático al arrastrar. Lo que no se recorta: formato, selección y copiado, y la línea del chat de varias líneas. En XP, además, se aplican las degradaciones aceptadas de la sección 1 antes de recortar funciones. No se agregan widgets que el mock no tenga. Si algo del mock es caro y no suma (por ejemplo, el maximizado perfecto en X11), se simplifica. |
 | R5 | El texto se ve distinto al navegador (antialiasing, interlineado) | Se ajusta hasta que la captura de `render-mock` se parezca al mock. "Igual" quiere decir mismo layout, tamaños y colores, no los mismos píxeles que Chrome. |
-| R6 | Ventana sin bordes en X11: cada gestor de ventanas hace lo suyo | Probar en el escritorio que uses (y en uno más). Si alguno no respeta `_MOTIF_WM_HINTS`, se deja la decoración del sistema en ese. |
+| R6 | ~~Ventana sin bordes en X11~~ | Ya no aplica: se usa el marco nativo. |
 | R7 | Leer qué suena en Winamp falla (`ReadProcessMemory`, versión de Winamp) | Plan B: parsear el título de la ventana. Plan C: la barra muestra solo el título que da Winamp, sin tapa. |
 | R8 | Rutas, ventana y portapapeles con acentos en XP | UTF-16 en todos los bordes de Windows y `.m3u8`. Tests con `Ñu/Canción.mp3` desde la fase 3. |
 | R9 | El LLM devuelve JSON roto o con texto alrededor (pasa más con modelos locales chicos) | Parser tolerante + reintento + esquema chico. |

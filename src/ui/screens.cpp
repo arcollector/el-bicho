@@ -10,8 +10,7 @@
 namespace {
 
 // Glifos de Material Symbols (assets/gen/icons.ttf).
-constexpr uint32_t ICON_ALBUM = 0xE019, ICON_CLOSE = 0xE5CD, ICON_SQUARE = 0xE3C6, ICON_PAUSE = 0xE034,
-                   ICON_PLAY = 0xE037, ICON_REMOVE = 0xE15B;
+constexpr uint32_t ICON_ALBUM = 0xE019, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037;
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
@@ -62,38 +61,9 @@ struct Painter {
     ui.add_zone(Rect{(int)x, (int)top, (int)std::ceil(w), (int)std::ceil(f->height())}, zone);
   }
 
-  // --- Marco -------------------------------------------------------------------
-
-  void titlebar() {
-    int W = cv.width();
-    int h = Ui::kTitlebarH - 1;  // h-9 con border-b adentro
-    cv.fill_rect(Rect{0, 0, W, h}, th.sidebar);
-    hline(0, h, W, th.line);
-    cv.draw_image(ui.logo20, MD, (h - 20) / 2 + 1, 4);
-    text(ui.mono_sm, MD + 20 + SM, (h - 16) / 2.0f, "el bicho", th.text);
-
-    struct Btn { int id; uint32_t icon; const TextStyle* s; };
-    Btn btns[3] = {{Z_MINIMIZE, ICON_REMOVE, &ui.icon_14},
-                   {Z_MAXIMIZE, ICON_SQUARE, &ui.icon_12},
-                   {Z_CLOSE, ICON_CLOSE, &ui.icon_14}};
-    ui.add_zone(Rect{0, 0, W - 3 * Ui::kButtonW, h}, Z_CAPTION);
-    for (int i = 0; i < 3; ++i) {
-      Rect r{W - (3 - i) * Ui::kButtonW, 0, Ui::kButtonW, h};
-      bool hot = st.hover == btns[i].id;
-      Color fg = th.text2;
-      if (hot) {
-        bool close = btns[i].id == Z_CLOSE;
-        cv.fill_rect(r, close ? th.close_bg : th.hover);
-        if (close) fg = th.close_fg;
-      }
-      icon_centered(btns[i].icon, *btns[i].s, r, fg);
-      ui.add_zone(r, btns[i].id);
-    }
-  }
-
   void playback_bar() {
     int W = cv.width();
-    int y0 = Ui::kTitlebarH;
+    int y0 = 0;
     cv.fill_rect(Rect{0, y0, W, kBarH - 1}, th.bar_bg);
     hline(0, y0 + kBarH - 1, W, th.bar_line);
 
@@ -128,7 +98,7 @@ struct Painter {
 
   void sidebar() {
     int H = cv.height();
-    int y0 = Ui::kTitlebarH + kBarH;
+    int y0 = kBarH;
     cv.fill_rect(Rect{0, y0, kSidebarW - 1, H - y0}, th.sidebar);
     vline(kSidebarW - 1, y0, H - y0, th.line);
     int x = MD, w = kSidebarW - 1 - 2 * MD;
@@ -173,7 +143,7 @@ struct Painter {
   // Caja del contenido principal: max-w-2xl centrada, px-8 py-8.
   Rect main_box() {
     int W = cv.width(), H = cv.height();
-    int y0 = Ui::kTitlebarH + kBarH;
+    int y0 = kBarH;
     int avail = W - kSidebarW;
     int mw = std::min(kMainMax, avail);
     int mx = kSidebarW + (avail - mw) / 2;
@@ -284,7 +254,6 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   const Theme& th = theme(s);
   cv.clear(th.bg);
   Painter p{cv, *this, th, s, data};
-  p.titlebar();
   p.playback_bar();
   p.sidebar();
   switch (s.screen) {

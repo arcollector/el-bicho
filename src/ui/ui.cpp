@@ -33,8 +33,6 @@ bool Ui::init() {
   icon_12 = {&icons, 12, 12};
   icon_15 = {&icons, 15, 15};
 
-  const Asset* logo = asset_find("logo_64.png");
-  if (logo) logo20 = image_scale(image_decode(logo->data, logo->size), 20, 20);
   cover28 = image_placeholder_cover(28);
   return true;
 }

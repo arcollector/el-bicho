@@ -21,8 +21,8 @@ shot() { xwd -root -silent | convert xwd:- -crop "${WIDTH}x${HEIGHT}+${X}+${Y}" 
 mv_to() { xdotool mousemove --sync $((X + $1)) $((Y + $2)); }
 
 # 1. Arrastrar en la conversación de un mensaje a otro y copiar.
-mv_to 330 128; xdotool mousedown 1
-for i in 1 2 3 4 5 6 7 8 9 10; do mv_to $((330 + i * 27)) $((128 + i * 9)); sleep 0.02; done
+mv_to 330 92; xdotool mousedown 1
+for i in 1 2 3 4 5 6 7 8 9 10; do mv_to $((330 + i * 27)) $((92 + i * 9)); sleep 0.02; done
 xdotool mouseup 1
 sleep 0.2
 xdotool key ctrl+c
@@ -56,7 +56,7 @@ xdotool key Escape
 # 4. Texto grande (INCR) desde otro programa: 1 MB.
 head -c 1000000 /dev/zero | tr '\0' 'x' | xclip -selection clipboard -i
 sleep 0.2
-mv_to 500 655; xdotool click 1
+mv_to 500 619; xdotool click 1
 xdotool key ctrl+v
 sleep 3
 xdotool key ctrl+a ctrl+c
@@ -66,9 +66,9 @@ check "pegar y copiar 1 MB (INCR)" "$n" "1000000"
 
 # 5. Abrir el chat de 300 mensajes y hacer scroll con la rueda.
 xdotool key Escape
-mv_to 60 268; xdotool click 1
+mv_to 60 232; xdotool click 1
 sleep 0.3
-mv_to 600 300; xdotool click --repeat 10 4
+mv_to 600 264; xdotool click --repeat 10 4
 sleep 0.3
 shot 3_scroll
 

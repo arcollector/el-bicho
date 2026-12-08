@@ -4,7 +4,7 @@
 
 #include "ui/canvas.h"
 
-// Ventana sin bordes del sistema: el programa dibuja todo, incluida la barra de título.
+// Ventana con el marco nativo del sistema (título, minimizar, maximizar, cerrar); adentro dibuja el programa.
 // Una implementación por sistema: win32/window_win32.cpp (XP) y posix/window_x11.cpp (Linux).
 
 enum Key {
@@ -37,9 +37,6 @@ struct WinEvent {
   std::string text;   // Paste
 };
 
-// Qué hay en un punto de la ventana, para que el sistema sepa si arrastrar o pasar el clic.
-enum HitKind { HIT_CLIENT, HIT_CAPTION };
-
 enum MouseCursor { CURSOR_ARROW, CURSOR_IBEAM, CURSOR_HAND };
 
 class WindowHandler {
@@ -48,17 +45,15 @@ class WindowHandler {
   virtual void on_event(const WinEvent& e) = 0;
   // Dibuja el cuadro completo para el tamaño dado y devuelve el buffer a mostrar.
   virtual const Canvas& on_paint(int w, int h) = 0;
-  virtual HitKind on_hittest(int x, int y) = 0;
 };
 
 // Abre la ventana y procesa eventos hasta que se cierre. Devuelve el código de salida.
 int window_run(WindowHandler* handler, int w, int h, const char* title_utf8);
 
 void window_invalidate();       // pedir que se redibuje
-void window_minimize();
-void window_toggle_maximize();
-bool window_is_maximized();
 void window_close();
+// Pide al sistema la barra de título oscura (Windows 10 1809+, GNOME/GTK). En XP no hace nada.
+void window_set_dark(bool dark);
 void window_set_cursor(MouseCursor c);
 // Timer periódico (un solo timer por ventana). 0 lo apaga.
 void window_set_timer(int ms);
@@ -71,7 +66,5 @@ void clipboard_request();
 // Abre un link externo en el navegador.
 void open_url(const std::string& url);
 
-// Tamaño mínimo (el mock no entra en menos).
-constexpr int kWindowMinW = 760, kWindowMinH = 520;
-// Ancho del borde invisible para redimensionar.
-constexpr int kResizeBorder = 5;
+// Tamaño mínimo del área de adentro (el mock no entra en menos). El marco del sistema va aparte.
+constexpr int kWindowMinW = 760, kWindowMinH = 484;

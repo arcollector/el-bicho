@@ -48,12 +48,14 @@ class App : public WindowHandler {
 
   const Canvas& on_paint(int w, int h) override {
     if (canvas_.width() != w || canvas_.height() != h) canvas_.resize(w, h);
-    state_.maximized = window_is_maximized();
+    if (state_.dark != native_dark_) {  // la barra de título del sistema sigue al tema
+      native_dark_ = state_.dark;
+      window_set_dark(native_dark_);
+    }
     ui_.draw(canvas_, state_, data_);
     return canvas_;
   }
 
-  HitKind on_hittest(int x, int y) override { return ui_.hit(x, y) == Z_CAPTION ? HIT_CAPTION : HIT_CLIENT; }
 
  private:
   // --- Ayudas -----------------------------------------------------------------
@@ -238,13 +240,7 @@ class App : public WindowHandler {
   }
 
   void click(int z) {
-    if (z == Z_MINIMIZE) {
-      window_minimize();
-    } else if (z == Z_MAXIMIZE) {
-      window_toggle_maximize();
-    } else if (z == Z_CLOSE) {
-      window_close();
-    } else if (z == Z_SCAN) {
+    if (z == Z_SCAN) {
       state_.screen = Screen::Scan;
       set_focus(Z_FIELD_FOLDER);
     } else if (z == Z_SETTINGS) {
@@ -429,6 +425,7 @@ class App : public WindowHandler {
   Canvas canvas_;
   UiState state_;
   AppData data_;
+  bool native_dark_ = false;
   int pressed_ = Z_NONE;
   std::string pressed_link_;
   int drag_ = 0;  // zona que se está arrastrando (campo o conversación)

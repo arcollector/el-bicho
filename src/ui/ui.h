@@ -14,10 +14,6 @@ enum class Screen { Chat, Scan, Settings };
 // Zonas clickeables del último cuadro dibujado.
 enum ZoneId {
   Z_NONE = 0,
-  Z_CAPTION,       // barra de título: arrastra la ventana
-  Z_MINIMIZE,
-  Z_MAXIMIZE,
-  Z_CLOSE,
   Z_NEW_CHAT,
   Z_CHAT_0,        // Z_CHAT_0 + i: chat i de la columna (hasta Z_SCAN)
   Z_SCAN = 100,
@@ -63,7 +59,6 @@ struct AppData {
 struct UiState {
   Screen screen = Screen::Chat;
   bool dark = false;
-  bool maximized = false;
   int hover = Z_NONE;     // zona bajo el mouse
   int active_chat = 0;
   int focus = Z_PROMPT;   // campo con el teclado, o Z_CONVO, o Z_NONE
@@ -90,15 +85,12 @@ class Ui {
   float draw_modes(Canvas& cv, const Theme& th, float x, float baseline, const std::vector<std::string>& items,
                    int active, bool align_right, int hover, int zone_base);
 
-  // Tamaños fijos del marco (los usa la ventana para arrastrar y redimensionar).
-  static constexpr int kTitlebarH = 36;
-  static constexpr int kButtonW = 44;
 
   // DM Sans: una instancia por token, con el tamaño óptico de ese tamaño (como el navegador).
   Font dm_12, dm_12_medium, dm_14, dm_14_bold, dm_16, dm_16_bold, dm_18_bold, mono, mono_bold, icons;
   TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, mono_sm, mono_md,
       icon_14, icon_12, icon_15;
-  Image logo20, cover28;
+  Image cover28;
 
   // Usado por las pantallas mientras dibujan.
   void add_zone(const Rect& r, int id) { zones_.push_back({r, id}); }
