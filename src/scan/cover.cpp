@@ -80,5 +80,24 @@ Image find_cover(const std::string& album_dir, const std::string& first_track, i
       }
     }
   }
-  return first_track.empty() ? Image() : from_tags(first_track, size);
+  if (!first_track.empty()) {
+    Image img = from_tags(first_track, size);
+    if (!img.empty()) return img;
+  }
+  // Releases de escena: "00-artista-disco-web-2023.jpg" (o "000_..."), una sola imagen en la carpeta.
+  // Sirve cualquier imagen: primero las que empiezan con 0, al final las que dicen "back".
+  std::vector<std::pair<int, std::string>> any;
+  for (const DirEntry& e : es) {
+    std::string l = lower_ascii(e.name);
+    if (e.is_dir || !(ends_with_icase(l, ".jpg") || ends_with_icase(l, ".jpeg") || ends_with_icase(l, ".png")))
+      continue;
+    int rank = (l.find("back") != std::string::npos ? 2 : 0) + (l[0] == '0' ? 0 : 1);
+    any.push_back({rank, e.name});
+  }
+  std::sort(any.begin(), any.end());
+  for (const auto& a : any) {
+    Image img = from_file(join_path(album_dir, a.second), size);
+    if (!img.empty()) return img;
+  }
+  return Image();
 }

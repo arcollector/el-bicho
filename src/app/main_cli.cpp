@@ -47,6 +47,7 @@ int usage() {
                "  bicho-cli buscar [--db bicho.db] pedido...\n"
                "  bicho-cli play [--db bicho.db] [--reproductor winamp|audacious] [--ruta exe] [--encolar] pedido...\n"
                "  bicho-cli sonando [--reproductor ...] [--ruta exe]\n"
+               "  bicho-cli tapa carpeta [salida.png]\n"
                "  bicho-cli control play|pausa|parar|siguiente|anterior [--reproductor ...]\n");
   return 2;
 }
@@ -378,6 +379,10 @@ void selftest_scan() {
     expect(c.w == 28 && (uint8_t)c.rgba[0] > (uint8_t)c.rgba[2], "tapa: adentro del FLAC", std::to_string(c.w));
     r = se.search("meaning in tragedy");
     c = find_cover(lib.album_dir(lib.tracks[r.track].album), lib.track_path(r.track), 28);
+    expect(c.w == 28 && (uint8_t)c.rgba[2] > 150 && (uint8_t)c.rgba[0] < 100, "tapa: nombre de escena (00-...), no la back",
+           c.empty() ? "vacía" : std::to_string((uint8_t)c.rgba[0]) + "," + std::to_string((uint8_t)c.rgba[2]));
+    r = se.search("cancion de cuna");
+    c = find_cover(lib.album_dir(r.album), lib.track_path(lib.albums[r.album].tracks[0]), 28);
     expect(c.empty(), "tapa: sin tapa");
   }
   {
@@ -753,6 +758,27 @@ int cmd_search(std::vector<std::string> args, bool play) {
   return 0;
 }
 
+// La tapa que usaría la barra para una carpeta (con el primer audio que haya, por los tags).
+int cmd_cover(const std::vector<std::string>& args) {
+  if (args.size() < 3) return usage();
+  std::string dir = args[2], track;
+  std::vector<DirEntry> es;
+  list_dir(dir, es);
+  for (const DirEntry& e : es)
+    if (!e.is_dir && (ends_with_icase(e.name, ".mp3") || ends_with_icase(e.name, ".flac"))) {
+      track = join_path(dir, e.name);
+      break;
+    }
+  Image img = find_cover(dir, track, 256);
+  if (img.empty()) {
+    std::printf("sin tapa\n");
+    return 1;
+  }
+  std::printf("tapa: %dx%d\n", img.w, img.h);
+  if (args.size() > 3 && !stbi_write_png(args[3].c_str(), img.w, img.h, 4, img.rgba.data(), img.w * 4)) return 1;
+  return 0;
+}
+
 int cmd_now(std::vector<std::string> args) {
   std::unique_ptr<Player> player(cli_player(args));
   NowPlaying np = player->status();
@@ -806,6 +832,7 @@ int main(int argc, char** argv) {
   if (args[1] == "buscar") return cmd_search(args, false);
   if (args[1] == "play") return cmd_search(args, true);
   if (args[1] == "sonando") return cmd_now(args);
+  if (args[1] == "tapa") return cmd_cover(args);
   if (args[1] == "control") return cmd_control(args);
   return usage();
 }

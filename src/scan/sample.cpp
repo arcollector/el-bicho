@@ -308,6 +308,11 @@ bool make_sample_collection(const std::string& dir, std::string* err) {
       }
     }
   }
+  // As I Lay Dying: tapa con nombre de escena y una contratapa que no hay que elegir.
+  std::string aild = "Metalcore/As_I_Lay_Dying-Shadows_Are_Security-2005-RNS/";
+  if (!put(join_path(dir, aild + "00-as_i_lay_dying-shadows_are_security-2005.png"), make_png(32, 0x1E5AC8, 0x1E5AC8), err) ||
+      !put(join_path(dir, aild + "00-as_i_lay_dying-shadows_are_security-2005-back.png"), make_png(32, 0xC81E1E, 0xC81E1E), err))
+    return false;
   // Nasum tiene folder.png.
   if (!put(join_path(dir, "Grind/Nasum/Shift (2004)/folder.png"), make_png(96, 0xC8B464, 0x283C50), err))
     return false;
