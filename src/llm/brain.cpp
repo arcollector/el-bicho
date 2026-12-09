@@ -127,9 +127,22 @@ struct Tools {
 
   std::string call(const std::string& name, const Json& args) {
     if (std::find(used.begin(), used.end(), name) == used.end()) used.push_back(name);
-    if (name == "search") return search(arg(args, "query"));
-    if (name == "artist_songs") return artist_songs(arg(args, "artist"));
-    if (name == "genre_songs") return genre_songs(list(args, "genres"));
+    // Lo que devuelve música termina recordando cómo se pone: los modelos chicos, con la lista a la vista,
+    // contestan "ahí están sonando" y no llaman a play.
+    const char* to_play = "\n(To make any of these sound, call play with their ids; listing them in your answer plays nothing. "
+                          "For facts about a band or an album, like where they are from, album_info has the .nfo.)";
+    bool had = found;
+    found = false;
+    std::string out;
+    if (name == "search") out = search(arg(args, "query"));
+    else if (name == "artist_songs") out = artist_songs(arg(args, "artist"));
+    else if (name == "genre_songs") out = genre_songs(list(args, "genres"));
+    if (name == "search" || name == "artist_songs" || name == "genre_songs") {
+      if (found) out += to_play;
+      found = found || had;
+      return out;
+    }
+    found = had;
     if (name == "album_info") {
       asked_about = true;
       return album_info(arg(args, "album"));
@@ -446,9 +459,44 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   }
   msgs.push_back({"system", system});
   // Lo anterior del chat. "Ya suena en Winamp." lo agrega la ventana: si el LLM lo ve, lo copia.
-  for (LlmMsg h : req.history) {
-    size_t at = h.role == "assistant" ? h.content.rfind(" Ya suena en ") : std::string::npos;
-    if (at != std::string::npos) h.content.erase(at);
+  // Una respuesta que puso música va como fue: la llamada a play, lo que devolvió y después el texto.
+  // Si el LLM solo ve "ya suenan" sin la llamada, la próxima vez lo dice sin llamar a play.
+  int hist_call = 0;
+  for (size_t i = 0; i < req.history.size(); ++i) {
+    LlmMsg h = req.history[i];
+    if (h.role == "played") continue;  // ya va con su respuesta
+    if (h.role == "assistant") {
+      size_t at = h.content.rfind(" Ya suena en ");
+      if (at != std::string::npos) h.content.erase(at);
+      std::vector<int> tracks;
+      if (i + 1 < req.history.size() && req.history[i + 1].role == "played") {
+        const std::string& paths = req.history[i + 1].content;
+        for (size_t p = 0; p < paths.size();) {
+          size_t e = paths.find('\n', p);
+          if (e == std::string::npos) e = paths.size();
+          int t = lib.find_path(paths.substr(p, e - p));
+          if (t >= 0) tracks.push_back(t);
+          p = e + 1;
+        }
+      }
+      if (!tracks.empty()) {
+        LlmToolCall c;
+        c.id = "hist" + std::to_string(++hist_call);
+        c.name = "play";
+        Json items = Json::array();
+        for (size_t k = 0; k < tracks.size() && k < 20; ++k) items.push("song:" + std::to_string(tracks[k]));
+        c.args = Json::object();
+        c.args.set("items", items);
+        std::string out = "Now playing " + std::to_string(tracks.size()) + (tracks.size() == 1 ? " song" : " songs") + ":";
+        for (size_t k = 0; k < tracks.size() && k < 5; ++k) {
+          const LibTrack& tr = lib.tracks[tracks[k]];
+          out += (k ? "; " : " ") + track_artist(lib, tracks[k]) + kDash + (tr.title.empty() ? tr.rel_path : tr.title);
+        }
+        if (tracks.size() > 5) out += "; and " + std::to_string(tracks.size() - 5) + " more";
+        msgs.push_back(LlmMsg::assistant_calls("", {c}));
+        msgs.push_back(LlmMsg::tool_result(c, out + "."));
+      }
+    }
     msgs.push_back(h);
   }
   msgs.push_back({"user", req.text});
@@ -460,7 +508,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   o.temperature = 0.3f;
   std::string text;
   bool asked_for_words = false;
-  bool nudged = false;
+  int nudges = 0;  // avisos de "encontraste y no pusiste": hasta dos
   bool looked = false;  // ya se le avisó que contestó sin mirar
   std::set<std::string> done_calls;  // herramienta + argumentos ya usados
   res.log += "modelo: " + llm.model + "\n";
@@ -504,8 +552,8 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       }
       // Encontró música y no puso nada: los modelos chicos dicen "te lo pongo" y no llaman a play.
       // Una vuelta más con el aviso; si era una pregunta, contesta de nuevo.
-      if (!trim(text).empty() && run.found && !run.played && !res.has_control && !run.asked_about && !nudged && round < kMaxRounds - 2) {
-        nudged = true;
+      if (!trim(text).empty() && run.found && !run.played && !res.has_control && !run.asked_about && nudges < 2 && round < kMaxRounds - 2) {
+        ++nudges;
         asked_for_words = false;  // con herramientas: tiene que poder llamar a play
         msgs.push_back({"assistant", text});
         msgs.push_back({"user", "(Note from the music player, not from the user: you found songs but didn't call play, so "

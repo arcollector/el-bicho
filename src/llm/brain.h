@@ -16,7 +16,7 @@
 
 struct BrainRequest {
   std::string text;                     // el pedido
-  std::vector<LlmMsg> history;          // lo anterior del chat: "user" / "assistant", del más viejo al más nuevo
+  std::vector<LlmMsg> history;          // lo anterior del chat, del más viejo al más nuevo: "user", "assistant" y "played" (los archivos de la lista que puso, uno por línea, después de su respuesta)
   std::string now_playing;              // "Icon of Evil — Locust Worship (2011): Locust", o vacío
   int now_track = -1;                   // el tema que suena en la biblioteca (-1: nada o no está)
   std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda

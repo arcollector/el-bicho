@@ -227,7 +227,7 @@ if ($r.Code -ne 0) {
   foreach ($p in $pedidos) {
     $r = Guest-Run "C:\bicho\bicho-cli.exe pedir --db C:\bicho\bicho.db --host $ollama --modelo $model $($p[0])" 300000
     $txt = $r.Out -join "`n"
-    if ($r.Code -eq 0 -and $txt -match "(?m)$($p[1])" -and $txt -notmatch 'sin LLM') {
+    if ($r.Code -eq 0 -and $txt -match "(?m)$($p[1])" -and $txt -notmatch 'sin LLM' -and $r.Out[-1] -match '\+play|modo play') {
       Ok "pedir: $($p[0]) $($r.Out[-1])"
     } else { Fail "pedir: $($p[0])" $r.Out }
   }
@@ -248,7 +248,9 @@ if ($r.Code -ne 0) {
   $n = 0
   $r = Guest-Run "C:\bicho\bicho-cli.exe chats --db C:\bicho\bicho.db" 30000
   if ($r.Code -eq 0 -and $r.Out.Count -gt 0 -and $r.Out[0] -match ' (\d+) mensajes') { $n = [int]$Matches[1] }
-  & $vbm guestcontrol $Vm @auth start --exe "C:\bicho\bicho.exe" 2>&1 | Out-Null
+  # BICHO_LOG: el paso a paso del cerebro, para ver qué hizo el LLM si algo falla.
+  Guest-Run "del C:\bicho\cerebro.log >nul 2>&1" 20000 | Out-Null
+  & $vbm guestcontrol $Vm @auth start --putenv "BICHO_LOG=C:\bicho\cerebro.log" --exe "C:\bicho\bicho.exe" 2>&1 | Out-Null
   $up = $false
   for ($i = 0; $i -lt 15 -and -not $up; $i++) {
     Start-Sleep -Seconds 2
@@ -268,7 +270,10 @@ if ($r.Code -ne 0) {
         $r = Guest-Run "C:\bicho\bicho-cli.exe chats --db C:\bicho\bicho.db" 30000
         $done = ($r.Out -join "`n") -match " $n mensajes"
       }
-      if ($done) { Ok "ventana: $($p[0])" } else { Fail "ventana: $($p[0]) (esperaba $n mensajes)" $r.Out }
+      if ($done) { Ok "ventana: $($p[0])" } else {
+        Fail "ventana: $($p[0]) (esperaba $n mensajes)" $r.Out
+        (Guest-Run "type C:\bicho\cerebro.log" 20000).Out | ForEach-Object { Write-Host "      $_" }
+      }
     }
     $png = Shot "bicho_cerebro"
     $r = Guest-Run "C:\bicho\bicho-cli.exe chats -v --db C:\bicho\bicho.db" 30000

@@ -711,11 +711,21 @@ class App : public WindowHandler {
     req.now_playing = now_desc_;
     req.now_track = now_track_;
     req.db_path = db_path_;
+    // Las listas van como "played" (los archivos, uno por línea): el cerebro las muestra como la llamada a
+    // play que fueron. Si no, el LLM ve "ya suena" sin la llamada y la próxima vez solo lo dice.
     std::vector<LlmMsg> hist;
     for (const Message& m : c->msgs)
       if (m.kind == Message::User) hist.push_back({"user", m.src});
       else if (m.kind == Message::Bicho && m.src != kThinking) hist.push_back({"assistant", m.src});
-    if (hist.size() > 6) hist.erase(hist.begin(), hist.end() - 6);
+      else if (m.kind == Message::Tracks && !m.play.empty()) {
+        std::string paths;
+        for (const MsgTrack& t : m.play) paths += t.path + "\n";
+        hist.push_back({"played", paths});
+      }
+    // Los últimos 3 pedidos con lo que se contestó.
+    size_t from = hist.size();
+    for (int users = 0; from > 0 && users < 3;) users += hist[--from].role == "user";
+    hist.erase(hist.begin(), hist.begin() + from);
     req.history = hist;
 
     Message u;
