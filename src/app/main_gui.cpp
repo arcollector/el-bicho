@@ -22,6 +22,7 @@
 #include "llm/brain.h"
 #include "llm/chats.h"
 #include "llm/client.h"
+#include "llm/tagger.h"
 #include "os/thread.h"
 #include "ui/ui.h"
 
@@ -92,6 +93,7 @@ class App : public WindowHandler {
     validate_settings();
     if (!demo_) start_llm_check();
     load_library();
+    if (!demo_) maybe_tag();  // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
     data_.now = NowView();  // hasta que el reproductor diga qué suena
     monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
     monitor_.start([] { window_wake(); });
@@ -121,6 +123,7 @@ class App : public WindowHandler {
       case WinEvent::Resize: window_invalidate(); break;
       case WinEvent::Wake:
         scan_progress();
+        tag_progress();  // después: el escaneo borra el texto de la barra al terminar
         now_playing();
         if (job_ && job_->done) finish_brain();
         if (check_ && check_->done) finish_llm_check();
@@ -743,6 +746,7 @@ class App : public WindowHandler {
     data_.prompt.set_text("");
 
     // El cerebro en otro hilo: el LLM tarda segundos y la ventana tiene que seguir viva.
+    tagger_.hold(true);  // el chat primero: el etiquetado espera
     job_.reset(new BrainJob);
     job_->chat_uid = chat.uid;
     job_->text = t;
@@ -802,7 +806,8 @@ class App : public WindowHandler {
       }
       c.scroll_to_bottom();
     }
-    if (reload_pending_) load_library();
+    tagger_.hold(false);
+    if (reload_pending_ || r.library_changed) load_library();
     window_invalidate();
   }
 
@@ -935,6 +940,7 @@ class App : public WindowHandler {
     llm_check_err_ = k->nvidia_ok ? "" : "nvidia: " + short_error(k->nvidia_err);
     validate_settings();  // los errores de formato mandan
     refresh_models();
+    maybe_tag();  // con Ollama automático recién ahora se sabe qué modelo usar
     if (check_again_) {
       check_again_ = false;
       start_llm_check();
@@ -1276,8 +1282,13 @@ class App : public WindowHandler {
   void scan_progress() {
     ScanStatus s = scanner_.snapshot();
     if (s.phase == ScanStatus::Idle) return;
-    // Terminó (o se cortó): lo leído ya se puede buscar.
-    if (scan_busy_ && !s.busy()) load_library();
+    // Terminó (o se cortó): lo leído ya se puede buscar, y las bandas nuevas se etiquetan.
+    if (scan_busy_ && !s.busy()) {
+      load_library();
+      tag_tried_ = false;
+      scan_busy_ = false;
+      maybe_tag();
+    }
     scan_busy_ = s.busy();
     ScanView& v = data_.scan;
     v.counters_error = false;
@@ -1322,6 +1333,42 @@ class App : public WindowHandler {
     }
     // Recortar el registro a lo que entra (el último, el que se está leyendo, siempre queda).
     while (v.log.size() > 8) v.log.erase(v.log.begin());
+    window_invalidate();
+  }
+
+  // --- Etiquetado de bandas (fase 7) -------------------------------------------------
+
+  // Arranca de fondo si hay bandas sin etiquetar. Una vez por sesión o por escaneo: si falla (sin LLM,
+  // sin internet), no se insiste hasta el próximo escaneo o la próxima vez que se abra.
+  void maybe_tag() {
+    if (demo_ || tag_tried_ || tagger_.busy() || scanner_.busy() || lib_.empty()) return;
+    LlmConfig c = current_llm();
+    if (c.kind == LlmKind::Ollama && c.model.empty()) return;  // todavía no se sabe qué modelo: al terminar la prueba
+    Db db;
+    int total = 0, tagged = 0;
+    if (!db.open(db_path_)) return;
+    db.tag_counts(total, tagged);
+    db.close();
+    if (tagged >= total) return;
+    tag_tried_ = true;
+    TagOptions o;
+    o.llm = c;
+    if (tagger_.start(db_path_, o, [] { window_wake(); })) tag_busy_ = true;
+  }
+
+  void tag_progress() {
+    if (!tag_busy_) return;
+    TagStatus s = tagger_.snapshot();
+    if (s.busy()) {
+      // El escaneo tiene prioridad en la barra.
+      if (!scanner_.busy())
+        data_.scan.bar = "etiquetando bandas" + std::string(kEllipsis) + " " + std::to_string(s.percent()) + "%";
+    } else {
+      tag_busy_ = false;
+      tagger_.wait();
+      if (!scanner_.busy()) data_.scan.bar.clear();
+      load_library();  // los géneros y países nuevos
+    }
     window_invalidate();
   }
 
@@ -1458,6 +1505,9 @@ class App : public WindowHandler {
   Config cfg_;
   std::string db_path_;
   Scanner scanner_;
+  Tagger tagger_;
+  bool tag_busy_ = false;
+  bool tag_tried_ = false;  // ya se intentó en esta sesión (o desde el último escaneo): no insistir si falló
   std::vector<std::string> pending_remove_, pending_roots_;
 
   Ui ui_;

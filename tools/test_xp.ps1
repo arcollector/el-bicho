@@ -275,6 +275,15 @@ if ($r.Code -ne 0) {
         (Guest-Run "type C:\bicho\cerebro.log" 20000).Out | ForEach-Object { Write-Host "      $_" }
       }
     }
+    # Fase 7: mientras tanto la ventana etiquetó las bandas sola (Wikidata desde XP + el LLM).
+    $left = -1
+    for ($i = 0; $i -lt 100 -and $left -ne 0; $i++) {
+      $b = Guest-Run "C:\bicho\bicho-cli.exe bandas --db C:\bicho\bicho.db" 30000
+      $left = @($b.Out | Where-Object { $_ -match '^\?' }).Count
+      if ($left -ne 0) { Start-Sleep -Seconds 3 }
+    }
+    if ($left -eq 0 -and (($b.Out -join "`n") -match 'Nasum .*Sweden')) { Ok "bandas etiquetadas (Wikidata desde XP)"; $b.Out | ForEach-Object { Write-Host "      $_" } }
+    else { Fail "bandas etiquetadas" $b.Out }
     $png = Shot "bicho_cerebro"
     $r = Guest-Run "C:\bicho\bicho-cli.exe chats -v --db C:\bicho\bicho.db" 30000
     $txt = $r.Out -join "`n"

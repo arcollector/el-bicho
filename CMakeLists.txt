@@ -191,6 +191,7 @@ add_library(bicho_llm STATIC
   src/llm/client.cpp
   src/llm/brain.cpp
   src/llm/chats.cpp
+  src/llm/tagger.cpp
 )
 target_link_libraries(bicho_llm PUBLIC bicho_play bicho_net)
 

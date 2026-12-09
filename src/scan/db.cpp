@@ -109,7 +109,40 @@ bool Db::open(const std::string& path, std::string* err) {
     close();
     return false;
   }
+  // Fase 7: columnas nuevas en bases viejas. Si ya están, SQLite da error y no pasa nada.
+  for (const char* col : {"artists ADD COLUMN wd TEXT", "artists ADD COLUMN wd_at INTEGER",
+                          "artists ADD COLUMN tagged_at INTEGER", "tracks ADD COLUMN artist_id INTEGER"})
+    sqlite3_exec(db_, ("ALTER TABLE " + std::string(col)).c_str(), nullptr, nullptr, nullptr);
+  exec("CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist_id)");
+  fill_track_artists();
   return true;
+}
+
+// Bases escaneadas antes de la fase 7: los temas no tienen artist_id. Se completa una vez, sin
+// volver a escanear.
+void Db::fill_track_artists() {
+  Stmt any(prepare("SELECT 1 FROM tracks WHERE artist_id IS NULL LIMIT 1"));
+  if (!any || !any.step_row()) return;
+  if (!begin()) return;
+  std::vector<std::string> names;
+  {
+    Stmt q(prepare("SELECT DISTINCT t.artist FROM tracks t JOIN albums al ON al.id = t.album_id "
+                   "WHERE t.artist_id IS NULL AND coalesce(t.artist, '') != ''"));
+    while (q && q.step_row()) names.push_back(q.col_text(0));
+  }
+  Stmt up(prepare("UPDATE tracks SET artist_id = ?1 WHERE artist_id IS NULL AND artist = ?2"));
+  for (const std::string& n : names) {
+    int64_t id = artist_id(n);
+    if (!id || !up) continue;
+    sqlite3_reset(up.s);
+    up.i64(1, id);
+    up.text(2, n);
+    up.run();
+  }
+  // Sin artista en el tag: el del disco.
+  exec("UPDATE tracks SET artist_id = (SELECT artist_id FROM albums WHERE albums.id = tracks.album_id) "
+       "WHERE artist_id IS NULL");
+  commit();
 }
 
 void Db::close() {
@@ -155,19 +188,22 @@ std::map<std::string, KnownAlbum> Db::known_albums(const std::string& root, cons
   return out;
 }
 
+int64_t Db::artist_id(const std::string& name) {
+  std::string norm = norm_name(name);
+  if (norm.empty()) return 0;
+  Stmt ins(prepare("INSERT INTO artists(name, norm_name) VALUES(?1, ?2) ON CONFLICT(norm_name) DO NOTHING"));
+  if (!ins) return 0;
+  ins.text(1, name);
+  ins.text(2, norm);
+  if (!ins.run()) return 0;
+  Stmt sel(prepare("SELECT id FROM artists WHERE norm_name = ?1"));
+  sel.text(1, norm);
+  return sel.step_row() ? sel.col_i64(0) : 0;
+}
+
 bool Db::save_album(const AlbumInfo& a) {
-  int64_t artist_id = 0;
-  std::string norm = norm_name(a.artist);
-  if (!norm.empty()) {
-    Stmt ins(prepare("INSERT INTO artists(name, norm_name) VALUES(?1, ?2) ON CONFLICT(norm_name) DO NOTHING"));
-    if (!ins) return false;
-    ins.text(1, a.artist);
-    ins.text(2, norm);
-    if (!ins.run()) return false;
-    Stmt sel(prepare("SELECT id FROM artists WHERE norm_name = ?1"));
-    sel.text(1, norm);
-    if (sel.step_row()) artist_id = sel.col_i64(0);
-  }
+  int64_t artist_id = this->artist_id(a.artist);
+  if (!artist_id && !norm_name(a.artist).empty()) return false;
   Stmt up(prepare(
       "INSERT INTO albums(root, rel_path, artist_id, artist, album, year, source, genre, label, format, nfo_text, "
       "has_nfo, track_count, folder_mtime, scanned_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15) "
@@ -203,11 +239,21 @@ bool Db::save_album(const AlbumInfo& a) {
   Stmt del(prepare("DELETE FROM tracks WHERE album_id = ?1"));
   del.i64(1, album_id);
   if (!del.run()) return false;
-  Stmt ti(prepare("INSERT INTO tracks(album_id, rel_path, disc, tracknum, title, artist, duration_s, genre) "
-                  "VALUES(?1,?2,?3,?4,?5,?6,?7,?8)"));
+  Stmt ti(prepare("INSERT INTO tracks(album_id, rel_path, disc, tracknum, title, artist, duration_s, genre, artist_id) "
+                  "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)"));
   if (!ti) return false;
+  // Cada tema con su artista: en un compilado, el de cada tema (Nitzer Ebb en el soundtrack de Saw).
+  std::map<std::string, int64_t> ids;
   for (const TrackInfo& t : a.tracks) {
+    std::string tn = norm_name(t.artist);
+    int64_t tid = artist_id;
+    if (!tn.empty() && tn != norm_name(a.artist)) {
+      auto it = ids.find(tn);
+      tid = it != ids.end() ? it->second : (ids[tn] = this->artist_id(t.artist));
+    }
     sqlite3_reset(ti.s);
+    if (tid) ti.i64(9, tid);
+    else sqlite3_bind_null(ti.s, 9);
     ti.i64(1, album_id);
     ti.text(2, rel_to_db(t.rel_path));
     ti.int_or_null(3, t.disc);
@@ -263,7 +309,8 @@ bool Db::move_root(const std::string& old_root, const std::string& new_root, con
 }
 
 void Db::remove_orphan_artists() {
-  exec("DELETE FROM artists WHERE locked = 0 AND id NOT IN (SELECT artist_id FROM albums WHERE artist_id IS NOT NULL)");
+  exec("DELETE FROM artists WHERE locked = 0 AND id NOT IN (SELECT artist_id FROM albums WHERE artist_id IS NOT NULL) "
+       "AND id NOT IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)");
 }
 
 IndexStats Db::stats() {
@@ -298,4 +345,130 @@ bool Db::album_notes(int64_t album_id, AlbumNotes& out) {
   out.source = q.col_text(1);
   out.nfo = q.col_text(2);
   return true;
+}
+
+std::vector<ArtistToTag> Db::artists_to_tag() {
+  std::vector<ArtistToTag> out;
+  // Las que tienen temas: las dueñas de un disco y las de los compilados. "Various Artists" no tiene
+  // temas propios: no se etiqueta.
+  Stmt q(prepare("SELECT id, name, wd, wd_at FROM artists WHERE locked = 0 AND tagged_at IS NULL AND "
+                 "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL) ORDER BY name"));
+  if (!q) return out;
+  while (q.step_row()) {
+    ArtistToTag a;
+    a.id = q.col_i64(0);
+    a.name = q.col_text(1);
+    a.wd = q.col_text(2);
+    a.wd_done = sqlite3_column_type(q.s, 3) != SQLITE_NULL;
+    out.push_back(std::move(a));
+  }
+  Stmt al(prepare("SELECT album, year, genre, label, nfo_text FROM albums WHERE artist_id = ?1 ORDER BY year, album"));
+  if (!al) return out;
+  for (ArtistToTag& a : out) {
+    sqlite3_reset(al.s);
+    al.i64(1, a.id);
+    while (al.step_row()) {
+      std::string line = al.col_text(0);
+      int64_t year = al.col_i64(1);
+      if (year) line += " (" + std::to_string(year) + ")";
+      for (int c : {2, 3}) {
+        std::string v = al.col_text(c);
+        if (!v.empty()) line += " \xC2\xB7 " + v;
+      }
+      if (a.albums.size() < 8) a.albums.push_back(line);
+      if (a.nfo.empty()) a.nfo = al.col_text(4);
+    }
+  }
+  // Los compilados donde aparece, con el tema (el .nfo de un compilado no dice nada de una banda).
+  Stmt co(prepare("SELECT al.album, al.year, al.genre, t.title FROM tracks t JOIN albums al ON al.id = t.album_id "
+                  "WHERE t.artist_id = ?1 AND (al.artist_id IS NULL OR al.artist_id != ?1) ORDER BY al.year, al.album"));
+  if (!co) return out;
+  for (ArtistToTag& a : out) {
+    sqlite3_reset(co.s);
+    co.i64(1, a.id);
+    int shown = 0;
+    while (co.step_row() && shown < 6) {
+      std::string line = "on the compilation " + co.col_text(0);
+      int64_t year = co.col_i64(1);
+      if (year) line += " (" + std::to_string(year) + ")";
+      if (!co.col_text(2).empty()) line += " \xC2\xB7 " + co.col_text(2);
+      if (!co.col_text(3).empty()) line += ": " + co.col_text(3);
+      a.albums.push_back(line);
+      ++shown;
+    }
+  }
+  return out;
+}
+
+bool Db::set_artist_wd(int64_t id, const std::string& wd) {
+  Stmt q(prepare("UPDATE artists SET wd = ?2, wd_at = ?3 WHERE id = ?1"));
+  if (!q) return false;
+  q.i64(1, id);
+  q.text(2, wd);
+  q.i64(3, (int64_t)std::time(nullptr));
+  return q.run();
+}
+
+bool Db::set_artist_tags(int64_t id, const std::string& genres, const std::string& country, const std::string& notes) {
+  Stmt q(prepare("UPDATE artists SET genres = ?2, country = ?3, notes = ?4, tagged_at = ?5 WHERE id = ?1 AND locked = 0"));
+  if (!q) return false;
+  q.i64(1, id);
+  q.text_or_null(2, genres);
+  q.text_or_null(3, country);
+  q.text_or_null(4, notes);
+  q.i64(5, (int64_t)std::time(nullptr));
+  return q.run();
+}
+
+bool Db::fix_artist(const std::string& name, const std::string* genres, const std::string* country,
+                    const std::string* notes, std::string* real_name) {
+  Stmt sel(prepare("SELECT id, name FROM artists WHERE norm_name = ?1"));
+  if (!sel) return false;
+  sel.text(1, norm_name(name));
+  if (!sel.step_row()) return false;
+  int64_t id = sel.col_i64(0);
+  if (real_name) *real_name = sel.col_text(1);
+  Stmt up(prepare("UPDATE artists SET genres = coalesce(?2, genres), country = coalesce(?3, country), "
+                  "notes = coalesce(?4, notes), locked = 1, tagged_at = coalesce(tagged_at, ?5) WHERE id = ?1"));
+  if (!up) return false;
+  up.i64(1, id);
+  auto opt = [&](int i, const std::string* v) {
+    if (v) up.text(i, *v);
+    else sqlite3_bind_null(up.s, i);
+  };
+  opt(2, genres);
+  opt(3, country);
+  opt(4, notes);
+  up.i64(5, (int64_t)std::time(nullptr));
+  return up.run();
+}
+
+std::vector<ArtistRow> Db::artist_rows() {
+  std::vector<ArtistRow> out;
+  Stmt q(prepare("SELECT ar.id, ar.name, ar.genres, ar.country, ar.notes, ar.locked, ar.tagged_at IS NOT NULL, "
+                 "(SELECT count(DISTINCT album_id) FROM tracks WHERE artist_id = ar.id) FROM artists ar ORDER BY ar.name"));
+  if (!q) return out;
+  while (q.step_row()) {
+    ArtistRow r;
+    r.id = q.col_i64(0);
+    r.name = q.col_text(1);
+    r.genres = q.col_text(2);
+    r.country = q.col_text(3);
+    r.notes = q.col_text(4);
+    r.locked = q.col_i64(5) != 0;
+    r.tagged = q.col_i64(6) != 0;
+    r.albums = (int)q.col_i64(7);
+    out.push_back(std::move(r));
+  }
+  return out;
+}
+
+void Db::tag_counts(int& total, int& tagged) {
+  total = tagged = 0;
+  Stmt q(prepare("SELECT count(*), coalesce(sum(tagged_at IS NOT NULL OR locked), 0) FROM artists WHERE "
+                 "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)"));
+  if (q && q.step_row()) {
+    total = (int)q.col_i64(0);
+    tagged = (int)q.col_i64(1);
+  }
 }

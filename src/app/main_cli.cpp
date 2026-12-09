@@ -29,6 +29,7 @@
 #include "llm/brain.h"
 #include "llm/chats.h"
 #include "llm/client.h"
+#include "llm/tagger.h"
 #include "core/json.h"
 #include "stb/stb_image_write.h"
 #include "ui/markup.h"
@@ -56,6 +57,9 @@ int usage() {
                "  bicho-cli pedir [-v] [--db bicho.db] [--host http://... | --key nvapi-...] [--modelo m] [--suena tema] pedido...\n"
                "  bicho-cli modelos [--host http://... | --key ...]\n"
                "  bicho-cli chats [-v] [--db bicho.db]\n"
+               "  bicho-cli etiquetar [-v] [--db bicho.db] [--sin-llm] [--host ... | --key ...] [--modelo m]\n"
+               "  bicho-cli bandas [--db bicho.db]\n"
+               "  bicho-cli corregir [--db bicho.db] banda [genero=deathcore;metalcore] [pais=...] [nota=...]\n"
                "  bicho-cli control play|pausa|parar|siguiente|anterior [--reproductor ...]\n");
   return 2;
 }
@@ -318,6 +322,91 @@ void selftest_scan() {
   s = run_scan(db, {coll}, roots);
   expect(s.removed == 1 && s.read == 1 && s.skipped == 4, "incremental: borrado y cambiado",
          std::to_string(s.removed) + " borrados, " + std::to_string(s.read) + " leídos");
+
+  // Fase 7: las bandas para etiquetar, lo que se guarda y la corrección a mano.
+  {
+    Db d;
+    d.open(db);
+    std::vector<ArtistToTag> todo = d.artists_to_tag();
+    const ArtistToTag* sc = nullptr;
+    const ArtistToTag* na = nullptr;
+    for (const ArtistToTag& t : todo) {
+      if (t.name == "The Screams Of Widow's Son") sc = &t;
+      if (t.name == "Nasum") na = &t;
+    }
+    expect(todo.size() == 5 && sc && na && !sc->nfo.empty() && !sc->albums.empty() &&
+               sc->albums[0].find("Perverse Violence (2024)") == 0 && sc->albums[0].find("Death Metal") != std::string::npos &&
+               !na->wd_done,
+           "bandas para etiquetar", std::to_string(todo.size()) + (sc && !sc->albums.empty() ? " " + sc->albums[0] : ""));
+    if (sc && na) {
+      int64_t sc_id = sc->id, na_id = na->id;
+      d.set_artist_wd(na_id, "Q1500192 Nasum: Swedish grindcore band");
+      d.set_artist_tags(sc_id, "death metal", "Argentina", "From Rosario.");
+      std::string g = "black metal", real;
+      bool fixed = d.fix_artist("icon of evil", &g, nullptr, nullptr, &real);
+      std::string g2 = "pop";
+      d.set_artist_tags(d.artist_rows()[1].id, g2, "", "");  // Icon of Evil, ya corregida: no se pisa
+      todo = d.artists_to_tag();
+      bool na_wd = false;
+      for (const ArtistToTag& t : todo) na_wd = na_wd || (t.id == na_id && t.wd_done && !t.wd.empty());
+      int total = 0, tagged = 0;
+      d.tag_counts(total, tagged);
+      std::string icon;
+      for (const ArtistRow& r : d.artist_rows())
+        if (r.name == "Icon of Evil") icon = r.genres + (r.locked ? " *" : "");
+      expect(fixed && real == "Icon of Evil" && todo.size() == 3 && na_wd && total == 5 && tagged == 2 &&
+                 icon == "black metal *",
+             "etiquetas guardadas y corrección fija",
+             std::to_string(todo.size()) + " " + std::to_string(tagged) + "/" + std::to_string(total) + " " + icon);
+      Library lib;
+      lib.load(d);
+      bool band = false;
+      for (size_t i = 0; i < lib.albums.size(); ++i)
+        band = band || (lib.albums[i].album == "Perverse Violence" && lib.band_of_album((int)i).genres == "death metal" &&
+                        lib.band_of_album((int)i).country == "Argentina" &&
+                        lib.band_of_track(lib.albums[i].tracks[0]).country == "Argentina");
+      expect(band, "el índice trae el género y el país de la banda");
+    }
+    // Un compilado: cada tema con su banda. Nitzer Ebb se etiqueta; "Various Artists" no (no tiene temas).
+    {
+      AlbumInfo comp;
+      comp.root = coll;
+      comp.rel_path = "Saw (2004)";
+      comp.artist = "Various Artists";
+      comp.album = "Saw";
+      comp.year = 2004;
+      comp.genre = "Soundtrack";
+      TrackInfo t1, t2;
+      t1.rel_path = "01.mp3";
+      t1.title = "Let Beauty Loose";
+      t1.artist = "Nitzer Ebb";
+      t2.rel_path = "02.mp3";
+      t2.title = "Wrath";
+      t2.artist = "Nasum";
+      comp.tracks = {t1, t2};
+      d.save_album(comp);
+      std::vector<ArtistToTag> todo = d.artists_to_tag();
+      const ArtistToTag* ne = nullptr;
+      bool va = false;
+      for (const ArtistToTag& t : todo) {
+        if (t.name == "Nitzer Ebb") ne = &t;
+        va = va || t.name == "Various Artists";
+      }
+      expect(ne && !va && ne->albums.size() == 1 &&
+                 ne->albums[0] == "on the compilation Saw (2004) \xC2\xB7 Soundtrack: Let Beauty Loose",
+             "compilado: la banda de cada tema", ne && !ne->albums.empty() ? ne->albums[0] : "no est\xC3\xA1");
+      std::string g = "ebm";
+      d.fix_artist("nitzer ebb", &g, nullptr, nullptr);
+      Library lib;
+      lib.load(d);
+      std::string got;
+      for (size_t i = 0; i < lib.tracks.size(); ++i)
+        if (lib.tracks[i].title == "Let Beauty Loose") got = lib.band_of_track((int)i).genres;
+      expect(got == "ebm", "compilado: el tema trae el género de su banda", got);
+      d.exec("DELETE FROM albums WHERE album = 'Saw'");
+      d.exec("DELETE FROM artists WHERE name IN ('Nitzer Ebb', 'Various Artists')");
+    }
+  }
   {
     Db d;
     d.open(db);
@@ -426,6 +515,38 @@ void selftest_scan() {
       model_display(c.id, c.hint, n, s);
       expect(n == c.name && s == c.size, ("nombre corto de " + std::string(c.id)).c_str(), n + " " + s);
     }
+    // Fase 7: lo que devuelve Wikidata y lo que contesta el LLM.
+    {
+      std::vector<std::string> hits = wd_parse_search(
+          R"({"batchcomplete":true,"query":{"searchinfo":{"totalhits":2},"search":[{"ns":0,"title":"Q1500192"},{"ns":0,"title":"Q725658"}]}})");
+      expect(hits.size() == 2 && hits[0] == "Q1500192", "wikidata: búsqueda");
+      std::vector<WdEntity> ents;
+      bool ok = wd_parse_entities(
+          R"({"entities":{"Q1500192":{"type":"item","id":"Q1500192","labels":{"en":{"language":"en","value":"Nasum"}},)"
+          R"("descriptions":{"es":{"language":"es","value":"banda sueca"}},"claims":{)"
+          R"("P136":[{"mainsnak":{"snaktype":"value","datavalue":{"value":{"entity-type":"item","id":"Q474027"},"type":"wikibase-entityid"}}}],)"
+          R"("P495":[{"mainsnak":{"datavalue":{"value":{"id":"Q34"}}}}],"P740":[{"mainsnak":{"datavalue":{"value":{"id":"Q25780"}}}}],)"
+          R"("P571":[{"mainsnak":{"datavalue":{"value":{"time":"+1992-00-00T00:00:00Z"}}}}]}},"Q9":{"id":"Q9","missing":""}},"success":1})",
+          ents);
+      std::map<std::string, std::string> names = {{"Q474027", "grindcore"}, {"Q34", "Sweden"}, {"Q25780", "\xC3\x96rebro"}};
+      std::string line = ok && ents.size() == 1 ? wd_line(ents[0], names) : "";
+      expect(line == "Q1500192 Nasum: banda sueca \xC2\xB7 genres: grindcore \xC2\xB7 country: Sweden \xC2\xB7 formed in: "
+                     "\xC3\x96rebro \xC2\xB7 since 1992",
+             "wikidata: datos de la banda", line);
+      std::string url = wd_search_url("-(16)- \"Ñu\"*");
+      expect(url.find("srsearch=16%20%C3%91u%20haswbstatement%3AP434%7CP1953") != std::string::npos,
+             "wikidata: búsqueda sin sintaxis", url);
+      std::vector<TagOutput> t = tag_parse(
+          "```json\n{\"bands\":[{\"n\":2,\"genres\":[\"Grindcore\",\"unknown\"],\"country\":\"Sweden\",\"notes\":\"x\"},"
+          "{\"n\":1,\"genres\":[],\"country\":\"unknown\",\"notes\":\"\"},{\"n\":9}]}\n```",
+          3);
+      expect(t.size() == 3 && t[0].ok && t[0].genres.empty() && t[0].country.empty() && t[1].ok &&
+                 t[1].genres == "grindcore" && t[1].country == "Sweden" && !t[2].ok,
+             "etiquetado: respuesta del LLM");
+      std::string p = tag_prompt({{"Nasum", {"Shift (2004) \xC2\xB7 Grindcore"}, "", ""}});
+      expect(p.find("1. Nasum\n   albums: Shift (2004)") == 0 && p.find("wikidata: nothing found") != std::string::npos,
+             "etiquetado: pedido al LLM", p);
+    }
     // El aviso de modelo chico sale del tamaño.
     expect(model_billions("4B") == 4 && model_billions("E4B") == 4 && model_billions("1.5B") > 1.4f &&
                model_billions("1.5B") < 1.6f && model_billions("8X7B") == 56 && model_billions("70B") == 70 &&
@@ -523,7 +644,9 @@ void selftest_scan() {
     Db d;
     d.open(db);
     int n = d.remove_root(base);
-    expect(n == 11 && d.stats().albums == 0 && d.stats().artists == 0, "sacar raíz", std::to_string(n));
+    // Queda solo la banda corregida a mano (Icon of Evil, arriba): la corrección no se pierde.
+    expect(n == 11 && d.stats().albums == 0 && d.stats().artists == 1, "sacar raíz",
+           std::to_string(n) + " / " + std::to_string(d.stats().artists));
   }
   // Cancelar enseguida.
   {
@@ -987,6 +1110,83 @@ int cmd_ask(std::vector<std::string> args) {
   return 0;
 }
 
+// Fase 7: etiquetar las bandas sin etiquetar (Wikidata + LLM). -v muestra cada banda.
+int cmd_tag(std::vector<std::string> args) {
+  bool verbose = take_flag(args, "-v");
+  bool no_llm = take_flag(args, "--sin-llm");
+  TagOptions o;
+  o.llm = cli_llm(args);
+  if (no_llm) o.llm.kind = LlmKind::None;
+  std::string db_path = arg_db(args);
+  if (!file_info(db_path).exists) {
+    std::fprintf(stderr, "no hay \xC3\xADndice en %s\n", db_path.c_str());
+    return 1;
+  }
+  size_t shown = 0;
+  double t0 = now_ms();
+  TagStatus st = tag_artists(db_path, o, nullptr, [&](const TagStatus& s) {
+    if (!verbose) return;
+    for (; shown < s.log.size(); ++shown) std::printf("  %s\n", s.log[shown].c_str());
+    std::fflush(stdout);
+  });
+  if (verbose)
+    for (; shown < st.log.size(); ++shown) std::printf("  %s\n", st.log[shown].c_str());
+  std::printf("%s: %d bandas, %d con datos en Wikidata (%.1f s)\n",
+              st.phase == TagStatus::Done ? "listo" : st.phase == TagStatus::Failed ? "FALLA" : "cortado", st.total,
+              st.wd_found, (now_ms() - t0) / 1000);
+  if (!st.error.empty()) std::printf("%s\n", st.error.c_str());
+  return st.phase == TagStatus::Failed ? 1 : 0;
+}
+
+// Las bandas con sus etiquetas. "*" = corregida a mano; "?" = sin etiquetar.
+int cmd_bands(std::vector<std::string> args) {
+  std::string db_path = arg_db(args);
+  Db db;
+  if (!file_info(db_path).exists || !db.open(db_path)) {
+    std::fprintf(stderr, "no hay \xC3\xADndice en %s\n", db_path.c_str());
+    return 1;
+  }
+  for (const ArtistRow& r : db.artist_rows()) {
+    if (!r.albums) continue;
+    std::printf("%s %s \xC2\xB7 [%s] %s%s%s\n", r.locked ? "*" : r.tagged ? " " : "?", r.name.c_str(), r.genres.c_str(),
+                r.country.c_str(), r.notes.empty() ? "" : " \xC2\xB7 ", r.notes.c_str());
+  }
+  return 0;
+}
+
+// Corrección a mano: queda fija (el etiquetado no la vuelve a tocar).
+int cmd_fix(std::vector<std::string> args) {
+  std::string db_path = arg_db(args);
+  std::string name, genres, country, notes;
+  bool g = false, c = false, n = false;
+  for (size_t i = 2; i < args.size(); ++i) {
+    const std::string& a = args[i];
+    if (starts_with(a, "genero=")) g = true, genres = a.substr(7);
+    else if (starts_with(a, "pais=")) c = true, country = a.substr(5);
+    else if (starts_with(a, "nota=")) n = true, notes = a.substr(5);
+    else name += (name.empty() ? "" : " ") + a;
+  }
+  if (name.empty() || (!g && !c && !n)) return usage();
+  if (g) {
+    std::string clean;
+    for (const std::string& x : split(genres, ';'))
+      if (!trim(x).empty()) clean += (clean.empty() ? "" : "; ") + lower_ascii(trim(x));
+    genres = clean;
+  }
+  Db db;
+  if (!file_info(db_path).exists || !db.open(db_path)) {
+    std::fprintf(stderr, "no hay \xC3\xADndice en %s\n", db_path.c_str());
+    return 1;
+  }
+  std::string real;
+  if (!db.fix_artist(name, g ? &genres : nullptr, c ? &country : nullptr, n ? &notes : nullptr, &real)) {
+    std::fprintf(stderr, "no hay ninguna banda \"%s\" en el \xC3\xADndice\n", name.c_str());
+    return 1;
+  }
+  std::printf("corregida: %s\n", real.c_str());
+  return 0;
+}
+
 // Los chats guardados: "título · N mensajes", el más reciente primero. Con -v, los mensajes.
 int cmd_chats(std::vector<std::string> args) {
   bool verbose = take_flag(args, "-v");
@@ -1092,6 +1292,9 @@ int main(int argc, char** argv) {
   if (args[1] == "pedir") return cmd_ask(args);
   if (args[1] == "modelos") return cmd_models(args);
   if (args[1] == "chats") return cmd_chats(args);
+  if (args[1] == "etiquetar") return cmd_tag(args);
+  if (args[1] == "bandas") return cmd_bands(args);
+  if (args[1] == "corregir") return cmd_fix(args);
   if (args[1] == "control") return cmd_control(args);
   return usage();
 }

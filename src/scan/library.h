@@ -14,6 +14,13 @@ struct LibTrack {
   std::string title, artist;      // artist: el del tema (en compilados difiere del disco)
   int disc = 0, tracknum = 0, duration_s = 0;
   std::string norm_title, norm_artist;
+  int band = -1;                  // índice en Library::bands: el artista del tema (en compilados, el suyo)
+};
+
+// Fase 7: lo que se sabe de una banda ("grindcore; death metal", "Sweden", una nota). Vacío si no se
+// etiquetó todavía.
+struct LibBand {
+  std::string name, genres, country, notes;
 };
 
 struct LibAlbum {
@@ -23,6 +30,7 @@ struct LibAlbum {
   int year = 0;
   std::string norm_artist, norm_album;
   std::vector<int> tracks;        // índices en Library::tracks, en orden de disco y número
+  int band = -1;                  // índice en Library::bands: el artista del disco
 };
 
 class Library {
@@ -38,6 +46,10 @@ class Library {
 
   std::vector<LibAlbum> albums;
   std::vector<LibTrack> tracks;
+  std::vector<LibBand> bands;
+  // La banda de un disco o de un tema (una vacía si no hay).
+  const LibBand& band_of_album(int a) const;
+  const LibBand& band_of_track(int t) const;
 
  private:
   std::unordered_map<std::string, int> by_path_;

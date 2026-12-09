@@ -125,7 +125,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - Pruebas: `selftest` limpia un `.nfo`. `test-x11` pregunta "de donde son estos?" en la ventana con Terror Rises sonando y `test-xp` lo mismo con `pedir --suena`: The Screams Of Widow's Son no existe, así que la respuesta tiene que decir Rosario o Córdoba, que solo están en el `.nfo` de la muestra.
 
 **Pendiente de la fase 6:**
-- Preguntar por un artista de los compilados (Nitzer Ebb en los soundtracks de Saw) da poco: no hay `.nfo` propio. Llega con la fase 7 (etiquetado de artistas).
+- Preguntar por un artista de los compilados (Nitzer Ebb en los soundtracks de Saw) da poco: no hay `.nfo` propio. Con la fase 7 se etiqueta igual que una banda con disco propio (Wikidata + el compilado donde aparece).
 
 ---
 
@@ -637,13 +637,23 @@ Al LLM se le pasan los últimos mensajes del chat, para que entienda cosas como 
 
 **Listo cuando:** con Icon of Evil sonando, la pregunta del mock devuelve una respuesta como la del mock.
 
-### Fase 7: etiquetado de artistas por LLM (2-3 días)
+### Fase 7: etiquetado de bandas con Wikidata + LLM (2-3 días)
 
-- [ ] Botón en ajustes (y `bicho-cli tag-artists`): lotes de ~50 artistas (nombre + un disco + año + género del `.nfo`) → `genres`, `country` y `notes`. Solo los nuevos o sin etiquetar. Se puede cortar y retomar, con progreso en la barra de reproducción.
-- [ ] "Desconocido" está permitido.
-- [ ] Corrección manual (`locked`) que el LLM no pisa: en `bicho-cli fix` y, si se puede, pidiéndoselo al bicho en el chat ("Colossus no es grind, es deathcore").
+**Decidido (2026-12-09):** los datos salen de **Wikidata** y no de MusicBrainz. MusicBrainz cobra el uso comercial (plan "Bronze", unos 100 dólares por mes) y sus géneros por banda tienen licencia no comercial. Wikidata es CC0: se puede usar en un programa que se vende, gratis y sin citar. Sus reglas: un User-Agent con nombre, versión y contacto (si no, bloquean), pedidos de a uno, hasta 200 por minuto, y guardar lo que se trae.
 
-**Listo cuando:** "dame grindcore" encuentra bandas cuyos tags dicen "Unknown".
+- [x] Al terminar cada escaneo (y al abrir, si quedó algo pendiente) arranca solo, de fondo, con `etiquetando bandas… 40%` en la barra de reproducción. Solo las bandas sin etiquetar: después nunca más. Si se corta, sigue donde quedó. Un pedido del chat tiene prioridad: el etiquetado espera.
+- [x] Por banda, una búsqueda en Wikidata que pide solo cosas con id de artista de MusicBrainz o de Discogs (`haswbstatement:P434|P1953`): bandas y músicos, no temas ni ciudades con el mismo nombre. Después los datos de los candidatos (géneros P136, país P495/P27, lugar donde se formó P740, año) en tandas de 25, y los nombres de esos géneros y países en tandas de 50. Unos 350 ms entre pedidos. Lo encontrado queda en `artists.wd`.
+- [x] El LLM decide en tandas de 12 bandas (entran en los 8192 tokens de Ollama) con: los discos que tenés (año, tag de género, sello), el `.nfo` y los candidatos de Wikidata. Elige el candidato que coincide con tus discos o ninguno. Devuelve géneros (en inglés, en minúsculas), país y una nota. Si no sabe, queda vacío: no inventa. Sin LLM, solo lo seguro: un único candidato con exactamente ese nombre.
+- [x] Queda en `bicho.db` (`artists.genres`, `country`, `notes`, `tagged_at`). Corrección a mano con `bicho-cli corregir banda genero=... pais=...` o pidiéndoselo al bicho en el chat (herramienta `correct_band`): queda `locked`, el etiquetado no la pisa y no se borra aunque se saque la raíz.
+- [x] El cerebro lo usa: `genre_songs` mira el tag del disco y los géneros de la banda, y filtra por país ("algo argentino"). Cada disco que ve el LLM dice "the band: grindcore, Sweden", y `album_info` trae la nota. El resumen de la colección suma los géneros de las bandas y los países.
+- [x] Siempre Wikidata: no hay opción en ajustes. Sin internet no se etiqueta nada (no se etiqueta "a medias" con el LLM solo): lo que falta queda para el próximo escaneo o la próxima vez que se abra.
+- [x] **Los compilados cuentan, banda por banda** (ahí hay una veta: bandas que solo tenés en un soundtrack o en un compilado). Cada tema guarda su artista (`tracks.artist_id`); las bases viejas se completan solas al abrir, sin volver a escanear. Nitzer Ebb en el soundtrack de Saw se etiqueta con "on the compilation Saw (2004) · Soundtrack: Let Beauty Loose"; "Various Artists" no, porque no tiene temas propios. `genre_songs` mira la banda de cada tema: "dame EBM" saca el tema de Nitzer Ebb del compilado.
+- [x] `bicho-cli etiquetar [-v] [--sin-llm]` y `bicho-cli bandas` ("?" = sin etiquetar, "*" = corregida).
+- [ ] **Antes de vender:** el contacto del User-Agent (`src/net/https.cpp`) tiene que ser la página o el mail del proyecto.
+
+Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden (Wikidata); As I Lay Dying → metalcore, United States; Ñu → hard rock, Spain; The Screams Of Widow's Son (inventada) → Argentina, del `.nfo`; Icon of Evil → sin país. 5 bandas en 35-70 s, casi todo el LLM.
+
+**Listo cuando:** "dame grindcore" encuentra bandas cuyos tags dicen "Unknown", y "algo argentino" encuentra las bandas argentinas.
 
 ### Fase 8: usarlo un mes
 

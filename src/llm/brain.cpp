@@ -25,7 +25,8 @@ constexpr float kSureScore = 0.85f;    // sin LLM, la búsqueda directa solo val
 const char* kTools = R"J([
 {"type":"function","function":{"name":"search","description":"Search the user's music collection by artist, album or song name (typos are fine). Returns the matching artists, albums and songs, each with an id to use with the other tools.","parameters":{"type":"object","properties":{"query":{"type":"string","description":"an artist, album or song name"}},"required":["query"]}}},
 {"type":"function","function":{"name":"artist_songs","description":"Everything the user has by an artist: their albums (year, genre) and songs, with ids. Use it to choose their best or best-known songs.","parameters":{"type":"object","properties":{"artist":{"type":"string"}},"required":["artist"]}}},
-{"type":"function","function":{"name":"genre_songs","description":"A varied sample of the user's songs in some genres, with ids. Use the genre names of the collection.","parameters":{"type":"object","properties":{"genres":{"type":"array","items":{"type":"string"}}},"required":["genres"]}}},
+{"type":"function","function":{"name":"genre_songs","description":"A varied sample of the user's songs by genre (of the album or of the band) and/or by the country the bands are from, with ids. Use the genre and country names of the collection.","parameters":{"type":"object","properties":{"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}}}}},
+{"type":"function","function":{"name":"correct_band","description":"Save a correction the user makes about one of their bands: its genres and/or the country it is from. It stays like that.","parameters":{"type":"object","properties":{"artist":{"type":"string"},"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}},"required":["artist"]}}},
 {"type":"function","function":{"name":"album_info","description":"One album of the user: year, genre, label, folder name, the .nfo text that came with the files, its songs, and the other albums the user has by that artist. Use it to answer questions about a band.","parameters":{"type":"object","properties":{"album":{"type":"string","description":"an album id, like album:35"}},"required":["album"]}}},
 {"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Items are ids from the other tools: song:N, album:N (the whole album) or artist:Name (everything by them).","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"}}},"required":["items"]}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}}
@@ -43,18 +44,39 @@ const char* kSystem = R"P(You are "el bicho", the DJ that lives inside the user'
 
 std::string year_str(int y) { return y ? std::to_string(y) : std::string("year unknown"); }
 
+// "grindcore; death metal, Sweden" (fase 7), o vacío si la banda no está etiquetada.
+std::string band_desc(const LibBand& b) {
+  std::string s = b.genres;
+  if (!b.country.empty()) s += (s.empty() ? "" : ", ") + b.country;
+  return s;
+}
+
 std::string song_line(const Library& lib, int t) {
   const LibTrack& tr = lib.tracks[t];
   const LibAlbum& al = lib.albums[tr.album];
+  // En un compilado, la banda de cada tema.
+  std::string band = tr.band != al.band ? band_desc(lib.band_of_track(t)) : "";
   return "song:" + std::to_string(t) + " " + (tr.title.empty() ? tr.rel_path : tr.title) + kDash +
-         track_artist(lib, t) + " (album:" + std::to_string(tr.album) + " " + al.album + ", " + year_str(al.year) + ")";
+         track_artist(lib, t) + " (album:" + std::to_string(tr.album) + " " + al.album + ", " + year_str(al.year) + ")" +
+         (band.empty() ? "" : " [the band: " + band + "]");
 }
 
 std::string album_line(const Library& lib, int a) {
   const LibAlbum& al = lib.albums[a];
+  std::string band = band_desc(lib.band_of_album(a));
   return "album:" + std::to_string(a) + " " + al.album + kDash + al.artist + " (" + year_str(al.year) +
          (al.genre.empty() ? "" : ", " + al.genre) + "), " + std::to_string(al.tracks.size()) +
-         (al.tracks.size() == 1 ? " song" : " songs");
+         (al.tracks.size() == 1 ? " song" : " songs") + (band.empty() ? "" : "; the band: " + band);
+}
+
+// Los géneros de un tema: el tag del disco y los de su banda ("Grindcore", "grindcore; death metal").
+std::vector<std::string> track_genres(const Library& lib, int t) {
+  std::vector<std::string> out;
+  const LibAlbum& al = lib.albums[lib.tracks[t].album];
+  if (!al.genre.empty()) out.push_back(al.genre);
+  for (const std::string& g : split(lib.band_of_track(t).genres, ';'))
+    if (!trim(g).empty()) out.push_back(trim(g));
+  return out;
 }
 
 // Último tramo de la ruta del disco: en la escena trae año, idioma o país y el grupo.
@@ -94,21 +116,41 @@ std::string clean_answer(std::string s) {
   return s;
 }
 
-// Un resumen de la colección para el LLM: cuánto hay y con qué géneros (para genre_songs).
+// Un resumen de la colección para el LLM: cuánto hay, con qué géneros y de qué países (para genre_songs).
 std::string collection_overview(const Library& lib, const Searcher& se) {
-  std::map<std::string, int> genres;
-  for (const LibAlbum& al : lib.albums)
-    if (!al.genre.empty()) genres[al.genre]++;
-  std::vector<std::pair<int, std::string>> g;
-  for (const auto& kv : genres) g.push_back({-kv.second, kv.first});
-  std::sort(g.begin(), g.end());
+  // Los géneros cuentan discos (el tag y los de las bandas de sus temas, cada uno una vez por disco;
+  // sin distinguir mayúsculas); los países, bandas (también las de los compilados).
+  std::map<std::string, std::pair<int, std::string>> genres;
+  std::map<std::string, std::set<int>> countries;
+  for (const LibAlbum& al : lib.albums) {
+    std::set<std::string> seen;
+    std::set<int> bands;
+    for (int t : al.tracks) {
+      if (!bands.insert(lib.tracks[t].band).second && !seen.empty()) continue;
+      for (const std::string& g : track_genres(lib, t)) {
+        std::string k = norm_name(g);
+        if (k.empty() || !seen.insert(k).second) continue;
+        auto& e = genres[k];
+        if (e.second.empty()) e.second = g;
+        e.first++;
+      }
+      const LibBand& b = lib.band_of_track(t);
+      if (!b.country.empty()) countries[b.country].insert(lib.tracks[t].band);
+    }
+  }
+  auto top = [](std::vector<std::pair<int, std::string>> v, size_t max) {
+    std::sort(v.begin(), v.end());
+    std::string s;
+    for (size_t i = 0; i < v.size() && i < max; ++i) s += (i ? ", " : " ") + v[i].second + " (" + std::to_string(-v[i].first) + ")";
+    return s;
+  };
+  std::vector<std::pair<int, std::string>> g, c;
+  for (const auto& kv : genres) g.push_back({-kv.second.first, kv.second.second});
+  for (const auto& kv : countries) c.push_back({-(int)kv.second.size(), kv.first});
   std::string s = "The user's collection: " + std::to_string(se.artist_names().size()) + " artists, " +
                   std::to_string(lib.albums.size()) + " albums, " + std::to_string(lib.tracks.size()) + " songs.\n";
-  if (!g.empty()) {
-    s += "Genres (number of albums):";
-    for (size_t i = 0; i < g.size() && i < 60; ++i) s += (i ? ", " : " ") + g[i].second + " (" + std::to_string(-g[i].first) + ")";
-    s += "\n";
-  }
+  if (!g.empty()) s += "Genres (number of albums):" + top(g, 80) + "\n";
+  if (!c.empty()) s += "Countries the bands are from (number of bands):" + top(c, 40) + "\n";
   return s;
 }
 
@@ -136,7 +178,7 @@ struct Tools {
     std::string out;
     if (name == "search") out = search(arg(args, "query"));
     else if (name == "artist_songs") out = artist_songs(arg(args, "artist"));
-    else if (name == "genre_songs") out = genre_songs(list(args, "genres"));
+    else if (name == "genre_songs") out = genre_songs(list(args, "genres"), arg(args, "country"));
     if (name == "search" || name == "artist_songs" || name == "genre_songs") {
       if (found) out += to_play;
       found = found || had;
@@ -149,7 +191,34 @@ struct Tools {
     }
     if (name == "play") return play(list(args, "items"));
     if (name == "player") return player(arg(args, "command"));
+    if (name == "correct_band") {
+      asked_about = true;  // no es un pedido de música
+      return correct_band(arg(args, "artist"), args.has("genres") ? &args["genres"] : nullptr,
+                          args.has("country") ? &args["country"] : nullptr);
+    }
     return "There is no tool called " + name + ".";
+  }
+
+  // Una corrección del usuario: queda fija en bicho.db (el etiquetado no la vuelve a tocar).
+  std::string correct_band(const std::string& artist, const Json* genres_j, const Json* country_j) {
+    ArtistMatch am = se.find_artist(artist);
+    if (am.name.empty()) return "The user has nothing by \"" + artist + "\": nothing was saved.";
+    std::string genres, country;
+    if (genres_j) {
+      Json wrap = Json::object();
+      wrap.set("g", *genres_j);
+      for (const std::string& g : list(wrap, "g")) genres += (genres.empty() ? "" : "; ") + lower_ascii(g);
+    }
+    if (country_j) country = trim(country_j->str());
+    if (genres.empty() && country.empty()) return "Nothing to save: give genres, a country, or both.";
+    Db db;
+    std::string real;
+    if (req.db_path.empty() || !db.open(req.db_path) ||
+        !db.fix_artist(am.name, genres.empty() ? nullptr : &genres, country.empty() ? nullptr : &country, nullptr, &real))
+      return "Couldn't save it.";
+    res.library_changed = true;
+    return "Saved for " + real + (genres.empty() ? "" : ": genres " + genres) + (country.empty() ? "" : ", from " + country) +
+           ". It stays like that.";
   }
 
   // Los modelos chicos a veces mandan un número o una lista donde va texto: se acepta igual.
@@ -187,6 +256,18 @@ struct Tools {
   }
 
   // Los discos donde el artista es el del disco, y aparte los compilados donde aparece; por año.
+  // Lo que se sabe de un artista (fase 7), también si solo está en compilados: "About them: ...".
+  std::string about(const ArtistMatch& m) const {
+    for (int t : m.tracks) {
+      const LibBand& b = lib.band_of_track(t);
+      if (norm_name(b.name) != norm_name(m.name)) continue;
+      std::string d = band_desc(b);
+      if (!b.notes.empty()) d += (d.empty() ? "" : ". ") + b.notes;
+      return d.empty() ? "" : "About them: " + d + "\n";
+    }
+    return "";
+  }
+
   void albums_of(const ArtistMatch& m, std::vector<int>& own, std::vector<int>& comps) const {
     for (int t : m.tracks) {
       int al = lib.tracks[t].album;
@@ -206,7 +287,7 @@ struct Tools {
       std::vector<int> own, comps;
       albums_of(am, own, comps);
       out += "Artist: " + am.name + " (artist:" + am.name + "), " + std::to_string(am.tracks.size()) +
-             (am.tracks.size() == 1 ? " song" : " songs") + " in the collection.\n";
+             (am.tracks.size() == 1 ? " song" : " songs") + " in the collection.\n" + about(am);
       if (!own.empty()) out += "Their albums:\n";
       for (size_t i = 0; i < own.size() && i < 20; ++i) out += "- " + album_line(lib, own[i]) + "\n";
       if (own.size() > 20) out += "- and " + std::to_string(own.size() - 20) + " more albums\n";
@@ -252,7 +333,7 @@ struct Tools {
     albums.insert(albums.end(), comps.begin(), comps.end());
     std::string out = am.name + " (artist:" + am.name + "): " + std::to_string(own.size()) +
                       (own.size() == 1 ? " album" : " albums") + " of their own, " + std::to_string(am.tracks.size()) +
-                      " songs in total.\n";
+                      " songs in total.\n" + about(am);
     size_t shown = 0;
     for (int a : albums) {
       out += album_line(lib, a) + (std::find(comps.begin(), comps.end(), a) != comps.end() ? " [compilation]" : "") + ":\n";
@@ -266,21 +347,31 @@ struct Tools {
     return out;
   }
 
-  std::string genre_songs(const std::vector<std::string>& genres) {
+  // Por género (el tag del disco o los de la banda) y/o por el país de la banda.
+  std::string genre_songs(const std::vector<std::string>& genres, const std::string& country) {
     std::vector<std::string> want;
-    for (const std::string& g : genres) want.push_back(norm_name(g));
+    for (const std::string& g : genres)
+      if (!norm_name(g).empty()) want.push_back(norm_name(g));
+    std::string where = norm_name(country);
+    if (want.empty() && where.empty()) return "Give some genres, a country, or both.";
     std::vector<int> pool;
     std::set<std::string> matched;
-    for (size_t a = 0; a < lib.albums.size(); ++a) {
-      std::string tag = norm_name(lib.albums[a].genre);
-      for (const std::string& w : want)
-        if (genre_match(tag, w)) {
-          matched.insert(lib.albums[a].genre);
-          for (int t : lib.albums[a].tracks) pool.push_back(t);
-          break;
-        }
+    // Tema por tema: en un compilado cada uno tiene su banda (Nitzer Ebb en el soundtrack de Saw).
+    for (size_t t = 0; t < lib.tracks.size(); ++t) {
+      if (!where.empty() && norm_name(lib.band_of_track((int)t).country) != where) continue;
+      bool ok = want.empty();
+      for (const std::string& g : track_genres(lib, (int)t)) {
+        for (const std::string& w : want)
+          if (genre_match(norm_name(g), w)) {
+            matched.insert(g);
+            ok = true;
+          }
+      }
+      if (ok) pool.push_back((int)t);
     }
-    if (pool.empty()) return "No albums in the collection are tagged with those genres. Use one of the collection's genres.";
+    if (pool.empty())
+      return where.empty() ? "No albums in the collection have those genres. Use the collection's genre names."
+                           : "No songs in the collection match. Use the collection's genre and country names.";
     found = true;
     // Variado: mezclado y como mucho 3 por artista.
     std::shuffle(pool.begin(), pool.end(), rng);
@@ -291,10 +382,15 @@ struct Tools {
       if (per[norm_name(track_artist(lib, t))]++ >= 3) continue;
       pick.push_back(t);
     }
-    std::string out = "Genres found: ";
-    size_t i = 0;
-    for (const std::string& g : matched) out += (i++ ? ", " : "") + g;
-    out += ". " + std::to_string(pool.size()) + " songs in total by " + std::to_string(per.size()) +
+    std::string out;
+    if (!matched.empty()) {
+      out = "Genres found: ";
+      size_t i = 0;
+      for (const std::string& g : matched) out += (i++ ? ", " : "") + g;
+      out += ". ";
+    }
+    if (!where.empty()) out += "Bands from " + country + ". ";
+    out += std::to_string(pool.size()) + " songs in total by " + std::to_string(per.size()) +
            " artists. A varied sample:\n";
     for (int t : pick) out += "- " + song_line(lib, t) + "\n";
     return out;
@@ -309,6 +405,7 @@ struct Tools {
     }
     const LibAlbum& al = lib.albums[a];
     std::string out = album_line(lib, a) + "\n";
+    if (!lib.band_of_album(a).notes.empty()) out += "About the band: " + lib.band_of_album(a).notes + "\n";
     if (!folder_of(al).empty()) out += "Folder: " + folder_of(al) + "\n";
     AlbumNotes notes;
     Db db;
@@ -487,19 +584,21 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
         for (size_t k = 0; k < tracks.size() && k < 20; ++k) items.push("song:" + std::to_string(tracks[k]));
         c.args = Json::object();
         c.args.set("items", items);
-        std::string out = "Now playing " + std::to_string(tracks.size()) + (tracks.size() == 1 ? " song" : " songs") + ":";
-        for (size_t k = 0; k < tracks.size() && k < 5; ++k) {
-          const LibTrack& tr = lib.tracks[tracks[k]];
-          out += (k ? "; " : " ") + track_artist(lib, tracks[k]) + kDash + (tr.title.empty() ? tr.rel_path : tr.title);
-        }
-        if (tracks.size() > 5) out += "; and " + std::to_string(tracks.size() - 5) + " more";
+        // Sin nombres y en pasado: con los nombres, un modelo chico los toma por lo que suena ahora
+        // (su respuesta, que viene después, ya dice qué puso).
+        std::string out = "Done: " + std::to_string(tracks.size()) + (tracks.size() == 1 ? " song was" : " songs were") +
+                          " put on (back then).";
         msgs.push_back(LlmMsg::assistant_calls("", {c}));
-        msgs.push_back(LlmMsg::tool_result(c, out + "."));
+        msgs.push_back(LlmMsg::tool_result(c, out));
       }
     }
     msgs.push_back(h);
   }
-  msgs.push_back({"user", req.text});
+  // Lo que suena, también al lado del pedido: arriba de todo queda lejos y, con el chat de antes en
+  // el medio, un modelo chico contesta por lo que sonaba antes.
+  std::string now;
+  if (!req.now_playing.empty() && !req.history.empty()) now = "(Player note, now playing: " + req.now_playing + ")\n";
+  msgs.push_back({"user", now + req.text});
 
   Tools run{lib, se, req, res, std::mt19937((unsigned)std::time(nullptr) ^ (unsigned)req.text.size()), {}, false, false, false, {}};
   LlmOptions o;

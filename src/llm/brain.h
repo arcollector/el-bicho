@@ -34,6 +34,7 @@ struct BrainResult {
   bool used_llm = false;
   std::string llm_error;      // el LLM falló y se contestó con la búsqueda directa
   bool cancelled = false;
+  bool library_changed = false;  // corrigió una banda (correct_band): hay que recargar el índice
   bool has_control = false;
   PlayerCmd control = PlayerCmd::Play;
   std::string log;            // cada vuelta con el LLM y cada herramienta, con tiempos (bicho-cli pedir -v)

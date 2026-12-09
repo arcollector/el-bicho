@@ -26,6 +26,25 @@ struct AlbumNotes {
   std::string label, source, nfo;
 };
 
+// Fase 7: una banda para etiquetar, con lo que la colección sabe de ella.
+struct ArtistToTag {
+  int64_t id = 0;
+  std::string name;
+  std::vector<std::string> albums;  // "Shift (2004) · Grindcore · Relapse"; los compilados donde aparece,
+                                    // "on the compilation Saw (2004) · Soundtrack: Let Beauty Loose"
+  std::string nfo;                  // el .nfo de uno de sus discos (crudo)
+  bool wd_done = false;             // ya se buscó en Wikidata (wd: lo que se encontró, o vacío)
+  std::string wd;
+};
+
+// Una banda del índice con sus etiquetas.
+struct ArtistRow {
+  int64_t id = 0;
+  std::string name, genres, country, notes;
+  bool locked = false, tagged = false;
+  int albums = 0;
+};
+
 class Db {
  public:
   Db() = default;
@@ -60,9 +79,24 @@ class Db {
   // Lo que no se carga en memoria con la biblioteca: sello, fuente y el .nfo (para "¿de dónde son?").
   bool album_notes(int64_t album_id, AlbumNotes& out);
 
+  // Fase 7. Las bandas sin etiquetar (y sin corregir a mano) que tienen discos.
+  std::vector<ArtistToTag> artists_to_tag();
+  bool set_artist_wd(int64_t id, const std::string& wd);
+  // Guarda lo que decidió el etiquetado. No toca las corregidas a mano.
+  bool set_artist_tags(int64_t id, const std::string& genres, const std::string& country, const std::string& notes);
+  // Corrección a mano: queda `locked` y el etiquetado no la vuelve a tocar. Lo que viene en null no cambia.
+  // Devuelve false si no hay una banda con ese nombre.
+  bool fix_artist(const std::string& name, const std::string* genres, const std::string* country,
+                  const std::string* notes, std::string* real_name = nullptr);
+  std::vector<ArtistRow> artist_rows();
+  // Cuántas bandas hay con discos y cuántas ya están etiquetadas (o corregidas).
+  void tag_counts(int& total, int& tagged);
+
   sqlite3* raw() { return db_; }
 
  private:
+  int64_t artist_id(const std::string& name);  // la crea si no está; 0 si el nombre está vacío
+  void fill_track_artists();
   sqlite3_stmt* prepare(const char* sql);
   sqlite3* db_ = nullptr;
   std::string err_;

@@ -231,8 +231,11 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   // Pedido HTTP/1.1.
   std::string hostport = u.host;
   if ((u.tls && u.port != "443") || (!u.tls && u.port != "80")) hostport += ":" + u.port;
+  // Wikimedia pide nombre, versión y un contacto en el User-Agent; si no, bloquea sin aviso.
+  // TODO antes de vender: la página o el mail del proyecto (no el de una persona).
   std::string req = method + " " + u.path + " HTTP/1.1\r\nHost: " + hostport +
-                    "\r\nUser-Agent: bicho/0.1\r\nAccept: */*\r\nConnection: close\r\n";
+                    "\r\nUser-Agent: ElBichoMusical/0.6 (reproductor de musica; contacto pendiente)\r\n"
+                    "Accept: */*\r\nConnection: close\r\n";
   for (const std::string& h : headers) req += h + "\r\n";
   if (!body.empty() || method == "POST") req += "Content-Length: " + std::to_string(body.size()) + "\r\n";
   req += "\r\n" + body;

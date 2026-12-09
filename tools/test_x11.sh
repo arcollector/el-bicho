@@ -242,6 +242,19 @@ if [ $HAVE_OLLAMA = 1 ]; then
   $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | sed 's/^/      /'
   n=$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | grep -ciE 'rosario|c.rdoba')
   check "de dónde son: usa el .nfo" "$([ "$n" -ge 1 ] && echo si || echo no)" "si"
+
+  # 9d. Fase 7: la ventana etiquetó las bandas sola (Wikidata + LLM) mientras tanto. Ningún mp3 de la
+  #     muestra dice el país: "algo argentino" solo puede salir de las etiquetas.
+  for i in $(seq 1 300); do [ "$($BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" = "0" ] && break; sleep 1; done
+  $BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
+  check "bandas etiquetadas" "$($BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" "0"
+  check "Nasum es de Suecia" "$($BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^  Nasum .*Sweden')" "1"
+  : > $FAKE_AUD/lista
+  xdotool type --delay 10 "poneme algo argentino"
+  xdotool key Return
+  for i in $(seq 1 300); do [ "$(grep -ci 'screams' $FAKE_AUD/lista)" -ge 1 ] && break; sleep 1; done
+  check "algo argentino (por las etiquetas)" "$([ "$(grep -ci 'screams' $FAKE_AUD/lista)" -ge 1 ] && echo si || echo no)" "si"
+  [ "$(grep -ci 'screams' $FAKE_AUD/lista)" -ge 1 ] || tail -40 $BICHO_LOG
 fi
 
 # 10. El selector de modelo (al lado del prompt): clic, flecha abajo y Enter cambia [llm] modelo.
