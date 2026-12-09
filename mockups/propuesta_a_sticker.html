@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>El Bicho Musical — propuesta A: sticker</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FFF4DF; --card: #FFFFFF; --ink: #1B1410; --brown: #8A5A2E; --brown-l: #C68B55;
+    --pink: #F3A6A0; --mint: #BDE5C8; --line: 3px solid var(--ink); --shadow: 4px 4px 0 var(--ink);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1000px; height: 700px; background: var(--bg); font-family: Fredoka, sans-serif; color: var(--ink); overflow: hidden; }
+  .app { display: grid; grid-template-columns: 230px 1fr; grid-template-rows: 84px 1fr; height: 100%; gap: 14px; padding: 14px; }
+  .bar { grid-column: 1 / 3; background: var(--brown); border: var(--line); border-radius: 20px; box-shadow: var(--shadow);
+         display: flex; align-items: center; gap: 14px; padding: 0 18px; color: #FFF4DF; }
+  .cd { width: 52px; height: 52px; border-radius: 50%; border: var(--line); background: radial-gradient(circle, #1B1410 0 5px, #FFF4DF 6px 9px, #3a2a20 10px); }
+  .now b { font-size: 19px; font-weight: 600; display: block; }
+  .now span { font-size: 14px; opacity: .85; }
+  .prog { flex: 1; height: 14px; border: 3px solid var(--ink); border-radius: 10px; background: #FFF4DF; overflow: hidden; margin: 0 10px; }
+  .prog i { display: block; width: 42%; height: 100%; background: var(--pink); border-right: 3px solid var(--ink); }
+  .btns { display: flex; gap: 8px; }
+  .btn { width: 42px; height: 42px; border: var(--line); border-radius: 50%; background: #FFF4DF; color: var(--ink);
+         display: grid; place-items: center; font-size: 17px; box-shadow: 2px 2px 0 var(--ink); }
+  .btn.big { background: var(--pink); width: 48px; height: 48px; }
+  .side { background: var(--card); border: var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 14px; display: flex; flex-direction: column; }
+  .logo { text-align: center; }
+  .logo img { width: 130px; margin: -14px 0 -18px; }
+  .logo h1 { font-size: 22px; font-weight: 700; line-height: 1; }
+  .logo h1 small { display: block; font-size: 13px; font-weight: 500; color: var(--brown); }
+  .new { margin: 14px 0 10px; border: var(--line); border-radius: 14px; background: var(--mint); padding: 8px; font-weight: 600; text-align: center; box-shadow: 2px 2px 0 var(--ink); }
+  .chats div { padding: 8px 10px; border-radius: 12px; font-size: 15px; }
+  .chats .on { background: #FFE2B8; border: 2px solid var(--ink); font-weight: 600; }
+  .foot { margin-top: auto; font-size: 14px; color: var(--brown); display: flex; justify-content: space-between; }
+  .main { background: var(--card); border: var(--line); border-radius: 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+  .msgs { flex: 1; padding: 20px 26px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+  .me { align-self: flex-end; background: #FFE2B8; border: var(--line); border-radius: 18px 18px 4px 18px; padding: 9px 15px; font-size: 16px; font-weight: 500; }
+  .bicho { display: flex; gap: 10px; align-items: flex-start; max-width: 88%; }
+  .bicho img { width: 54px; flex: none; margin-top: -6px; }
+  .bubble { background: #FFF; border: var(--line); border-radius: 18px 18px 18px 4px; padding: 11px 15px; font-size: 16px; line-height: 1.4; box-shadow: 3px 3px 0 var(--ink); }
+  .bubble b { color: var(--brown); }
+  .list { margin-top: 10px; border-top: 2px dashed var(--brown-l); padding-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+  .list div { display: flex; gap: 10px; padding: 2px 0; }
+  .list span:last-child { margin-left: auto; color: var(--brown); }
+  .meta { font-size: 12px; color: var(--brown); margin-top: 8px; }
+  .prompt { border-top: var(--line); padding: 12px 16px; display: flex; gap: 10px; align-items: center; background: #FFFAF0; }
+  .prompt .in { flex: 1; border: var(--line); border-radius: 16px; padding: 10px 14px; font-size: 16px; color: #9c8a78; background: #fff; }
+  .model { border: 2px solid var(--ink); border-radius: 12px; padding: 6px 10px; font-size: 13px; background: var(--mint); font-weight: 600; }
+  .send { width: 44px; height: 44px; border: var(--line); border-radius: 50%; background: var(--brown); color: #FFF4DF; display: grid; place-items: center; font-size: 20px; box-shadow: 2px 2px 0 var(--ink); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <div class="cd"></div>
+    <div class="now"><b>Nasum — Particles</b><span>Shift (2004) · 01:12 / 02:05</span></div>
+    <div class="prog"><i></i></div>
+    <div class="btns"><div class="btn">⏮</div><div class="btn big">⏸</div><div class="btn">⏭</div></div>
+  </div>
+  <div class="side">
+    <div class="logo"><img src="no background.png" alt=""><h1>el bicho<small>musical</small></h1></div>
+    <div class="new">+ nuevo chat</div>
+    <div class="chats">
+      <div class="on">dame grindcore</div>
+      <div>algo argentino</div>
+      <div>as i lay dying / paredes</div>
+      <div>temas tristes, llueve</div>
+    </div>
+    <div class="foot"><span>escanear</span><span>ajustes</span></div>
+  </div>
+  <div class="main">
+    <div class="msgs">
+      <div class="me">dame grindcore</div>
+      <div class="bicho"><img src="no background.png" alt="">
+        <div class="bubble">Ahí va <b>Nasum</b>, grind sueco de Örebro. Arranca con <i>Particles</i>.
+          <div class="list">
+            <div><span>01</span><span>Particles — Nasum</span><span>02:05</span></div>
+            <div><span>02</span><span>Wrath — Nasum</span><span>01:48</span></div>
+            <div><span>03</span><span>Fear of the Future — Nasum</span><span>02:31</span></div>
+          </div>
+          <div class="meta">qwen3.5 9B · hace 2 minutos · 5 tok/s</div>
+        </div>
+      </div>
+      <div class="me">¿y de dónde son estos?</div>
+      <div class="bicho"><img src="no background.png" alt="">
+        <div class="bubble">Suecos, de <b>Örebro</b>. Arrancaron en 1992 y son de lo mejor del grind de los 2000.</div>
+      </div>
+    </div>
+    <div class="prompt"><div class="in">pedile algo al bicho…</div><div class="model">qwen3.5 9B ⌄</div><div class="send">➜</div></div>
+  </div>
+</div>
+</body>
+</html>

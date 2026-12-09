@@ -220,20 +220,25 @@ La **barra de reproducción** y la columna izquierda son las mismas en todas las
 
 ```
 ┌──────────────┬───────────────────────────────────────────────┐
-│ + nuevo chat │                                               │  contenido centrado vertical
-│              │  leyendo tu hdd de mierda...                   │  título (DM Sans 18 bold)
-│ chats        │        escanear todo el hdd / leer tu folder de mierda │  dos modos (mono 11), activo
-│ ...          │                                               │    en acento y subrayado
-│              │  folder: C:\Musica\Grind                       │  campo (mono 13) con línea abajo
+│ + nuevo chat │  leyendo tu hdd de mierda...                   │  contenido centrado vertical
+│              │        escanear todo el hdd / leer tu folder de mierda │
+│ CHATS        │  folder: C:\Musica\Grind          ✓ escaneado ⟳ │  campo + botón (escanear de nuevo)
+│ ...          │  ─────────────────────────────────────────────│
+│              │  escaneando archivos                       72% │  1. los archivos
+│              │  ████████████████████░░░░░░░░░░░░░░░░          │
+│              │  2.450 / 3.412 carpetas · 28.410 temas · 612 .nfo │
+│              │  C:\Musica\Grind\Nasum-Shift-2004\00-nasum-shift.nfo │
+│              │  ok   As I Lay Dying — Shadows Are Security (2005) · flac · .nfo │  registro: lo que entra
+│              │  ...  Nasum — Shift (2004)                     │
 │              │  ─────────────────────────────────────────────│
-│              │  ████████████████████░░░░░░░░░░░░░░░░          │  barra de progreso, 4 px
-│              │  1.842 / 3.412 carpetas · 28.410 temas · 612 .nfo        54% │
-│              │  C:\Musica\Grind\Nasum-Shift-2004\00-nasum-shift.nfo │  archivo actual, recortado
-│              │                                               │
-│ escanear hdd │  ok   As I Lay Dying — Shadows Are Security (2005) · flac · .nfo │  registro: lo último
-│ ajustes      │  ...  Nasum — Shift (2004)                     │    leído, el actual más oscuro
+│              │  buscando info de las bandas               54% │  2. las bandas, a la vez
+│ escanear hdd │  ████████████░░░░░░░░░░░░░░░░░░░░░░░░          │
+│ ajustes      │  1.204 / 2.230 bandas · wikidata               │
+│              │  ... Backstreet Boys                           │
 └──────────────┴───────────────────────────────────────────────┘
 ```
+
+Las dos barras avanzan a la vez: mientras el escáner lee, las bandas que va agregando al índice se buscan en Wikidata. Cuando termina el escaneo, el LLM las etiqueta (la segunda sección dice "wikidata y el llm"). Sin escaneo, la segunda sección muestra cuántas bandas están etiquetadas y, si falló la última pasada, por qué.
 
 ### Pantalla de ajustes
 
@@ -264,21 +269,21 @@ La **barra de reproducción** y la columna izquierda son las mismas en todas las
 
 ### Temas: claro y oscuro
 
-Los dos temas van **desde la fase 1**. Los colores salen de los tokens del mock (`light-*` y `dark-*`, que ya vienen en el HTML aunque el mock solo muestre el claro).
+Los dos temas van **desde la fase 1**. Los colores salen de los tokens del mock (`light-*` y `dark-*`, que ya vienen en el HTML aunque el mock solo muestre el claro). **Desde 2026-12-09 la paleta es la crema y marrón del mock nuevo de escanear**, en todas las pantallas (los otros mocks siguen con la verde vieja: manda la de escanear).
 
 | Rol | Claro | Oscuro | Dónde |
 |---|---|---|---|
-| Fondo | `#FFFFFF` | `#0C0F10` | contenido |
-| Fondo columna | `#F3F4F6` | `#191C1E` | columna izquierda |
-| Hover / fondo de la barra de progreso | `#E7E8EA` | `#282A2C` | botones de la barra, barra de progreso vacía |
-| Línea | `#BDC9C6` | `#3E4947` | bordes de 1 px, separadores |
-| Texto | `#191C1E` | `#E1E2E4` | pedidos, chat activo, listas |
-| Texto secundario | `#3E4947` | `#BDC9C6` | respuestas, etiquetas, placeholder |
-| Acento | `#005C55` | `#80D5CB` | hover de "+ nuevo chat", modo activo (subrayado, 4 px abajo), relleno de la barra de progreso |
-| Cerrar (hover) | `#BA1A1A` fondo, `#FFFFFF` ícono | `#FFB4AB` fondo, `#690005` ícono | botón ✕ |
+| Fondo | `#FFF8F5` | `#18120D` | contenido |
+| Fondo columna | `#EDE0D7` | `#251E19` | columna izquierda |
+| Hover / fondo de la barra de progreso | `#F3E6DD` | `#2F2923` | botones de la barra, barra de progreso vacía |
+| Línea | `#D6C3B7` | `#51443B` | bordes de 1 px, separadores |
+| Texto | `#201A15` | `#EDE0D7` | pedidos, chat activo, listas |
+| Texto secundario | `#51443B` | `#D6C3B7` | respuestas, etiquetas, placeholder |
+| Acento | `#5E340E` | `#F9B988` | hover de "+ nuevo chat", modo activo (subrayado, 4 px abajo), relleno de la barra de progreso |
+| Cerrar (hover) | `#BA1A1A` fondo, `#FFFFFF` ícono | `#FFB4AB` fondo, `#690004` ícono | botón ✕ |
 | Error | `#BA1A1A` | `#FFB4AB` | avisos de ajustes |
-| Selección de texto | `#A3FAEF` fondo | `#0F766E` fondo | texto seleccionado en la conversación y en los campos (el texto no cambia de color) |
-| Barra de reproducción | `#2E3132` fondo, `#F0F1F3` texto | `#191C1E` fondo, `#E1E2E4` texto, con línea `#3E4947` abajo | barra de arriba |
+| Selección de texto | `#FFBE8D` fondo | `#7A4B23` fondo | texto seleccionado en la conversación y en los campos (el texto no cambia de color) |
+| Barra de reproducción | `#692B00` fondo, `#FFFFFF` texto, línea `#84746A` abajo, CD con borde `#D6C3B7` | `#4D2602` fondo, `#EDE0D7` texto, línea `#51443B`, CD con borde `#9E8E83` | barra de arriba |
 
 - **La barra de reproducción en oscuro:** según los tokens de Material, en oscuro se invertiría y quedaría **clara** (`#E1E2E4`), lo que en una ventana oscura queda como un mazazo de luz. La dejo **oscura en los dos temas** (en oscuro, del color de la columna). Si querés la versión invertida, es cambiar dos valores.
 - **Cómo se elige:** sección **tema** en ajustes (`claro / oscuro`), con el mismo componente de modos que las demás. Por defecto, claro. Se guarda en `bicho.ini` y el cambio se ve al instante, sin reiniciar. No hay opción "según el sistema": XP no tiene modo oscuro y en Linux cada escritorio lo informa distinto.
@@ -300,7 +305,7 @@ Los dos temas van **desde la fase 1**. Los colores salen de los tokens del mock 
 | `mono-md` | Space Mono 13 / 18 | el `>` de la línea para escribir, campo `folder:` |
 
 - **Tamaño de ventana:** el mock está pensado a 1024 px de alto, pero en XP las pantallas típicas son de 1024×768. Arranca en **1000×700**, se puede achicar hasta ~760×520 y la conversación tiene scroll.
-- **Logo:** el PNG embebido en los mocks (es el mismo en los tres, 1024×1024) se extrae a `assets/logo.png`. Se escala a 20 px para la barra y se genera un `.ico` (16/32/48) para el `.exe`.
+- **Logo:** desde 2026-12-09, el bicho con auriculares sin fondo (`mockups/no background.png`, copiado a `assets/logo.png`); `prep_assets.py` le recorta el margen transparente y arma el `.ico` a mano (16 a 256 px, BMP de 32 bits con su máscara AND: el de Pillow no la trae y el Explorador no mostraba el ícono). Se escala a 20 px para la barra y se genera un `.ico` (16/32/48) para el `.exe`.
 
 ---
 
@@ -639,17 +644,18 @@ Al LLM se le pasan los últimos mensajes del chat, para que entienda cosas como 
 
 ### Fase 7: etiquetado de bandas con Wikidata + LLM (2-3 días)
 
-**Decidido (2026-12-09):** los datos salen de **Wikidata** y no de MusicBrainz. MusicBrainz cobra el uso comercial (plan "Bronze", unos 100 dólares por mes) y sus géneros por banda tienen licencia no comercial. Wikidata es CC0: se puede usar en un programa que se vende, gratis y sin citar. Sus reglas: un User-Agent con nombre, versión y contacto (si no, bloquean), pedidos de a uno, hasta 200 por minuto, y guardar lo que se trae.
+**Decidido (2026-12-09):** los datos salen de **Wikidata** y no de MusicBrainz. MusicBrainz cobra el uso comercial (plan "Bronze", unos 100 dólares por mes) y sus géneros por banda tienen licencia no comercial. Wikidata es CC0: se puede usar en un programa que se vende, gratis y sin citar. Se guarda lo que se trae y se pide en tandas (ver abajo).
 
-- [x] Al terminar cada escaneo (y al abrir, si quedó algo pendiente) arranca solo, de fondo, con `etiquetando bandas… 40%` en la barra de reproducción. Solo las bandas sin etiquetar: después nunca más. Si se corta, sigue donde quedó. Un pedido del chat tiene prioridad: el etiquetado espera.
-- [x] Por banda, una búsqueda en Wikidata que pide solo cosas con id de artista de MusicBrainz o de Discogs (`haswbstatement:P434|P1953`): bandas y músicos, no temas ni ciudades con el mismo nombre. Después los datos de los candidatos (géneros P136, país P495/P27, lugar donde se formó P740, año) en tandas de 25, y los nombres de esos géneros y países en tandas de 50. Unos 350 ms entre pedidos. Lo encontrado queda en `artists.wd`.
+- [x] **En paralelo con el escaneo** (2026-12-09): mientras el escáner lee, una pasada de solo Wikidata busca las bandas que va agregando al índice (revisa cada segundo si hay nuevas). Al terminar el escaneo, el LLM etiqueta todas juntas, ya con todos sus discos. En la pantalla de escanear es la segunda barra, "buscando info de las bandas".
+- [x] Al terminar cada escaneo (y al abrir, si quedó algo pendiente) arranca solo, de fondo; el avance se ve solo en la pantalla de escanear (no en la barra de reproducción). Solo las bandas sin etiquetar: después nunca más. Si se corta, sigue donde quedó. Un pedido del chat tiene prioridad: el etiquetado espera.
+- [x] **Una consulta SPARQL (query.wikidata.org) por cada 50 bandas**, no un pedido por banda: busca cada nombre (tal cual y en Title Case) como etiqueta o alias en en/es/mul, solo cosas con id de artista de MusicBrainz o de Discogs (P434/P1953: bandas y músicos, no temas ni ciudades con el mismo nombre), y en la misma respuesta vienen géneros (P136), país (P495/P27), lugar donde se formó (P740) y año, ya con nombre. Con la base real: ~1100 bandas en 2 minutos, ~22 consultas, sin ningún 429; 42 % con datos (los que faltan son sobre todo colaboraciones: "X feat. Y", "X & Y"). Una consulta por segundo como mucho; con 429 espera lo que pide Retry-After (al menos 30 s) y sigue más despacio. **Lo que no aparece lo corrige el LLM, no reglas a mano:** los nombres no encontrados de la tanda van juntos en un pedido al LLM, que devuelve cómo buscarlos ("Yves V & Swanky Tunes" → "Yves V", "Swanky Tunes"; mayúsculas; carpetas con texto de más), y van todos en una segunda consulta. Por tanda: 2 consultas a Wikidata y 1 al LLM. Lo encontrado queda en `artists.wd`, banda por banda apenas llega la consulta.
 - [x] El LLM decide en tandas de 12 bandas (entran en los 8192 tokens de Ollama) con: los discos que tenés (año, tag de género, sello), el `.nfo` y los candidatos de Wikidata. Elige el candidato que coincide con tus discos o ninguno. Devuelve géneros (en inglés, en minúsculas), país y una nota. Si no sabe, queda vacío: no inventa. Sin LLM, solo lo seguro: un único candidato con exactamente ese nombre.
 - [x] Queda en `bicho.db` (`artists.genres`, `country`, `notes`, `tagged_at`). Corrección a mano con `bicho-cli corregir banda genero=... pais=...` o pidiéndoselo al bicho en el chat (herramienta `correct_band`): queda `locked`, el etiquetado no la pisa y no se borra aunque se saque la raíz.
 - [x] El cerebro lo usa: `genre_songs` mira el tag del disco y los géneros de la banda, y filtra por país ("algo argentino"). Cada disco que ve el LLM dice "the band: grindcore, Sweden", y `album_info` trae la nota. El resumen de la colección suma los géneros de las bandas y los países.
 - [x] Siempre Wikidata: no hay opción en ajustes. Sin internet no se etiqueta nada (no se etiqueta "a medias" con el LLM solo): lo que falta queda para el próximo escaneo o la próxima vez que se abra.
 - [x] **Los compilados cuentan, banda por banda** (ahí hay una veta: bandas que solo tenés en un soundtrack o en un compilado). Cada tema guarda su artista (`tracks.artist_id`); las bases viejas se completan solas al abrir, sin volver a escanear. Nitzer Ebb en el soundtrack de Saw se etiqueta con "on the compilation Saw (2004) · Soundtrack: Let Beauty Loose"; "Various Artists" no, porque no tiene temas propios. `genre_songs` mira la banda de cada tema: "dame EBM" saca el tema de Nitzer Ebb del compilado.
 - [x] `bicho-cli etiquetar [-v] [--sin-llm]` y `bicho-cli bandas` ("?" = sin etiquetar, "*" = corregida).
-- [ ] **Antes de vender:** el contacto del User-Agent (`src/net/https.cpp`) tiene que ser la página o el mail del proyecto.
+- [x] User-Agent `ElBichoMusical/0.6`, sin contacto (decidido 2026-12-09).
 
 Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden (Wikidata); As I Lay Dying → metalcore, United States; Ñu → hard rock, Spain; The Screams Of Widow's Son (inventada) → Argentina, del `.nfo`; Icon of Evil → sin país. 5 bandas en 35-70 s, casi todo el LLM.
 
@@ -708,6 +714,13 @@ Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden (Wikidata); As I Lay Dy
 - Análisis de audio y AcoustID/MusicBrainz.
 - Popularidad de Last.fm.
 - Instalador para XP (NSIS).
+- **Si la aplicación tiene éxito: Wikidata en un server propio.** Con muchos usuarios, todos pidiéndole a Wikidata desde sus casas, nos van a tirar 429 o bloquear el User-Agent. La solución es copiarse todo lo que usamos:
+  - Wikidata es CC0, así que copiarlo es legal y no hace falta citarlo.
+  - No hay que bajarlo a pedidos de la API: Wikidata publica un volcado completo (dump JSON) todas las semanas en dumps.wikimedia.org.
+  - Del volcado alcanza con quedarse con los artistas (los que tienen id de MusicBrainz o Discogs, P434 / P1953), sus géneros, país, lugar donde se formaron y año, y los nombres de esos géneros y países.
+  - Eso va a una base propia, en un server nuestro, con un endpoint que devuelve lo mismo que hoy armamos con tres pedidos (búsqueda + datos + nombres).
+  - El bicho le pregunta a nuestro server y usa Wikidata directo solo si el nuestro no contesta.
+  - Hay que actualizarlo de vez en cuando desde el volcado nuevo.
 
 ---
 

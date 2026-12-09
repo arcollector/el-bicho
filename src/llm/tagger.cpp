@@ -13,10 +13,13 @@
 
 namespace {
 
-const char* kApi = "https://www.wikidata.org/w/api.php?";
-const int kWdGapMs = 350;     // ~170 pedidos por minuto: Wikimedia deja 200 con un User-Agent como la gente
-const int kWdPerFetch = 25;   // candidatos por wbgetentities (con sus datos; el máximo es 50)
-const int kWdTries = 3;
+// Una sola consulta SPARQL trae los candidatos de muchas bandas, con sus géneros, país, lugar y año
+// ya con nombre: ~40 pedidos para 2000 bandas (antes eran 1 o más por banda).
+const char* kSparqlUrl = "https://query.wikidata.org/sparql";
+const size_t kWdBatch = 50;    // bandas por consulta
+const int kWdGapMs = 1000;     // entre consultas, como mucho una por segundo
+const int kWdGapMaxMs = 8000;  // después de cada 429 la pausa se duplica, hasta esto
+const int kWdTries = 6;        // con 429: espera lo que pide Retry-After (o 30 s, 60 s, ...) antes de rendirse
 const size_t kNfoBytes = 500;
 
 double clock_ms() {
@@ -43,36 +46,15 @@ std::string join(const std::vector<std::string>& v, const char* sep) {
   return out;
 }
 
-// El valor de un idioma: inglés, si no castellano, si no el primero que haya.
-std::string lang_value(const Json& m) {
-  for (const char* l : {"en", "es"})
-    if (m[l]["value"].is_string()) return m[l]["value"].str();
-  for (const auto& kv : m.items())
-    if (kv.second["value"].is_string()) return kv.second["value"].str();
-  return "";
-}
+// La pausa y la hora del último pedido son de todo el programa: una pasada nueva (la de solo
+// Wikidata y la que sigue con el LLM) no arranca de cero.
+std::atomic<int> g_wd_gap{kWdGapMs};
+std::atomic<long long> g_wd_last{0};
 
-std::vector<std::string> claim_ids(const Json& claims, const char* prop) {
-  std::vector<std::string> out;
-  const Json& list = claims[prop];
-  for (size_t i = 0; i < list.size(); ++i) {
-    const Json& v = list[i]["mainsnak"]["datavalue"]["value"];
-    if (v["id"].is_string() && out.size() < 6) out.push_back(v["id"].str());
-  }
-  return out;
-}
-
-std::string claim_year(const Json& claims, const char* prop) {
-  const Json& v = claims[prop][0]["mainsnak"]["datavalue"]["value"]["time"];
-  std::string t = v.str();  // "+1992-01-01T00:00:00Z"
-  if (t.size() >= 5 && (t[0] == '+' || t[0] == '-')) return t.substr(1, 4);
-  return "";
-}
-
-// Un pedido a Wikidata, respetando la pausa entre pedidos y reintentando si está ocupado.
+// Un pedido a Wikidata, respetando la pausa entre pedidos y esperando si dice que está ocupado.
 struct WdClient {
   const std::atomic<bool>* cancel = nullptr;
-  double last = 0;
+  std::function<void(const std::string&)> on_wait;  // avisa que Wikidata pidió esperar
   bool down = false;    // no hay internet (o Wikidata no contesta): no se insiste en esta pasada
   std::string error;
   int requests = 0;
@@ -86,17 +68,18 @@ struct WdClient {
     return true;
   }
 
-  bool get(const std::string& url, std::string& out) {
+  // POST con `body` (application/x-www-form-urlencoded).
+  bool post(const std::string& url, const std::string& body, std::string& out) {
     if (down) return false;
     for (int t = 0; t < kWdTries; ++t) {
-      double gap = kWdGapMs - (clock_ms() - last);
+      double gap = g_wd_gap - (clock_ms() - (double)g_wd_last);
       if (gap > 0 && !wait((int)gap)) return false;
-      last = clock_ms();
+      g_wd_last = (long long)clock_ms();
       HttpOptions o;
       o.max_body = 16u << 20;
-      o.timeout_ms = 30000;
+      o.timeout_ms = 60000;
       o.cancel = cancel;
-      HttpsResult r = http_request("GET", url, {}, "", o);
+      HttpsResult r = http_request("POST", url, {"Content-Type: application/x-www-form-urlencoded"}, body, o);
       ++requests;
       if (r.cancelled) return false;
       if (r.ok && r.status == 200) {
@@ -104,7 +87,11 @@ struct WdClient {
         return true;
       } else if (r.ok && (r.status == 429 || r.status == 503)) {
         error = "Wikidata est\xC3\xA1 ocupado (HTTP " + std::to_string(r.status) + ")";
-        if (!wait(5000 * (t + 1))) return false;  // piden esperar al menos 5 s
+        // Más despacio desde ahora, y esperar lo que pide (al menos 30 s, más cada vez).
+        g_wd_gap = std::min(kWdGapMaxMs, g_wd_gap * 2);
+        int secs = std::max(r.retry_after, 30 * (t + 1));
+        if (on_wait) on_wait("Wikidata pidi\xC3\xB3 esperar: sigo en " + std::to_string(secs) + " s");
+        if (!wait(std::min(secs, 600) * 1000)) return false;
         continue;
       } else {
         error = r.ok ? "Wikidata contest\xC3\xB3 HTTP " + std::to_string(r.status) : r.error;
@@ -115,6 +102,16 @@ struct WdClient {
     return false;
   }
 };
+
+// Para las que Wikidata no encontró por el nombre de la carpeta o del tag.
+const char* kAliasSystem = R"P(You get artist names as they appear in a user's music folders and file tags. None of them was found on Wikidata with that exact name.
+
+For each one, give the exact name or names to search on Wikidata, as the artist's Wikipedia/Wikidata label is written:
+- a collaboration or split ("X & Y", "X feat. Y", "X vs. Y", "X and Y", "X, Y"): each artist on its own.
+- wrong capitalization, spacing or a known misspelling: the right name.
+- a folder name with extra text (years, "discography", label, format): just the artist.
+
+Answer only with JSON: {"names":[{"n":1,"search":["Armin van Buuren","Human Resource"]}]}, with the same n. Use "search":[] when the name is already right, it's not an artist, or you don't know the artist. Never invent artists.)P";
 
 const char* kTagSystem = R"P(You label the bands in a user's music collection.
 
@@ -130,52 +127,110 @@ Answer only with JSON: {"bands":[{"n":1,"genres":["grindcore"],"country":"Sweden
 
 // --- Wikidata ---------------------------------------------------------------------------------
 
-std::string wd_search_url(const std::string& name) {
-  // Lo que la búsqueda entiende como sintaxis ("-" adelante niega, comillas, asteriscos) se saca:
-  // quedan letras, números y espacios.
-  std::string q;
-  for (size_t i = 0; i < name.size();) {
-    size_t at = i;
-    uint32_t cp = utf8_next(name, i);
-    if (cp >= 0x80 || std::isalnum((int)cp)) q.append(name, at, i - at);
-    else if (cp == '\'' || cp == '&') q += (char)cp;
-    else if (!q.empty() && q.back() != ' ') q += ' ';
+namespace {
+
+// Un literal de SPARQL entre comillas.
+std::string sparql_str(const std::string& v) {
+  std::string out = "\"";
+  for (char c : v) {
+    if (c == '"' || c == '\\') out += '\\';
+    if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+    out += c;
   }
-  q = trim(q);
-  return std::string(kApi) + "action=query&list=search&format=json&formatversion=2&srnamespace=0&srlimit=5&srprop=&srsearch=" +
-         url_encode(q + " haswbstatement:P434|P1953");
+  return out + "\"";
 }
 
-std::vector<std::string> wd_parse_search(const std::string& json) {
-  std::vector<std::string> out;
-  Json j;
-  if (!Json::parse(json, j)) return out;
-  const Json& list = j["query"]["search"];
-  for (size_t i = 0; i < list.size(); ++i) {
-    std::string t = list[i]["title"].str();
-    if (t.size() > 1 && t[0] == 'Q') out.push_back(t);
+// "the haunted" → "The Haunted" (solo ASCII: para carpetas escritas en minúsculas).
+std::string title_case(const std::string& v) {
+  std::string out = v;
+  bool start = true;
+  for (char& c : out) {
+    unsigned char u = (unsigned char)c;
+    if (u < 0x80 && std::isalpha(u)) {
+      if (start) c = (char)std::toupper(u);
+      start = false;
+    } else {
+      start = u == ' ' || u == '-' || u == '(' || u == '/';
+    }
   }
   return out;
 }
 
-bool wd_parse_entities(const std::string& json, std::vector<WdEntity>& out) {
+// "http://www.wikidata.org/entity/Q123" → "Q123".
+std::string entity_id(const Json& b, const char* var) {
+  std::string v = b[var]["value"].str();
+  size_t slash = v.rfind('/');
+  return slash == std::string::npos ? v : v.substr(slash + 1);
+}
+
+void add_unique(std::vector<std::string>& v, const std::string& id) {
+  if (!id.empty() && v.size() < 6 && std::find(v.begin(), v.end(), id) == v.end()) v.push_back(id);
+}
+
+}  // namespace
+
+std::string wd_sparql(const std::vector<std::string>& names) {
+  // Cada nombre (tal cual y en Title Case) como etiqueta o alias en inglés, castellano o "mul" (los
+  // nombres propios), y solo cosas con id de artista de MusicBrainz o de Discogs: bandas y músicos,
+  // no temas ni ciudades con el mismo nombre. ?q es el número del nombre en la lista.
+  std::string values;
+  for (size_t i = 0; i < names.size(); ++i) {
+    std::vector<std::string> forms = {trim(names[i])};
+    std::string tc = title_case(forms[0]);
+    if (tc != forms[0]) forms.push_back(tc);
+    for (const std::string& f : forms) {
+      if (f.empty()) continue;
+      for (const char* lang : {"en", "es", "mul"})
+        values += "(" + std::to_string(i) + " " + sparql_str(f) + "@" + lang + ")";
+    }
+  }
+  return "SELECT ?q ?item ?itemLabel ?itemDescription ?g ?gLabel ?c ?cLabel ?p ?pLabel ?d WHERE {\n"
+         "VALUES (?q ?l) {" + values + "}\n"
+         "?item rdfs:label|skos:altLabel ?l .\n"
+         "FILTER EXISTS { ?item wdt:P434|wdt:P1953 [] }\n"
+         "OPTIONAL { ?item wdt:P136 ?g }\n"
+         "OPTIONAL { ?item wdt:P495 ?c }\n"
+         "OPTIONAL { ?item wdt:P27 ?c }\n"
+         "OPTIONAL { ?item wdt:P740 ?p }\n"
+         "OPTIONAL { ?item wdt:P571|wdt:P2031|wdt:P569 ?d }\n"
+         "SERVICE wikibase:label { bd:serviceParam wikibase:language \"en,es,mul\". }\n"
+         "} LIMIT 20000";
+}
+
+bool wd_parse_sparql(const std::string& json, std::map<int, std::vector<WdEntity>>& by_q,
+                     std::map<std::string, std::string>& names) {
   Json j;
-  if (!Json::parse(json, j) || !j["entities"].is_object()) return false;
-  for (const auto& kv : j["entities"].items()) {
-    const Json& e = kv.second;
-    if (e.has("missing")) continue;
-    WdEntity w;
-    w.id = kv.first;
-    w.label = lang_value(e["labels"]);
-    w.description = lang_value(e["descriptions"]);
-    const Json& c = e["claims"];
-    w.genre_ids = claim_ids(c, "P136");
-    w.country_ids = claim_ids(c, "P495");
-    if (w.country_ids.empty()) w.country_ids = claim_ids(c, "P27");
-    w.place_ids = claim_ids(c, "P740");
-    for (const char* p : {"P571", "P2031", "P569"})
-      if (w.since.empty()) w.since = claim_year(c, p);
-    out.push_back(std::move(w));
+  if (!Json::parse(json, j) || !j["results"]["bindings"].is_array()) return false;
+  const Json& rows = j["results"]["bindings"];
+  for (size_t r = 0; r < rows.size(); ++r) {
+    const Json& b = rows[r];
+    int q = std::atoi(b["q"]["value"].str().c_str());
+    std::string id = entity_id(b, "item");
+    if (id.empty()) continue;
+    std::vector<WdEntity>& list = by_q[q];
+    WdEntity* e = nullptr;
+    for (WdEntity& x : list)
+      if (x.id == id) e = &x;
+    if (!e) {
+      if (list.size() >= 5) continue;  // con 5 candidatos por nombre alcanza
+      list.push_back(WdEntity());
+      e = &list.back();
+      e->id = id;
+      e->label = b["itemLabel"]["value"].str();
+      e->description = b["itemDescription"]["value"].str();
+    }
+    // Cada fila trae un género, un país, un lugar y una fecha: se juntan.
+    struct Ref { const char* var; const char* label; std::vector<std::string>* ids; };
+    const Ref refs[] = {{"g", "gLabel", &e->genre_ids}, {"c", "cLabel", &e->country_ids}, {"p", "pLabel", &e->place_ids}};
+    for (const Ref& ref : refs) {
+      if (!b[ref.var].is_object()) continue;
+      std::string rid = entity_id(b, ref.var);
+      add_unique(*ref.ids, rid);
+      std::string name = b[ref.label]["value"].str();
+      if (!rid.empty() && !name.empty() && name != rid) names[rid] = name;
+    }
+    std::string d = b["d"]["value"].str();  // "1992-01-01T00:00:00Z"
+    if (e->since.empty() && d.size() >= 4 && std::isdigit((unsigned char)d[0])) e->since = d.substr(0, 4);
   }
   return true;
 }
@@ -254,6 +309,30 @@ std::vector<TagOutput> tag_parse(const std::string& reply, size_t n) {
   return out;
 }
 
+std::string alias_prompt(const std::vector<std::string>& names) {
+  std::string out;
+  for (size_t i = 0; i < names.size(); ++i) out += std::to_string(i + 1) + ". " + names[i] + "\n";
+  return out;
+}
+
+std::vector<std::vector<std::string>> alias_parse(const std::string& reply, size_t n) {
+  std::vector<std::vector<std::string>> out(n);
+  Json j;
+  if (!Json::parse_loose(reply, j)) return out;
+  const Json& list = j["names"].is_array() ? j["names"] : j;
+  for (size_t i = 0; i < list.size(); ++i) {
+    const Json& b = list[i];
+    int k = b["n"].integer(0);
+    if (k < 1 || (size_t)k > n) continue;
+    const Json& s = b["search"];
+    for (size_t x = 0; s.is_array() && x < s.size() && out[k - 1].size() < 4; ++x) {
+      std::string v = trim(s[x].str());
+      if (!v.empty() && std::find(out[k - 1].begin(), out[k - 1].end(), v) == out[k - 1].end()) out[k - 1].push_back(v);
+    }
+  }
+  return out;
+}
+
 // --- El etiquetado ------------------------------------------------------------------------------
 
 TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std::atomic<bool>* cancel,
@@ -275,97 +354,193 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
     st.error = "no pude abrir el \xC3\xADndice: " + err;
     return st;
   }
-  std::vector<ArtistToTag> todo = db.artists_to_tag();
-  st.total = (int)todo.size();
-  report();
-  bool use_llm = o.llm.kind != LlmKind::None;
+  // El escáner puede estar escribiendo en el índice a la vez: si está ocupado se reintenta, para no
+  // perder lo que se trajo de Wikidata o lo que decidió el LLM.
+  auto save = [&](const std::function<bool()>& write) {
+    for (int k = 0; k < 120; ++k) {
+      if (write()) return true;
+      if (cancelled()) return false;
+      sleep_ms(500);
+    }
+    log("no pude guardar en el \xC3\xADndice: " + db.error());
+    return false;
+  };
+  // Para que el avance cuente todas las bandas, no solo las que faltan.
+  int all = 0, tagged_before = 0;
+  db.tag_counts(all, tagged_before);
   WdClient wd;
   wd.cancel = cancel;
-
+  wd.on_wait = [&](const std::string& m) {
+    st.current = m;
+    log(m);
+    report();
+  };
   size_t step = (size_t)std::max(1, o.batch);
+  auto fail_wd = [&] {
+    // Sin Wikidata no se etiqueta: lo que falta queda para la próxima (al abrir o al escanear).
+    st.phase = TagStatus::Failed;
+    st.error = "sin Wikidata (" + wd.error + "): queda para la pr\xC3\xB3xima";
+    log(st.error);
+    report();
+    return st;
+  };
+
+  bool use_alias = o.llm.kind != LlmKind::None;  // el LLM corrige los nombres que no se encuentran
+  // Busca en Wikidata, en una sola consulta, las bandas `which` de `todo` que no se buscaron todavía
+  // y lo guarda en el índice. Deja los candidatos en `found` y los nombres de géneros y países en
+  // `names`. false: Wikidata no contesta. Si se cortó, vuelve sin guardar nada.
+  auto lookup = [&](std::vector<ArtistToTag>& todo, const std::vector<size_t>& which,
+                    std::map<size_t, std::vector<WdEntity>>& found, std::map<std::string, std::string>& names) {
+    std::vector<size_t> ask;
+    std::vector<std::string> qnames;
+    for (size_t i : which)
+      if (!todo[i].wd_done) {
+        ask.push_back(i);
+        qnames.push_back(todo[i].name);
+      }
+    if (ask.empty()) return true;
+    st.current = qnames.front() + (qnames.size() > 1 ? " \xE2\x80\xA6 " + qnames.back() : "");
+    report();
+    std::string body;
+    if (!wd.post(kSparqlUrl, "format=json&query=" + url_encode(wd_sparql(qnames)), body)) return cancelled();
+    std::map<int, std::vector<WdEntity>> by_q;
+    if (!wd_parse_sparql(body, by_q, names)) {
+      wd.error = "Wikidata contest\xC3\xB3 algo que no entiendo";
+      wd.down = true;
+      return false;
+    }
+    if (cancelled()) return true;
+
+    // Las que no aparecieron: el LLM dice cómo se llaman de verdad (colaboraciones separadas,
+    // mayúsculas, carpetas con texto de más) y se buscan todas juntas en una segunda consulta.
+    std::vector<size_t> miss;  // posiciones en `ask`
+    for (size_t k = 0; k < ask.size(); ++k)
+      if (by_q[(int)k].empty()) miss.push_back(k);
+    if (use_alias && !miss.empty()) {
+      while (o.hold && *o.hold && !cancelled()) sleep_ms(200);
+      if (cancelled()) return true;
+      std::vector<std::string> mnames;
+      for (size_t k : miss) mnames.push_back(qnames[k]);
+      st.current = "el llm revisa " + std::to_string(miss.size()) + " nombres que Wikidata no encontr\xC3\xB3";
+      report();
+      LlmOptions lo;
+      lo.json = true;
+      lo.max_tokens = 4000;
+      lo.temperature = 0.0f;
+      LlmConfig cfg = o.llm;
+      LlmReply r = llm_chat(cfg, {{"system", kAliasSystem}, {"user", alias_prompt(mnames)}}, lo, cancel);
+      if (r.cancelled) return true;
+      if (!r.ok) {
+        use_alias = false;  // sin LLM, lo que no se encontró queda así (no se traba la búsqueda)
+        log("el LLM no contest\xC3\xB3 por los nombres: " + r.error);
+      } else {
+        std::vector<std::vector<std::string>> al = alias_parse(r.text, mnames.size());
+        std::vector<std::string> flat;  // los nombres a buscar
+        std::vector<size_t> owner;      // de qué banda (posición en `ask`) es cada uno
+        for (size_t m = 0; m < miss.size(); ++m) {
+          for (const std::string& s : al[m]) {
+            if (s == mnames[m]) continue;  // ya se buscó así
+            flat.push_back(s);
+            owner.push_back(miss[m]);
+          }
+          if (!al[m].empty()) log(mnames[m] + " \xE2\x86\x92 " + join(al[m], " / "));
+        }
+        if (!flat.empty()) {
+          std::string body2;
+          if (!wd.post(kSparqlUrl, "format=json&query=" + url_encode(wd_sparql(flat)), body2)) return cancelled();
+          std::map<int, std::vector<WdEntity>> by_f;
+          if (wd_parse_sparql(body2, by_f, names))
+            for (size_t f = 0; f < flat.size(); ++f)
+              for (const WdEntity& e : by_f[(int)f]) {
+                std::vector<WdEntity>& dst = by_q[(int)owner[f]];
+                bool dup = false;
+                for (const WdEntity& x : dst) dup = dup || x.id == e.id;
+                if (!dup && dst.size() < 6) dst.push_back(e);
+              }
+        }
+      }
+      if (cancelled()) return true;
+    }
+    for (size_t k = 0; k < ask.size(); ++k) {
+      ArtistToTag& a = todo[ask[k]];
+      std::vector<WdEntity>& cands = by_q[(int)k];
+      std::vector<std::string> lines, ids;
+      for (const WdEntity& c : cands) {
+        lines.push_back(wd_line(c, names));
+        ids.push_back(c.id);
+      }
+      log(a.name + ": Wikidata " + (ids.empty() ? std::string("nada") : join(ids, " ")));
+      a.wd = join(lines, "\n");
+      a.wd_done = true;
+      save([&] { return db.set_artist_wd(a.id, a.wd); });
+      if (!a.wd.empty()) ++st.wd_found;
+      found[ask[k]] = cands;
+    }
+    return true;
+  };
+
+  // Mientras se escanea: solo Wikidata, para las bandas que el escáner va agregando. El LLM las
+  // etiqueta después, todas juntas, cuando se sabe qué discos tiene cada una.
+  if (o.wd_only) {
+    st.wd_only = true;
+    while (!cancelled()) {
+      std::vector<ArtistToTag> todo = db.artists_to_tag(false);
+      std::vector<size_t> which;
+      int searched = 0;
+      for (size_t i = 0; i < todo.size(); ++i) {
+        if (todo[i].wd_done) ++searched;
+        else if (which.size() < kWdBatch) which.push_back(i);
+      }
+      // De todas las bandas (el escáner va agregando): las ya etiquetadas más las ya buscadas.
+      db.tag_counts(all, tagged_before);
+      int base = std::max(0, all - (int)todo.size());
+      st.total = all;
+      st.done = base + searched;
+      if (which.empty()) {
+        if (!o.follow || !*o.follow) break;
+        st.current.clear();
+        report();
+        for (int k = 0; k < 10 && *o.follow && !cancelled(); ++k) sleep_ms(100);
+        continue;
+      }
+      std::map<size_t, std::vector<WdEntity>> found;
+      std::map<std::string, std::string> names;
+      if (!lookup(todo, which, found, names)) return fail_wd();
+      if (cancelled()) break;
+      st.done = base + searched + (int)which.size();
+      report();
+    }
+    st.current.clear();
+    st.phase = cancelled() ? TagStatus::Cancelled : TagStatus::Done;
+    report();
+    return st;
+  }
+
+  std::vector<ArtistToTag> todo = db.artists_to_tag();
+  // De todas las bandas: las que ya estaban etiquetadas cuentan como hechas.
+  int base = std::max(0, all - (int)todo.size());
+  st.total = base + (int)todo.size();
+  st.done = base;
+  report();
+  bool use_llm = o.llm.kind != LlmKind::None;
+
+  // 1. Wikidata, para las que no se buscaron todavía: de a kWdBatch por consulta.
+  std::map<size_t, std::vector<WdEntity>> found;  // banda → candidatos (los de esta pasada)
+  std::map<std::string, std::string> names;
+  {
+    std::vector<size_t> which;
+    for (size_t i = 0; i <= todo.size() && !cancelled(); ++i) {
+      if (i < todo.size() && !todo[i].wd_done) which.push_back(i);
+      if (which.size() == kWdBatch || (i == todo.size() && !which.empty())) {
+        if (!lookup(todo, which, found, names)) return fail_wd();
+        which.clear();
+      }
+    }
+  }
+
   for (size_t from = 0; from < todo.size(); from += step) {
     if (cancelled()) break;
     size_t to = std::min(todo.size(), from + step);
-
-    // 1. Wikidata, para las que no se buscaron todavía.
-    std::map<size_t, std::vector<WdEntity>> found;  // banda → candidatos (los de esta pasada)
-    std::vector<std::string> ids;
-    for (size_t i = from; i < to && !wd.down; ++i) {
-      ArtistToTag& a = todo[i];
-      if (a.wd_done) continue;
-      st.current = a.name;
-      report();
-      std::string body;
-      if (!wd.get(wd_search_url(a.name), body)) break;
-      std::vector<std::string> hits = wd_parse_search(body);
-      log(a.name + ": Wikidata " + (hits.empty() ? std::string("nada") : join(hits, " ")));
-      std::vector<WdEntity>& cands = found[i];  // aunque no haya nada: queda buscada
-      for (const std::string& h : hits) {
-        ids.push_back(h);
-        WdEntity e;
-        e.id = h;
-        cands.push_back(e);
-      }
-    }
-    if (cancelled()) break;
-    // Los datos de los candidatos, de a varios por pedido.
-    std::map<std::string, WdEntity> ents;
-    std::sort(ids.begin(), ids.end());
-    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
-    for (size_t k = 0; k < ids.size() && !wd.down; k += kWdPerFetch) {
-      std::vector<std::string> part(ids.begin() + k, ids.begin() + std::min(ids.size(), k + kWdPerFetch));
-      std::string body;
-      if (!wd.get(std::string(kApi) + "action=wbgetentities&format=json&props=labels%7Cdescriptions%7Cclaims&languages=en%7Ces&ids=" +
-                      url_encode(join(part, "|")),
-                  body))
-        break;
-      std::vector<WdEntity> v;
-      wd_parse_entities(body, v);
-      for (WdEntity& e : v) ents[e.id] = std::move(e);
-    }
-    // Los nombres de los géneros, países y lugares.
-    std::set<std::string> refs;
-    for (const auto& kv : ents)
-      for (const auto* list : {&kv.second.genre_ids, &kv.second.country_ids, &kv.second.place_ids})
-        refs.insert(list->begin(), list->end());
-    std::vector<std::string> rv(refs.begin(), refs.end());
-    std::map<std::string, std::string> names;
-    for (size_t k = 0; k < rv.size() && !wd.down; k += 50) {
-      std::vector<std::string> part(rv.begin() + k, rv.begin() + std::min(rv.size(), k + 50));
-      std::string body;
-      if (!wd.get(std::string(kApi) + "action=wbgetentities&format=json&props=labels&languages=en%7Ces&ids=" +
-                      url_encode(join(part, "|")),
-                  body))
-        break;
-      std::vector<WdEntity> v;
-      wd_parse_entities(body, v);
-      for (const WdEntity& e : v) names[e.id] = e.label;
-    }
-    if (cancelled()) break;
-    // Sin Wikidata no se etiqueta: lo que falta queda para la próxima (al abrir o al escanear).
-    if (wd.down) {
-      st.phase = TagStatus::Failed;
-      st.error = "sin Wikidata (" + wd.error + "): queda para la pr\xC3\xB3xima";
-      log(st.error);
-      report();
-      return st;
-    }
-    {
-      for (auto& kv : found) {
-        ArtistToTag& a = todo[kv.first];
-        std::vector<std::string> lines;
-        for (WdEntity& c : kv.second) {
-          auto it = ents.find(c.id);
-          if (it == ents.end()) continue;
-          c = it->second;
-          lines.push_back(wd_line(c, names));
-        }
-        a.wd = join(lines, "\n");
-        a.wd_done = true;
-        db.set_artist_wd(a.id, a.wd);
-        if (!a.wd.empty()) ++st.wd_found;
-      }
-    }
 
     // 2. El LLM decide, en una tanda.
     if (use_llm) {
@@ -401,12 +576,13 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
           log(todo[i].name + ": el LLM no la etiquet\xC3\xB3 (queda para la pr\xC3\xB3xima)");
           continue;
         }
-        db.set_artist_tags(todo[i].id, t.genres, t.country, t.notes);
+        save([&] { return db.set_artist_tags(todo[i].id, t.genres, t.country, t.notes); });
         log(todo[i].name + ": [" + t.genres + "] " + t.country + (t.notes.empty() ? "" : " \xC2\xB7 " + t.notes));
       }
     } else {
       // Sin LLM, solo lo seguro: un único candidato con exactamente ese nombre.
       for (auto& kv : found) {
+        if (kv.first < from || kv.first >= to) continue;  // las de esta tanda
         ArtistToTag& a = todo[kv.first];
         const WdEntity* only = nullptr;
         int same = 0;
@@ -421,11 +597,11 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
           if (names.count(id) && g.size() < 3) g.push_back(lower_ascii(names[id]));
         for (const std::string& id : only->country_ids)
           if (names.count(id) && c.empty()) c.push_back(names[id]);
-        db.set_artist_tags(a.id, join(g, "; "), join(c, ""), only->description);
+        save([&] { return db.set_artist_tags(a.id, join(g, "; "), join(c, ""), only->description); });
         log(a.name + ": [" + join(g, "; ") + "] " + join(c, "") + " (solo Wikidata)");
       }
     }
-    st.done = (int)to;
+    st.done = base + (int)to;
     report();
   }
   st.current.clear();
@@ -445,12 +621,14 @@ bool Tagger::start(const std::string& db_path, const TagOptions& o, std::functio
   db_path_ = db_path;
   opt_ = o;
   opt_.hold = &hold_;
+  if (opt_.wd_only) opt_.follow = &follow_;
   on_change_ = std::move(on_change);
   cancel_ = false;
   {
     Lock l(mu_);
     st_ = TagStatus();
     st_.phase = TagStatus::Running;
+    st_.wd_only = o.wd_only;
   }
   return thread_.start([this] {
     TagStatus end = tag_artists(db_path_, opt_, &cancel_, [this](const TagStatus& s) {

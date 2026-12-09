@@ -28,6 +28,7 @@ enum ZoneId {
   Z_MODEL_PICK,    // "qwen3 4B ⌄" al lado del prompt
   Z_MODEL_MENU,    // el menú desplegado (fondo: los clics no pasan a lo de abajo)
   Z_SETTINGS_VIEW, // el contenido de ajustes (rueda)
+  Z_SCAN_GO,       // "✓ escaneado ⟳" a la derecha del folder: escanear (de nuevo)
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -59,6 +60,10 @@ struct ScanLine {
   std::string text;
 };
 struct ScanView {
+  bool scanning = false;        // a la derecha del folder: "escaneando…", o "✓ escaneado ⟳" / "escanear ⟳"
+  bool indexed = false;         // hay algo en el índice
+  // Sección 1: los archivos.
+  std::string title = "archivos";  // "escaneando archivos"
   float progress = 0;           // 0..1
   std::string counters;         // "1.842 / 3.412 carpetas · 28.410 temas · 612 .nfo"
   bool counters_error = false;  // el texto de arriba es un error (color Error)
@@ -66,6 +71,11 @@ struct ScanView {
   std::string current;          // archivo que se está leyendo
   std::vector<ScanLine> log;
   std::string bar;              // "escaneando… 54%" en la barra de reproducción; vacío si no escanea
+  // Sección 2: la info de las bandas (Wikidata mientras se escanea, después el LLM). Vacía = no se muestra.
+  std::string band_title;       // "buscando info de las bandas"
+  float band_progress = 0;
+  std::string band_percent, band_counters, band_current;  // "54%", "1.204 / 2.230 bandas · wikidata", "... Nasum"
+  bool band_error = false;      // band_counters es un error
 };
 
 // Lo que suena, para la barra de reproducción.

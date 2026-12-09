@@ -231,10 +231,9 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   // Pedido HTTP/1.1.
   std::string hostport = u.host;
   if ((u.tls && u.port != "443") || (!u.tls && u.port != "80")) hostport += ":" + u.port;
-  // Wikimedia pide nombre, versión y un contacto en el User-Agent; si no, bloquea sin aviso.
-  // TODO antes de vender: la página o el mail del proyecto (no el de una persona).
+  // Nombre y versión, sin contacto (decidido 2026-12-09).
   std::string req = method + " " + u.path + " HTTP/1.1\r\nHost: " + hostport +
-                    "\r\nUser-Agent: ElBichoMusical/0.6 (reproductor de musica; contacto pendiente)\r\n"
+                    "\r\nUser-Agent: ElBichoMusical/0.6\r\n"
                     "Accept: */*\r\nConnection: close\r\n";
   for (const std::string& h : headers) req += h + "\r\n";
   if (!body.empty() || method == "POST") req += "Content-Length: " + std::to_string(body.size()) + "\r\n";
@@ -290,6 +289,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   size_t hdr_end = resp.find("\r\n\r\n");
   if (hdr_end != std::string::npos) {
     std::string head = resp.substr(0, hdr_end), raw = resp.substr(hdr_end + 4);
+    r.retry_after = std::atoi(header_value(head, "Retry-After").c_str());
     if (lower_ascii(header_value(head, "Transfer-Encoding")).find("chunked") != std::string::npos) {
       std::string out;
       http_dechunk(raw, out);

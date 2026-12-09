@@ -92,9 +92,52 @@ def dmsans():
 
 def logo():
     img = Image.open(os.path.join(ROOT, "assets", "logo.png")).convert("RGBA")
-    # XP no sabe leer íconos guardados como PNG (eso es de Vista en adelante): van en BMP.
-    img.save(os.path.join(OUT, "bicho.ico"), sizes=[(16, 16), (32, 32), (48, 48)], bitmap_format="bmp")
+    # El dibujo ocupa el medio de un fondo transparente: se recorta a un cuadrado con un margen chico,
+    # si no en 16 px no se ve nada.
+    l, t, r, b = img.getchannel("A").point(lambda a: 255 if a > 16 else 0).getbbox()
+    side = int(max(r - l, b - t) * 1.04)
+    cx, cy = (l + r) // 2, (t + b) // 2
+    img = img.crop((cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side))
+    # Todos los tamaños que piden XP y Windows 10 (barra de tareas, Explorador en cada vista, alta
+    # resolución), y todos en BMP: XP no sabe leer íconos guardados como PNG (eso es de Vista en adelante).
+    write_ico(img, os.path.join(OUT, "bicho.ico"), (16, 20, 24, 32, 40, 48, 64, 96, 128, 256))
     print("bicho.ico")
+
+
+def write_ico(img, path, sizes):
+    # El .ico se arma a mano: el de Pillow (bitmap_format="bmp") no trae la máscara AND ni planes = 1, y
+    # con un dibujo con fondo transparente el Explorador no lo muestra. Cada imagen: BITMAPINFOHEADER con
+    # el alto doble, los píxeles BGRA de abajo hacia arriba y la máscara AND (1 = transparente), cada
+    # renglón rellenado a 4 bytes.
+    import struct
+    frames = []
+    for s in sizes:
+        im = img.resize((s, s), Image.LANCZOS).convert("RGBA")
+        px = im.load()
+        xor = bytearray()
+        for y in range(s - 1, -1, -1):
+            for x in range(s):
+                r, g, b, a = px[x, y]
+                xor += bytes((b, g, r, a))
+        row = ((s + 31) // 32) * 4
+        mask = bytearray()
+        for y in range(s - 1, -1, -1):
+            bits = bytearray(row)
+            for x in range(s):
+                if px[x, y][3] == 0:
+                    bits[x // 8] |= 0x80 >> (x % 8)
+            mask += bits
+        head = struct.pack("<IiiHHIIiiII", 40, s, s * 2, 1, 32, 0, len(xor) + len(mask), 0, 0, 0, 0)
+        frames.append((s, head + xor + mask))
+    out = struct.pack("<HHH", 0, 1, len(frames))
+    offset = 6 + 16 * len(frames)
+    for s, data in frames:
+        out += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
+    for _, data in frames:
+        out += data
+    with open(path, "wb") as f:
+        f.write(out)
 
 
 if __name__ == "__main__":

@@ -79,8 +79,9 @@ class Db {
   // Lo que no se carga en memoria con la biblioteca: sello, fuente y el .nfo (para "¿de dónde son?").
   bool album_notes(int64_t album_id, AlbumNotes& out);
 
-  // Fase 7. Las bandas sin etiquetar (y sin corregir a mano) que tienen discos.
-  std::vector<ArtistToTag> artists_to_tag();
+  // Fase 7. Las bandas sin etiquetar (y sin corregir a mano) que tienen discos. Sin `with_albums`,
+  // solo id, nombre y lo de Wikidata (para buscarlas mientras se escanea).
+  std::vector<ArtistToTag> artists_to_tag(bool with_albums = true);
   bool set_artist_wd(int64_t id, const std::string& wd);
   // Guarda lo que decidió el etiquetado. No toca las corregidas a mano.
   bool set_artist_tags(int64_t id, const std::string& genres, const std::string& country, const std::string& notes);

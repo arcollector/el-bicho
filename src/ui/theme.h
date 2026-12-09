@@ -3,7 +3,8 @@
 
 #include "ui/canvas.h"
 
-// Roles de color del mock (ver plan.md, sección 1, "Temas: claro y oscuro").
+// Roles de color del mock (ver plan.md, sección 1, "Temas: claro y oscuro"). Desde la fase 7,
+// la paleta crema y marrón de mockups/el_bicho_leyendo_tu_hdd.html.
 struct Theme {
   const char* name;
   Color bg;          // fondo del contenido
@@ -20,6 +21,7 @@ struct Theme {
   Color bar_bg;      // barra de reproducción
   Color bar_fg;
   Color bar_line;
+  Color disc_line;   // borde del CD de la barra
   uint8_t text_lut[256];  // corrección de cobertura del texto ("gamma"), distinta en claro y oscuro
 };
 

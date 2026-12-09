@@ -118,9 +118,9 @@ struct Painter {
     float dcx = x + kDisc / 2.0f, dcy = y0 + (kBarH - 1) / 2.0f;
     const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
     cv.draw_disc(cover, dcx, dcy, now.angle);
-    cv.fill_ring(dcx, dcy, kDisc / 2.0f - 1, kDisc / 2.0f, th.bar_line);
+    cv.fill_ring(dcx, dcy, kDisc / 2.0f - 1, kDisc / 2.0f, th.disc_line);
     cv.fill_ring(dcx, dcy, 0, 5, th.bar_bg);
-    cv.fill_ring(dcx, dcy, 4, 5, th.bar_line);
+    cv.fill_ring(dcx, dcy, 4, 5, th.disc_line);
     float lx = x + kDisc + MD;
     bool idle = now.title.empty();
     const std::string& label = idle ? std::string("nada sonando") : now.title;
@@ -319,38 +319,99 @@ struct Painter {
     Rect m = main_box();
     float x = m.x, w = m.w;
     const ScanView& sv = d.scan;
-    int n = (int)sv.log.size();
-    int rows = std::max(4, n);  // el bloque no salta mientras se llena el registro
-    // Alturas: sección 1 = 24 + 24 + 27, sección 2 = 4+16+16+20+16+(16*filas + 4*(filas-1)); separadas por 48.
-    float h1 = 24 + LG + 27, h2 = 4 + MD + 16 + MD + (XS + 16) + MD + (rows * 16 + (rows - 1) * XS);
-    float y = m.y + std::max(0.0f, (m.h - (h1 + SECTION + h2)) / 2);
+    bool bands = !sv.band_title.empty();
+    // Alturas: título y folder = 24 + 24 + 27. Archivos: título, barra, contadores, archivo y el
+    // registro (gap-md, pt-xs). Bandas, si hay: raya, pt-md, título, barra, contadores, la que se busca (gap-sm).
+    float h1 = 24 + LG + 27;
+    float h2_fixed = 16 + MD + 4 + MD + 16 + MD + XS + 16 + MD + XS;
+    float h3 = bands ? SECTION + 1 + MD + 16 + SM + 4 + SM + 16 + SM + XS + 16 : 0;
+    // El registro muestra lo que entra (hasta 8); el bloque no salta mientras se llena.
+    int fit = (int)std::floor((m.h - h1 - SECTION - h2_fixed - h3 + XS) / (16 + XS));
+    int rows = std::clamp(fit, 1, 8);
+    int n = std::min((int)sv.log.size(), rows);
+    int space = std::max(std::min(4, rows), n);
+    float h2 = h2_fixed + space * 16 + (space - 1) * XS;
+    float y = m.y + std::max(0.0f, (m.h - (h1 + SECTION + h2 + h3)) / 2);
 
     float bl = std::round(baseline_for(ui.title_lg, y));
     draw_text(cv, ui.title_lg, x, bl, "leyendo tu hdd de mierda...", ink(th.text));
     modes(x + w, bl, {"escanear todo el hdd", "leer tu folder de mierda"}, d.scan_mode, true, MG_SCAN);
     y += 24 + LG;
 
+    // folder: [campo]  ✓ escaneado ⟳ (o "escanear ⟳", o "escaneando…" mientras lee).
+    float go_w = scan_go(x + w, y + 1);
     float lw = text(ui.mono_sm, x, y + 1, "folder:", th.text2);
-    field(Z_FIELD_FOLDER, x + lw + SM, y, w - lw - SM);
+    field(Z_FIELD_FOLDER, x + lw + SM, y, w - lw - SM - (go_w > 0 ? go_w + MD : 0));
     hline((int)x, (int)y + 18 + SM, (int)w, st.focus == Z_FIELD_FOLDER ? th.accent : th.line);
     y += 27 + SECTION;
 
-    cv.fill_rect(Rect{(int)x, (int)y, (int)w, 4}, th.hover);
-    float p = std::min(1.0f, std::max(0.0f, sv.progress));
-    if (p > 0) cv.fill_rect(Rect{(int)x, (int)y, std::max(1, (int)std::round(w * p)), 4}, th.accent);
-    y += 4 + MD;
-    float pw = sv.percent.empty() ? 0 : text_width(ui.mono_sm, sv.percent);
-    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.counters, w - pw - (pw > 0 ? MD : 0)),
-         sv.counters_error ? th.error : th.text2);
-    if (pw > 0) text(ui.mono_sm, x + w - pw, y, sv.percent, th.text2);
+    // Título de sección con el porcentaje a la derecha, y la barra de 4.
+    auto header = [&](const std::string& t, const std::string& pct) {
+      float pw = pct.empty() ? 0 : text_width(ui.mono_sm, pct);
+      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, t, w - pw - (pw > 0 ? MD : 0)), th.text);
+      if (pw > 0) text(ui.mono_sm, x + w - pw, y, pct, th.text);
+      y += 16;
+    };
+    auto bar = [&](float p) {
+      cv.fill_rect(Rect{(int)x, (int)y, (int)w, 4}, th.hover);
+      p = std::min(1.0f, std::max(0.0f, p));
+      if (p > 0) cv.fill_rect(Rect{(int)x, (int)y, std::max(1, (int)std::round(w * p)), 4}, th.accent);
+      y += 4;
+    };
+
+    // 1. Los archivos.
+    header(sv.title, sv.percent);
+    y += MD;
+    bar(sv.progress);
+    y += MD;
+    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.counters, w), sv.counters_error ? th.error : th.text2);
     y += 16 + MD + XS;
     text(ui.mono_sm, x, y, ellipsize_middle(ui.mono_sm, sv.current, w), th.text);
-    y += 16 + MD + MD;
-    for (const ScanLine& l : sv.log) {
+    y += 16 + MD + XS;
+    float log_top = y;
+    for (int i = (int)sv.log.size() - n; i < (int)sv.log.size(); ++i) {
+      const ScanLine& l = sv.log[i];
       Color c = l.kind == ScanLine::Err ? th.error : l.kind == ScanLine::Busy ? th.text : th.text2;
       text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, l.text, w), c);
       y += 16 + XS;
     }
+    if (!bands) return;
+
+    // 2. La info de las bandas.
+    y = log_top + space * 16 + (space - 1) * XS + SECTION;
+    hline((int)x, (int)y, (int)w, th.line);
+    y += 1 + MD;
+    header(sv.band_title, sv.band_percent);
+    y += SM;
+    bar(sv.band_progress);
+    y += SM;
+    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_counters, w), sv.band_error ? th.error : th.text2);
+    y += 16 + SM + XS;
+    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_current, w), th.text);
+  }
+
+  // "✓ escaneado ⟳" alineado a la derecha en (right, top). Devuelve el ancho (0 si no hay nada).
+  float scan_go(float right, float top) {
+    const ScanView& sv = d.scan;
+    if (sv.scanning) {
+      const char* t = "escaneando\xE2\x80\xA6";
+      float tw = text_width(ui.mono_sm, t);
+      text(ui.mono_sm, right - tw, top, t, th.text2);
+      return tw;
+    }
+    bool hot = st.hover == Z_SCAN_GO;
+    float cx = right - 12;
+    icon(ICON_REFRESH, ui.icon_12, cx, top + 2, th.text2);
+    const char* t = sv.indexed ? "escaneado" : "escanear";
+    float tw = text_width(ui.mono_sm, t);
+    cx -= 6 + tw;
+    text(ui.mono_sm, cx, top, t, hot ? th.accent : th.text);
+    if (sv.indexed) {
+      cx -= 6 + 12;
+      icon(ICON_CHECK, ui.icon_12, cx, top + 2, th.accent);
+    }
+    ui.add_zone(Rect{(int)cx - 2, (int)top - 2, (int)(right - cx) + 4, 20}, Z_SCAN_GO);
+    return right - cx;
   }
 
   void settings() {

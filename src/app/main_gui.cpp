@@ -230,7 +230,7 @@ class App : public WindowHandler {
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
     } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || (z >= Z_PLAY && z <= Z_NEXT) ||
-               z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK) {
+               z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK || z == Z_SCAN_GO) {
       cur = CURSOR_HAND;
     }
     if (Conversation* c = convo()) {
@@ -402,6 +402,8 @@ class App : public WindowHandler {
     data_.models.open = false;
     if (z == Z_OLLAMA_CHECK) {
       start_llm_check();
+    } else if (z == Z_SCAN_GO) {
+      start_scan();
     } else if (z >= Z_NV_DEL && z < Z_MODEL_OPT) {
       remove_nvidia_model(z - Z_NV_DEL);
     } else if (z == Z_SCAN || z == Z_SCAN_STATUS) {
@@ -1244,6 +1246,8 @@ class App : public WindowHandler {
       Db db;
       if (db.open(db_path_)) s = db.stats();
     }
+    v.indexed = s.albums > 0;
+    band_view();
     if (s.albums > 0) {
       v.counters = "en el \xC3\xADndice: " + thousands(s.albums) + " discos \xC2\xB7 " + thousands(s.tracks) +
                    " temas \xC2\xB7 " + thousands(s.nfos) + " .nfo";
@@ -1275,6 +1279,9 @@ class App : public WindowHandler {
     data_.roots.set_text(join_roots(cfg_.roots));
     save_config();
     if (!scanner_.start(db_path_, plan, [] { window_wake(); })) return fail("no pude arrancar el escaneo");
+    // Mientras lee los archivos, las bandas que van apareciendo se buscan en Wikidata.
+    tag_tried_ = false;
+    start_wd_follow();
     scan_progress();
   }
 
@@ -1284,6 +1291,7 @@ class App : public WindowHandler {
     if (s.phase == ScanStatus::Idle) return;
     // Terminó (o se cortó): lo leído ya se puede buscar, y las bandas nuevas se etiquetan.
     if (scan_busy_ && !s.busy()) {
+      tagger_.follow(false);  // la búsqueda en Wikidata termina con las que faltan, y después el LLM
       load_library();
       tag_tried_ = false;
       scan_busy_ = false;
@@ -1292,6 +1300,9 @@ class App : public WindowHandler {
     scan_busy_ = s.busy();
     ScanView& v = data_.scan;
     v.counters_error = false;
+    v.scanning = s.busy();
+    if (s.phase == ScanStatus::Done) v.indexed = true;
+    v.title = s.busy() ? "escaneando archivos" : "archivos";
     v.log.clear();
     for (const ScanLogLine& l : s.log)
       v.log.push_back({l.ok ? ScanLine::Ok : ScanLine::Err, (l.ok ? "ok " : "err ") + l.text});
@@ -1356,20 +1367,74 @@ class App : public WindowHandler {
     if (tagger_.start(db_path_, o, [] { window_wake(); })) tag_busy_ = true;
   }
 
+  // Al arrancar un escaneo: busca en Wikidata las bandas a medida que el escáner las agrega (sin
+  // LLM). Si había otra pasada corriendo, se corta; al terminar, tag_progress vuelve acá.
+  void start_wd_follow() {
+    if (demo_ || tag_tried_ || !scanner_.busy()) return;
+    if (tag_busy_) {
+      tagger_.cancel();
+      return;
+    }
+    TagOptions o;
+    o.wd_only = true;
+    // El LLM corrige los nombres que Wikidata no encuentra (si ya se sabe qué modelo usar).
+    LlmConfig c = current_llm();
+    if (!(c.kind == LlmKind::Ollama && c.model.empty())) o.llm = c;
+    tagger_.follow(true);
+    if (tagger_.start(db_path_, o, [] { window_wake(); })) tag_busy_ = true;
+    band_view();
+  }
+
   void tag_progress() {
     if (!tag_busy_) return;
     TagStatus s = tagger_.snapshot();
-    if (s.busy()) {
-      // El escaneo tiene prioridad en la barra.
-      if (!scanner_.busy())
-        data_.scan.bar = "etiquetando bandas" + std::string(kEllipsis) + " " + std::to_string(s.percent()) + "%";
-    } else {
+    // El avance va solo en la pantalla de escanear, no en la barra de reproducción.
+    if (!s.busy()) {
       tag_busy_ = false;
       tagger_.wait();
-      if (!scanner_.busy()) data_.scan.bar.clear();
-      load_library();  // los géneros y países nuevos
+      tag_error_ = s.phase == TagStatus::Failed ? s.error : "";
+      // Sin internet: no se insiste hasta el próximo escaneo (o la próxima vez que se abra).
+      if (s.phase == TagStatus::Failed) tag_tried_ = true;
+      if (!s.wd_only) load_library();  // los géneros y países nuevos
+      if (scanner_.busy()) start_wd_follow();  // se cortó una pasada para seguir al escaneo
+      else maybe_tag();                        // terminó Wikidata: ahora el LLM
     }
+    band_view();
     window_invalidate();
+  }
+
+  // La sección "info de las bandas" de la pantalla de escanear.
+  void band_view() {
+    if (demo_) return;
+    ScanView& v = data_.scan;
+    v.band_error = false;
+    if (tag_busy_) {
+      TagStatus s = tagger_.snapshot();
+      if (s.busy()) {
+        v.band_title = "buscando info de las bandas";
+        v.band_progress = s.total ? (float)s.done / s.total : 0;
+        v.band_percent = std::to_string(s.percent()) + "%";
+        v.band_counters = thousands(s.done) + " / " + thousands(s.total) + " bandas \xC2\xB7 " +
+                          (s.wd_only ? "wikidata" : "wikidata y el llm");
+        v.band_current = !s.current.empty() ? "... " + s.current
+                         : s.wd_only        ? "esperando las que encuentre el escaneo"
+                                            : "";
+        return;
+      }
+    }
+    // Sin nada corriendo: lo que hay en el índice y, si falló la última pasada, por qué.
+    int total = 0, tagged = 0;
+    if (file_info(db_path_).exists) {
+      Db db;
+      if (db.open(db_path_)) db.tag_counts(total, tagged);
+    }
+    v.band_title = "info de las bandas";
+    v.band_progress = total ? (float)tagged / total : 0;
+    v.band_percent = total ? std::to_string(tagged * 100 / total) + "%" : "";
+    v.band_counters = total ? thousands(tagged) + " / " + thousands(total) + " bandas etiquetadas"
+                            : "todav\xC3\xAD" "a no hay bandas";
+    v.band_current = tag_error_;
+    v.band_error = !tag_error_.empty();
   }
 
   // --- Reproductor ---------------------------------------------------------------
@@ -1508,6 +1573,7 @@ class App : public WindowHandler {
   Tagger tagger_;
   bool tag_busy_ = false;
   bool tag_tried_ = false;  // ya se intentó en esta sesión (o desde el último escaneo): no insistir si falló
+  std::string tag_error_;    // por qué falló la última pasada (se muestra en escanear)
   std::vector<std::string> pending_remove_, pending_roots_;
 
   Ui ui_;

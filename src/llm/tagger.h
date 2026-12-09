@@ -27,14 +27,13 @@ struct WdEntity {
   std::vector<std::string> genre_ids, country_ids, place_ids;  // P136; P495 / P27; P740
   std::string since;                                          // año de P571 / P2031 / P569
 };
-// list=search → los ids ("Q123") en orden.
-std::vector<std::string> wd_parse_search(const std::string& json);
-// wbgetentities → los candidatos (con props=labels|descriptions|claims) o solo los nombres (props=labels).
-bool wd_parse_entities(const std::string& json, std::vector<WdEntity>& out);
+// Una consulta SPARQL con los candidatos de todas las bandas de `names` (?q = su número en la lista).
+std::string wd_sparql(const std::vector<std::string>& names);
+// La respuesta → por número de banda, sus candidatos (hasta 5); y los nombres de géneros, países y lugares.
+bool wd_parse_sparql(const std::string& json, std::map<int, std::vector<WdEntity>>& by_q,
+                     std::map<std::string, std::string>& names);
 // "Q123 Nasum: Swedish grindcore band · genres: grindcore · country: Sweden · formed in: Örebro · since 1992"
 std::string wd_line(const WdEntity& e, const std::map<std::string, std::string>& names);
-// URL de la búsqueda de artistas en Wikidata para un nombre.
-std::string wd_search_url(const std::string& name);
 
 // --- El LLM --------------------------------------------------------------------------------
 
@@ -49,6 +48,10 @@ struct TagOutput {
   std::string genres, country, notes;  // genres: "grindcore; death metal"
 };
 std::string tag_prompt(const std::vector<TagInput>& batch);
+// Los nombres que Wikidata no encontró, para que el LLM diga cómo buscarlos ("X & Y" → X, Y).
+std::string alias_prompt(const std::vector<std::string>& names);
+// {"names":[{"n":1,"search":["..."]}]} → por nombre, lo que hay que buscar (vacío = nada).
+std::vector<std::vector<std::string>> alias_parse(const std::string& reply, size_t n);
 // La respuesta del LLM → una salida por banda de la tanda (ok = false si no vino).
 std::vector<TagOutput> tag_parse(const std::string& reply, size_t n);
 
@@ -56,7 +59,8 @@ std::vector<TagOutput> tag_parse(const std::string& reply, size_t n);
 
 struct TagStatus {
   enum Phase { Idle, Running, Done, Cancelled, Failed } phase = Idle;
-  int total = 0, done = 0;   // bandas de esta pasada
+  bool wd_only = false;      // pasada de solo Wikidata (mientras se escanea)
+  int total = 0, done = 0;   // todas las bandas / las hechas (solo Wikidata: etiquetadas o ya buscadas)
   int wd_found = 0;          // con algo en Wikidata
   std::string current;       // la banda que se está mirando
   std::string error;         // Failed: sin Wikidata o sin LLM (lo que falta queda para la próxima)
@@ -69,6 +73,11 @@ struct TagOptions {
   LlmConfig llm;          // kind None: solo Wikidata, y solo lo seguro (un único candidato con ese nombre)
   int batch = 12;         // bandas por pedido al LLM (entran en 8192 tokens de Ollama)
   const std::atomic<bool>* hold = nullptr;  // mientras sea true no se le pide nada al LLM (hay un chat esperando)
+  // Solo Wikidata (el LLM, si hay, solo corrige los nombres que no se encuentran; no etiqueta): busca
+  // las bandas que todavía no se buscaron. Mientras `follow` sea true (se está escaneando) espera las
+  // que van apareciendo en el índice; si no, termina cuando no quedan.
+  bool wd_only = false;
+  const std::atomic<bool>* follow = nullptr;
 };
 
 // En el hilo que llama. `progress` se llama después de cada paso.
@@ -86,12 +95,14 @@ class Tagger {
   bool busy();
   // Un pedido del chat tiene prioridad: el etiquetado espera a que termine.
   void hold(bool on) { hold_ = on; }
+  // Pasada de solo Wikidata: true mientras el escáner sigue agregando bandas.
+  void follow(bool on) { follow_ = on; }
 
  private:
   Thread thread_;
   Mutex mu_;
   TagStatus st_;
-  std::atomic<bool> cancel_{false}, hold_{false};
+  std::atomic<bool> cancel_{false}, hold_{false}, follow_{false};
   std::string db_path_;
   TagOptions opt_;
   std::function<void()> on_change_;

@@ -13,6 +13,7 @@ struct HttpsResult {
   std::string body;          // cuerpo, ya sin "chunked" (recortado a `max_body`)
   bool cancelled = false;
   bool timed_out = false;
+  int retry_after = 0;       // segundos del encabezado Retry-After (429 / 503), 0 si no vino
 };
 
 struct HttpOptions {

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>El Bicho Musical — propuesta B: skin de reproductor</title>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Tahoma&family=Silkscreen&display=swap" rel="stylesheet">
+<style>
+  :root { --metal: #3B3631; --metal-l: #5C544B; --metal-d: #1E1A17; --lcd: #0E120B; --green: #7CFF5A; --amber: #FFB547; --text: #E9E1D3; --brown: #9A6634; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1000px; height: 700px; background: #0b0908; font-family: Tahoma, Verdana, sans-serif; font-size: 13px; color: var(--text); overflow: hidden; }
+  .win { position: absolute; inset: 10px; background: var(--metal); border: 1px solid #000;
+         box-shadow: inset 1px 1px 0 var(--metal-l), inset -1px -1px 0 var(--metal-d); display: flex; flex-direction: column; }
+  .title { height: 26px; background: linear-gradient(#6b4a2a, #3e2a18); display: flex; align-items: center; gap: 8px; padding: 0 8px;
+           font-family: Silkscreen, monospace; font-size: 11px; letter-spacing: 1px; color: #f3d9b8; border-bottom: 1px solid #000; }
+  .title img { width: 22px; }
+  .title .x { margin-left: auto; display: flex; gap: 4px; }
+  .title .x i { width: 14px; height: 12px; background: var(--metal); border: 1px solid #000; box-shadow: inset 1px 1px 0 var(--metal-l); }
+  .player { display: flex; gap: 10px; padding: 10px; border-bottom: 2px groove var(--metal-l); }
+  .mascot { width: 118px; height: 118px; background: var(--lcd); border: 2px inset var(--metal-d); display: grid; place-items: center; }
+  .mascot img { width: 112px; }
+  .lcd { flex: 1; background: var(--lcd); border: 2px inset var(--metal-d); padding: 8px 12px; font-family: VT323, monospace; color: var(--green); }
+  .lcd .t { font-size: 34px; line-height: 1; text-shadow: 0 0 6px rgba(124,255,90,.5); }
+  .lcd .s { font-size: 22px; color: var(--amber); margin-top: 4px; }
+  .lcd .row { display: flex; justify-content: space-between; font-size: 20px; margin-top: 6px; color: #5fbf48; }
+  .seek { height: 10px; margin-top: 6px; background: #1a2414; border: 1px solid #2c3a24; position: relative; }
+  .seek i { position: absolute; left: 42%; top: -3px; width: 26px; height: 14px; background: linear-gradient(#c8b9a6, #7b6f62); border: 1px solid #000; }
+  .ctl { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+  .ctl div { display: flex; gap: 3px; }
+  .b { width: 38px; height: 28px; background: linear-gradient(#6e655b, #3b3631); border: 1px solid #000; box-shadow: inset 1px 1px 0 #8d8377;
+       display: grid; place-items: center; font-size: 14px; color: #f0e6d8; }
+  .body { flex: 1; display: grid; grid-template-columns: 210px 1fr; min-height: 0; }
+  .side { border-right: 2px groove var(--metal-l); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .side h3, .pl h3 { font-family: Silkscreen, monospace; font-size: 10px; letter-spacing: 1px; color: #c9a77f; margin: 4px 0 6px; }
+  .side .c { background: var(--lcd); border: 1px inset var(--metal-d); padding: 4px 8px; font-family: VT323, monospace; font-size: 20px; color: var(--green); }
+  .side .c.on { background: #24401c; color: #d8ffcc; }
+  .side .bottom { margin-top: auto; display: flex; gap: 4px; }
+  .side .bottom .b { width: auto; flex: 1; font-size: 12px; }
+  .pl { display: flex; flex-direction: column; min-height: 0; padding: 8px; }
+  .log { flex: 1; background: var(--lcd); border: 2px inset var(--metal-d); padding: 10px 14px; font-family: VT323, monospace; font-size: 21px; line-height: 1.25; overflow: hidden; }
+  .me { color: var(--amber); }
+  .me::before { content: '> '; }
+  .bi { color: var(--green); margin: 4px 0 2px; }
+  .bi b { color: #d8ffcc; font-weight: normal; text-decoration: underline; }
+  .trk { color: #5fbf48; padding-left: 18px; }
+  .trk span { float: right; }
+  .meta { color: #3f7a33; font-size: 17px; margin-bottom: 10px; }
+  .input { display: flex; gap: 6px; margin-top: 8px; }
+  .input .in { flex: 1; background: var(--lcd); border: 2px inset var(--metal-d); padding: 6px 10px; font-family: VT323, monospace; font-size: 22px; color: #3f7a33; }
+  .input .b { width: auto; padding: 0 10px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="title"><img src="no background.png" alt="">EL BICHO MUSICAL<div class="x"><i></i><i></i><i></i></div></div>
+  <div class="player">
+    <div class="mascot"><img src="no background.png" alt=""></div>
+    <div class="lcd">
+      <div class="t">NASUM — PARTICLES</div>
+      <div class="s">SHIFT (2004) · GRINDCORE · SUECIA</div>
+      <div class="row"><span>01:12 / 02:05</span><span>320 KBPS · 44 KHZ</span><span>▶ WINAMP</span></div>
+      <div class="seek"><i></i></div>
+    </div>
+    <div class="ctl"><div><div class="b">⏮</div><div class="b">▶</div><div class="b">⏸</div><div class="b">⏹</div><div class="b">⏭</div></div></div>
+  </div>
+  <div class="body">
+    <div class="side">
+      <h3>CHATS</h3>
+      <div class="c on">dame grindcore</div>
+      <div class="c">algo argentino</div>
+      <div class="c">as i lay dying</div>
+      <div class="c">llueve, tristes</div>
+      <div class="bottom"><div class="b">+ NUEVO</div><div class="b">ESCANEAR</div><div class="b">AJUSTES</div></div>
+    </div>
+    <div class="pl">
+      <h3>EL BICHO DICE</h3>
+      <div class="log">
+        <div class="me">dame grindcore</div>
+        <div class="bi">Ahí va <b>Nasum</b>, grind sueco de Örebro. Arranca con Particles.</div>
+        <div class="trk">01. Nasum — Particles<span>02:05</span></div>
+        <div class="trk">02. Nasum — Wrath<span>01:48</span></div>
+        <div class="trk">03. Nasum — Fear of the Future<span>02:31</span></div>
+        <div class="meta">qwen3.5 9B · hace 2 min · 5 tok/s</div>
+        <div class="me">¿y de dónde son estos?</div>
+        <div class="bi">Suecos, de <b>Örebro</b>. Arrancaron en 1992 y son de lo mejor del grind de los 2000.</div>
+      </div>
+      <div class="input"><div class="in">pedile algo al bicho_</div><div class="b">QWEN3.5 9B ▾</div><div class="b">PEDIR</div></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

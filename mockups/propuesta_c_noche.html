@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>El Bicho Musical — propuesta C: noche marrón</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #17110E; --panel: #211915; --panel2: #2B211B; --line: #3A2D25; --text: #F1E6D8; --dim: #A8927E; --accent: #D9894A; --accent2: #F2B880; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1000px; height: 700px; background: var(--bg); font-family: Nunito, sans-serif; color: var(--text); overflow: hidden; }
+  .app { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
+  .side { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+  .brand img { width: 52px; }
+  .brand b { font-size: 18px; font-weight: 800; line-height: 1.05; }
+  .brand b span { display: block; color: var(--accent2); font-weight: 600; font-size: 13px; }
+  .new { background: var(--accent); color: #1a110b; border-radius: 12px; padding: 9px 12px; font-weight: 800; font-size: 14px; margin-bottom: 14px; }
+  .lbl { font-size: 11px; letter-spacing: 1.5px; color: var(--dim); margin: 6px 4px; font-weight: 800; }
+  .chat { padding: 8px 10px; border-radius: 10px; font-size: 14px; color: var(--dim); }
+  .chat.on { background: var(--panel2); color: var(--text); }
+  .side .foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--dim); padding: 0 4px; }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .player { display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .cover { width: 56px; height: 56px; border-radius: 12px; background: linear-gradient(135deg, #6b3f1d, #2b1a0f); display: grid; place-items: center; font-weight: 800; color: var(--accent2); font-size: 12px; }
+  .np b { display: block; font-size: 16px; }
+  .np span { font-size: 13px; color: var(--dim); }
+  .wave { flex: 1; display: flex; align-items: center; gap: 3px; height: 34px; }
+  .wave i { flex: 1; background: var(--line); border-radius: 2px; }
+  .wave i.p { background: var(--accent); }
+  .ctl { display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 18px; }
+  .ctl .pp { width: 42px; height: 42px; border-radius: 50%; background: var(--text); color: var(--bg); display: grid; place-items: center; }
+  .msgs { flex: 1; padding: 22px 0; overflow: hidden; }
+  .col { width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  .me { align-self: flex-end; background: var(--panel2); border-radius: 16px 16px 4px 16px; padding: 9px 14px; font-size: 15px; }
+  .bi { display: flex; gap: 12px; }
+  .bi img { width: 44px; height: 44px; flex: none; background: var(--panel2); border-radius: 50%; padding: 2px; }
+  .bi .t { font-size: 15px; line-height: 1.5; }
+  .bi .t b { color: var(--accent2); }
+  .list { margin-top: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; }
+  .list div { display: flex; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+  .list div:last-child { border: 0; }
+  .list div.on { color: var(--accent2); }
+  .list span:last-child { margin-left: auto; }
+  .meta { font-size: 12px; color: #6f5d4f; margin-top: 6px; }
+  .prompt { width: 640px; margin: 0 auto 18px; display: flex; align-items: center; gap: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 18px; padding: 8px 8px 8px 16px; }
+  .prompt .in { flex: 1; color: #7d6a5b; font-size: 15px; }
+  .model { font-size: 12px; color: var(--dim); border: 1px solid var(--line); border-radius: 10px; padding: 5px 9px; }
+  .send { width: 36px; height: 36px; border-radius: 12px; background: var(--accent); color: #1a110b; display: grid; place-items: center; font-weight: 800; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="side">
+    <div class="brand"><img src="no background.png" alt=""><b>el bicho<span>musical</span></b></div>
+    <div class="new">+ nuevo chat</div>
+    <div class="lbl">CHATS</div>
+    <div class="chat on">dame grindcore</div>
+    <div class="chat">algo argentino</div>
+    <div class="chat">as i lay dying / paredes</div>
+    <div class="chat">llueve, temas tristes</div>
+    <div class="foot"><span>escanear</span><span>ajustes</span></div>
+  </div>
+  <div class="main">
+    <div class="player">
+      <div class="cover">SHIFT</div>
+      <div class="np"><b>Particles</b><span>Nasum · Shift (2004)</span></div>
+      <div class="wave">
+        <i class="p" style="height:40%"></i><i class="p" style="height:70%"></i><i class="p" style="height:55%"></i><i class="p" style="height:90%"></i><i class="p" style="height:60%"></i><i class="p" style="height:80%"></i><i class="p" style="height:45%"></i><i class="p" style="height:75%"></i><i class="p" style="height:65%"></i><i class="p" style="height:85%"></i>
+        <i style="height:50%"></i><i style="height:70%"></i><i style="height:40%"></i><i style="height:80%"></i><i style="height:60%"></i><i style="height:90%"></i><i style="height:55%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:65%"></i><i style="height:75%"></i><i style="height:50%"></i><i style="height:85%"></i><i style="height:60%"></i>
+      </div>
+      <div class="ctl"><span>⏮</span><div class="pp">⏸</div><span>⏭</span></div>
+    </div>
+    <div class="msgs"><div class="col">
+      <div class="me">dame grindcore</div>
+      <div class="bi"><img src="no background.png" alt="">
+        <div class="t">Ahí va <b>Nasum</b>, grind sueco de Örebro. Arranca con <i>Particles</i>.
+          <div class="list">
+            <div class="on"><span>01</span><span>Particles — Nasum</span><span>02:05</span></div>
+            <div><span>02</span><span>Wrath — Nasum</span><span>01:48</span></div>
+            <div><span>03</span><span>Fear of the Future — Nasum</span><span>02:31</span></div>
+          </div>
+          <div class="meta">qwen3.5 9B · hace 2 minutos · 5 tok/s</div>
+        </div>
+      </div>
+      <div class="me">¿y de dónde son estos?</div>
+      <div class="bi"><img src="no background.png" alt="">
+        <div class="t">Suecos, de <b>Örebro</b>. Arrancaron en 1992 y son de lo mejor del grind de los 2000.</div>
+      </div>
+    </div></div>
+    <div class="prompt"><div class="in">pedile algo al bicho…</div><div class="model">qwen3.5 9B ⌄</div><div class="send">➜</div></div>
+  </div>
+</div>
+</body>
+</html>

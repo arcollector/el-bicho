@@ -15,6 +15,10 @@ namespace {
 
 constexpr size_t kLogLines = 8;
 constexpr int kBatchAlbums = 200;     // discos por transacción
+// ...o lo que se leyó en este tiempo. Mientras la transacción está abierta nadie más puede escribir
+// en el índice (el etiquetado, que corre a la par, espera hasta 10 s): con un disco lento, 200
+// discos tardan minutos.
+constexpr double kBatchMs = 1000;
 constexpr double kNotifyMs = 50;
 
 double now_ms() {
@@ -386,6 +390,7 @@ void Scanner::run() {
   }
   db.begin();
   int in_batch = 0;
+  double batch_start = now_ms();
   for (const Found& f : found) {
     if (cancel_) break;
     const ScanTarget& t = plan_.targets[f.target];
@@ -430,10 +435,11 @@ void Scanner::run() {
       ++st_.folders_done;
     }
     changed();
-    if (++in_batch >= kBatchAlbums) {
+    if (++in_batch >= kBatchAlbums || now_ms() - batch_start >= kBatchMs) {
       db.commit();
       db.begin();
       in_batch = 0;
+      batch_start = now_ms();
     }
   }
   db.commit();

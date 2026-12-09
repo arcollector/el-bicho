@@ -342,6 +342,11 @@ void selftest_scan() {
       int64_t sc_id = sc->id, na_id = na->id;
       d.set_artist_wd(na_id, "Q1500192 Nasum: Swedish grindcore band");
       d.set_artist_tags(sc_id, "death metal", "Argentina", "From Rosario.");
+      // Etiquetada pero nunca buscada en Wikidata: sigue en la cola (se buscó y se perdió).
+      int total0 = 0, tagged0 = 0;
+      d.tag_counts(total0, tagged0);
+      expect(tagged0 == 0, "etiquetada sin Wikidata vuelve a la cola", std::to_string(tagged0));
+      d.set_artist_wd(sc_id, "");
       std::string g = "black metal", real;
       bool fixed = d.fix_artist("icon of evil", &g, nullptr, nullptr, &real);
       std::string g2 = "pop";
@@ -517,25 +522,34 @@ void selftest_scan() {
     }
     // Fase 7: lo que devuelve Wikidata y lo que contesta el LLM.
     {
-      std::vector<std::string> hits = wd_parse_search(
-          R"({"batchcomplete":true,"query":{"searchinfo":{"totalhits":2},"search":[{"ns":0,"title":"Q1500192"},{"ns":0,"title":"Q725658"}]}})");
-      expect(hits.size() == 2 && hits[0] == "Q1500192", "wikidata: búsqueda");
-      std::vector<WdEntity> ents;
-      bool ok = wd_parse_entities(
-          R"({"entities":{"Q1500192":{"type":"item","id":"Q1500192","labels":{"en":{"language":"en","value":"Nasum"}},)"
-          R"("descriptions":{"es":{"language":"es","value":"banda sueca"}},"claims":{)"
-          R"("P136":[{"mainsnak":{"snaktype":"value","datavalue":{"value":{"entity-type":"item","id":"Q474027"},"type":"wikibase-entityid"}}}],)"
-          R"("P495":[{"mainsnak":{"datavalue":{"value":{"id":"Q34"}}}}],"P740":[{"mainsnak":{"datavalue":{"value":{"id":"Q25780"}}}}],)"
-          R"("P571":[{"mainsnak":{"datavalue":{"value":{"time":"+1992-00-00T00:00:00Z"}}}}]}},"Q9":{"id":"Q9","missing":""}},"success":1})",
-          ents);
-      std::map<std::string, std::string> names = {{"Q474027", "grindcore"}, {"Q34", "Sweden"}, {"Q25780", "\xC3\x96rebro"}};
-      std::string line = ok && ents.size() == 1 ? wd_line(ents[0], names) : "";
+      // Una consulta SPARQL para muchas bandas: cada fila trae un género, un país, un lugar y una fecha.
+      const char* row =
+          R"({"q":{"type":"literal","value":"0"},"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q1500192"},)"
+          R"("itemLabel":{"value":"Nasum"},"itemDescription":{"value":"banda sueca"},)"
+          R"("g":{"value":"http://www.wikidata.org/entity/Q474027"},"gLabel":{"value":"grindcore"},)"
+          R"("c":{"value":"http://www.wikidata.org/entity/Q34"},"cLabel":{"value":"Sweden"},)"
+          R"("p":{"value":"http://www.wikidata.org/entity/Q25780"},"pLabel":{"value":"Örebro"},)"
+          R"("d":{"value":"1992-01-01T00:00:00Z"}})";
+      std::string json = std::string(R"({"head":{"vars":["q"]},"results":{"bindings":[)") + row + "," + row +
+                         R"(,{"q":{"value":"2"},"item":{"value":"http://www.wikidata.org/entity/Q9"},"itemLabel":{"value":"Otra"}}]}})";
+      std::map<int, std::vector<WdEntity>> by_q;
+      std::map<std::string, std::string> names;
+      bool ok = wd_parse_sparql(json, by_q, names);
+      std::string line = ok && by_q[0].size() == 1 ? wd_line(by_q[0][0], names) : "";
       expect(line == "Q1500192 Nasum: banda sueca \xC2\xB7 genres: grindcore \xC2\xB7 country: Sweden \xC2\xB7 formed in: "
                      "\xC3\x96rebro \xC2\xB7 since 1992",
              "wikidata: datos de la banda", line);
-      std::string url = wd_search_url("-(16)- \"Ñu\"*");
-      expect(url.find("srsearch=16%20%C3%91u%20haswbstatement%3AP434%7CP1953") != std::string::npos,
-             "wikidata: búsqueda sin sintaxis", url);
+      expect(by_q.count(1) == 0 && by_q[2].size() == 1 && by_q[2][0].genre_ids.empty(), "wikidata: varias bandas");
+      std::string q = wd_sparql({"the haunted", "\xC3\x91u \"x\""});
+      expect(q.find("(0 \"the haunted\"@en)") != std::string::npos && q.find("(0 \"The Haunted\"@mul)") != std::string::npos &&
+                 q.find("(1 \"\xC3\x91u \\\"x\\\"\"@es)") != std::string::npos,
+             "wikidata: consulta de varias bandas", q.substr(0, 300));
+      std::vector<std::vector<std::string>> al = alias_parse(
+          "{\"names\":[{\"n\":2,\"search\":[\"Armin van Buuren\",\"Human Resource\",\"Armin van Buuren\"]},"
+          "{\"n\":1,\"search\":[]},{\"n\":7,\"search\":[\"x\"]}]}",
+          2);
+      expect(al.size() == 2 && al[0].empty() && al[1].size() == 2 && al[1][1] == "Human Resource",
+             "wikidata: nombres corregidos por el LLM");
       std::vector<TagOutput> t = tag_parse(
           "```json\n{\"bands\":[{\"n\":2,\"genres\":[\"Grindcore\",\"unknown\"],\"country\":\"Sweden\",\"notes\":\"x\"},"
           "{\"n\":1,\"genres\":[],\"country\":\"unknown\",\"notes\":\"\"},{\"n\":9}]}\n```",
@@ -1131,9 +1145,9 @@ int cmd_tag(std::vector<std::string> args) {
   });
   if (verbose)
     for (; shown < st.log.size(); ++shown) std::printf("  %s\n", st.log[shown].c_str());
-  std::printf("%s: %d bandas, %d con datos en Wikidata (%.1f s)\n",
-              st.phase == TagStatus::Done ? "listo" : st.phase == TagStatus::Failed ? "FALLA" : "cortado", st.total,
-              st.wd_found, (now_ms() - t0) / 1000);
+  std::printf("%s: %d / %d bandas, %d nuevas con datos en Wikidata (%.1f s)\n",
+              st.phase == TagStatus::Done ? "listo" : st.phase == TagStatus::Failed ? "FALLA" : "cortado", st.done,
+              st.total, st.wd_found, (now_ms() - t0) / 1000);
   if (!st.error.empty()) std::printf("%s\n", st.error.c_str());
   return st.phase == TagStatus::Failed ? 1 : 0;
 }

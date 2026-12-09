@@ -347,11 +347,12 @@ bool Db::album_notes(int64_t album_id, AlbumNotes& out) {
   return true;
 }
 
-std::vector<ArtistToTag> Db::artists_to_tag() {
+std::vector<ArtistToTag> Db::artists_to_tag(bool with_albums) {
   std::vector<ArtistToTag> out;
   // Las que tienen temas: las dueñas de un disco y las de los compilados. "Various Artists" no tiene
-  // temas propios: no se etiqueta.
-  Stmt q(prepare("SELECT id, name, wd, wd_at FROM artists WHERE locked = 0 AND tagged_at IS NULL AND "
+  // temas propios: no se etiqueta. Una etiquetada que nunca se buscó en Wikidata (se perdió lo que
+  // trajo) vuelve a la cola: se busca y el LLM la etiqueta de nuevo, ya con esos datos.
+  Stmt q(prepare("SELECT id, name, wd, wd_at FROM artists WHERE locked = 0 AND (tagged_at IS NULL OR wd_at IS NULL) AND "
                  "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL) ORDER BY name"));
   if (!q) return out;
   while (q.step_row()) {
@@ -362,6 +363,7 @@ std::vector<ArtistToTag> Db::artists_to_tag() {
     a.wd_done = sqlite3_column_type(q.s, 3) != SQLITE_NULL;
     out.push_back(std::move(a));
   }
+  if (!with_albums) return out;
   Stmt al(prepare("SELECT album, year, genre, label, nfo_text FROM albums WHERE artist_id = ?1 ORDER BY year, album"));
   if (!al) return out;
   for (ArtistToTag& a : out) {
@@ -465,7 +467,7 @@ std::vector<ArtistRow> Db::artist_rows() {
 
 void Db::tag_counts(int& total, int& tagged) {
   total = tagged = 0;
-  Stmt q(prepare("SELECT count(*), coalesce(sum(tagged_at IS NOT NULL OR locked), 0) FROM artists WHERE "
+  Stmt q(prepare("SELECT count(*), coalesce(sum((tagged_at IS NOT NULL AND wd_at IS NOT NULL) OR locked), 0) FROM artists WHERE "
                  "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)"));
   if (q && q.step_row()) {
     total = (int)q.col_i64(0);
