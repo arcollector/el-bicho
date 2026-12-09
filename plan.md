@@ -1,6 +1,6 @@
 # Plan de implementación: El Bicho Musical (versión fea mínima)
 
-Basado en [brainstorm_bicho_musical.md](brainstorm_bicho_musical.md) y en los mocks [el_bicho_dj_cola_winamp.html](el_bicho_dj_cola_winamp.html) (chat), [el_bicho_leyendo_tu_hdd.html](el_bicho_leyendo_tu_hdd.html) (escanear) y [el_bicho_ajustes.html](el_bicho_ajustes.html) (ajustes). El objetivo es que funcione esto, en Windows XP y en Linux, **con la ventana de los mocks desde el primer día**:
+Basado en [brainstorm_bicho_musical.md](brainstorm_bicho_musical.md) y en los mocks [el_bicho_dj_cola_winamp.html](mockups/el_bicho_dj_cola_winamp.html) (chat), [el_bicho_leyendo_tu_hdd.html](mockups/el_bicho_leyendo_tu_hdd.html) (escanear) y [el_bicho_ajustes.html](mockups/el_bicho_ajustes.html) (ajustes). El objetivo es que funcione esto, en Windows XP y en Linux, **con la ventana de los mocks desde el primer día**:
 
 > Escribís `dame los mejores temas de As I Lay Dying` en la línea de abajo → el bicho contesta, muestra la lista → Winamp/Audacious suena → arriba dice qué está sonando → le preguntás "¿de dónde son estos forros?" y te contesta.
 
@@ -82,26 +82,33 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - Guardar la miniatura de la tapa en `bicho.db` (hoy solo en memoria: se lee la imagen la primera vez que suena cada disco).
 - Los temas de la lista como links `bicho:play/<id>` (clic en un tema = sonar ese tema).
 
-**Fase 5: hecha con Ollama (local); NVIDIA falta probarla con una clave de verdad.**
-- **Proveedor según la clave:** `nvapi-` → NVIDIA (`integrate.api.nvidia.com`, `meta/llama-3.3-70b-instruct`); `sk-ant-` → Anthropic; `sk-` → OpenAI. En modo local, Ollama en el host de ajustes (`http://localhost:11434`). Modelo opcional en `bicho.ini`: `[llm] modelo = qwen3-4b:latest`; si no, se elige solo (qwen3 > qwen > llama3 > gemma, sin los de embeddings, código o visión).
+**Fase 5: hecha, con Ollama y con NVIDIA, en XP y en Linux.**
+- **Ollama y NVIDIA a la vez** (mocks nuevos en `mockups/`, 2026-12-09): ajustes tiene un bloque por proveedor. Ollama: url y "✓ conectado ⟳" (clic = probar de nuevo). NVIDIA: api key (tapada) y la lista de modelos que se usan (escribir + Enter agrega, × saca).
+- **Selector de modelo** al lado del prompt ("qwen3 4B ⌄"), como un `<select>` con `<optgroup>`: OLLAMA con lo que tiene el servidor (con su tamaño) y NVIDIA con la lista de ajustes. Flechas, Enter y Esc; scroll si no entra. Vale para todo el programa y queda en `bicho.ini`.
+- `bicho.ini`: `[ollama] url`, `[nvidia] key` y `modelos`, `[llm] modelo = ollama:qwen3-4b:latest` (vacío = automático: Ollama primero). Los ini de antes (`[llm] modo/host/key`) se leen y se pasan al formato nuevo al guardar.
+- **Debajo de cada respuesta**: "ollama · qwen3 4B · hace 3 minutos" (o "búsqueda directa"). La hora es relativa (hace N segundos/minutos/horas, ayer 23:41, hace 3 días, 12 nov, 12 nov 2025) y se redibuja sola. Se guarda en `messages.meta` y `created_at` (la columna se agrega sola a las bases viejas).
+- "fuente": carpetas / jellyfin / navidrome / plex. El servidor es para más adelante.
+- Con NVIDIA (`nvidia/nemotron-3.5-bolt-e4b`) cada pedido tarda 1-2 s. Ese modelo es chico: a "¿de dónde son Nasum?" contestó "de Buenos Aires" (son suecos). La fase 6 le pasa los datos de los `.nfo` y tags.
+- Las respuestas a listas son frases armadas en código con todos los proveedores (los modelos chicos nombraban temas que no estaban en la lista). El LLM redacta solo las preguntas.
+- Íconos nuevos en `assets/gen/icons.ttf`: check, refresh, expand_more, expand_less.
 - `net/https`: ahora también `http://` (Ollama), plazo total, cortar con Esc y `chunked`. `core/json`: parser con modo tolerante (saca el `{...}` del texto, comas de más).
 - **El cerebro (`llm/brain`)**, cambiado respecto del plan: el LLM **no lista temas de memoria** (los modelos chicos inventan).
   - Atajo sin LLM: si la búsqueda directa da un tema o disco con puntaje ≥ 0,85, suena al toque ("Poneme Terror Rises…": 0 s).
   - A: intención corta en JSON (`best_of`, `genre`, `mood`, `specific`, `about`, `control`, `chat`, artistas, géneros, tema, disco, parecidos, cantidad).
   - B: se resuelve contra el índice.
   - C: el LLM elige **por número** de una lista con tus títulos reales (los mejores de un artista, temas para un ánimo, o discos si no hay género que coincida).
-  - D: con Ollama, las respuestas a listas son frases armadas en código (redactar costaba varios segundos); el LLM redacta solo las preguntas y con los proveedores de internet. Los links `[Artista](bicho:artista/...)` se verifican contra el índice y el clic hace sonar ese artista.
+  - D: las respuestas a listas son frases armadas en código; el LLM redacta solo las preguntas. Los links `[Artista](bicho:artista/...)` se verifican contra el índice y el clic hace sonar ese artista.
   - El mismo tema en dos carpetas (flac y mp3) sale una sola vez.
   - Sin LLM configurado o si no contesta, la búsqueda directa y un aviso en la conversación.
 - **Chats guardados (`llm/chats`)** en `bicho.db` (`chats`, `messages` con la lista y el último modo reemplazar/encolar en `tracks_json`). Columna izquierda con el más reciente arriba, "+ nuevo chat" reusa uno vacío, se cargan al abrirlos. Título: las primeras palabras del pedido.
-- En la ventana: "pensando… (Esc corta)" mientras trabaja; en ajustes, "no responde" de verdad (prueba el host o la clave en segundo plano).
+- En la ventana: "pensando… (Esc corta)" mientras trabaja; ajustes prueba Ollama y la clave de NVIDIA en segundo plano.
 - `bicho-cli pedir [-v] [--host|--key] [--modelo] pedido`, `modelos` y `chats [-v]`.
 - **Tiempos con qwen3-4b en una RX 5600 XT** (Linux, Ollama en el host): metalcore/AILD 8,7 s, lluvia 14,5 s, Terror Rises 0 s, grindcore 3,4 s. El qwen3.5 9B no entra en la placa y es demasiado lento.
-- Pruebas: `selftest` (JSON, chunked, clave → proveedor, elegir modelo, título, links, cerebro sin LLM, guardar y cargar chats). `test-x11` y `test-xp` mandan pedidos al Ollama del host desde la ventana y revisan que el chat quede guardado. `bicho --demo` abre con los chats del mock en memoria (capturas y goldens).
+- Pruebas: `selftest` (JSON, chunked, clave → proveedor, nombres cortos de modelos, ini viejo → nuevo, hora relativa, título, links, cerebro sin LLM, guardar y cargar chats). `test-x11` y `test-xp` mandan pedidos al Ollama del host desde la ventana, revisan que el chat quede guardado con su modelo, y `test-x11` elige otro modelo con el selector. Con `NVIDIA_KEY` en el entorno (`docker run --env-file trash/.env`), `test-x11` también pide a NVIDIA. `bicho --demo` abre con los chats del mock en memoria (capturas y goldens; `render-mock selector` dibuja el menú abierto).
 
 **Pendiente de la fase 5:**
-- NVIDIA con una clave de verdad (cargarla en ajustes; Claude no la ve).
 - Que el LLM genere el título del chat ("as i lay dying / paredes"); hoy son las primeras palabras.
+- Jellyfin / Navidrome / Plex como fuente (después).
 - Renombrar y borrar chats desde la ventana (la base ya lo soporta).
 
 ---
@@ -150,9 +157,10 @@ Cada degradación queda anotada en `molestias.md` con el motivo, para revisarla 
 
 | Pantalla | Mock | Se entra desde |
 |---|---|---|
-| **Chat** | [el_bicho_dj_cola_winamp.html](el_bicho_dj_cola_winamp.html) | "+ nuevo chat" o un chat de la lista |
-| **Escanear** | [el_bicho_leyendo_tu_hdd.html](el_bicho_leyendo_tu_hdd.html) | "escanear hdd" |
-| **Ajustes** | [el_bicho_ajustes.html](el_bicho_ajustes.html) | "ajustes" |
+| **Chat** | [el_bicho_dj_cola_winamp.html](mockups/el_bicho_dj_cola_winamp.html) | "+ nuevo chat" o un chat de la lista |
+| **Escanear** | [el_bicho_leyendo_tu_hdd.html](mockups/el_bicho_leyendo_tu_hdd.html) | "escanear hdd" |
+| **Ajustes** | [el_bicho_ajustes.html](mockups/el_bicho_ajustes.html) | "ajustes" |
+| **Selector de modelo** | [selector_de_modelo_desplegado.html](mockups/selector_de_modelo_desplegado.html) | clic en el modelo, al lado del prompt |
 
 La **barra de reproducción** y la columna izquierda son las mismas en todas las pantallas. Abajo de la columna van **"escanear hdd"** y **"ajustes"**, y la pantalla activa se marca con el color "Texto" del tema y peso 500.
 
@@ -510,7 +518,7 @@ artists(id, name, norm_name UNIQUE, genres, country, notes, locked)  -- genres/c
 - [x] **El escaneo va en dos pasadas**, porque el mock muestra "1.842 / **3.412** carpetas":
   1. **Contar:** recorrer el árbol y juntar las carpetas que tienen audio. Es rápido porque no abre archivos. Mientras tanto la pantalla dice "contando carpetas… 1.204" y la barra no avanza.
   2. **Leer:** abrir cada carpeta de la lista (nombre, `.nfo`, tags) y guardarla. Esta pasada mueve la barra, los contadores (carpetas · temas · `.nfo`) y el porcentaje.
-- [x] **Pantalla de escanear** ([el_bicho_leyendo_tu_hdd.html](el_bicho_leyendo_tu_hdd.html)):
+- [x] **Pantalla de escanear** ([el_bicho_leyendo_tu_hdd.html](mockups/el_bicho_leyendo_tu_hdd.html)):
   - **"leer tu folder de mierda"** (modo por defecto): se escanea la ruta del campo `folder:`. Enter o volver a hacer clic en el modo arranca el escaneo.
   - **"escanear todo el hdd"**: en XP, todas las unidades fijas (`GetLogicalDrives` + `GetDriveTypeW == DRIVE_FIXED`); en Linux, `$HOME` + lo montado en `/mnt` y `/media`. Se saltean las carpetas del sistema: `C:\WINDOWS`, `Archivos de programa`/`Program Files`, `RECYCLER`, `System Volume Information` y, en Linux, `/proc`, `/sys`, `/dev`, `/run`, `/usr`, etc.
   - **Registro:** cada disco leído agrega una línea `ok   Artista — Disco (año) · flac · .nfo`. El que se está leyendo va con `...` y en color más oscuro. Si falla: `err  C:\ruta\rota — motivo`. Se muestran las últimas ~8 líneas.
@@ -519,7 +527,7 @@ artists(id, name, norm_name UNIQUE, genres, country, notes, locked)  -- genres/c
   - **Cortar:** Esc corta el escaneo (el mock no tiene botón de cancelar). Lo leído hasta ahí queda guardado y la próxima vez sigue de donde quedó, gracias al escaneo incremental.
   - Cada carpeta escaneada queda registrada como **raíz** (ver R11), para poder volver a escanearla y para mapear rutas entre máquinas.
   - Al terminar: `listo: 3.412 carpetas · 52.118 temas · 1.130 .nfo · 14 errores`.
-- [x] **Pantalla de ajustes** ([el_bicho_ajustes.html](el_bicho_ajustes.html)):
+- [x] **Pantalla de ajustes** ([el_bicho_ajustes.html](mockups/el_bicho_ajustes.html)):
   - **reproductor:** `winamp (xp) / audacious (linux)`. Por defecto, el del sistema en el que corre. `ruta:` es la del ejecutable del reproductor elegido (default: `C:\Program Files\Winamp\winamp.exe` o `C:\Archivos de programa\Winamp\winamp.exe` en XP, `audacious` en Linux).
   - **cerebro (llm):** `local / red / externo`, con un solo campo `host / key:`:
     - **local / red:** el campo es la dirección del servidor (`http://192.168.1.40:11434`), que puede estar en la misma PC o en otra de la red. Sin clave. El modelo se elige solo: el primero que devuelva `/v1/models` (o `/api/tags` en Ollama), y se puede cambiar en el ini.

@@ -18,10 +18,14 @@ os.makedirs(OUT, exist_ok=True)
 # Íconos usados (nombre -> codepoint), ver assets/fonts/MaterialSymbolsOutlined.codepoints
 ICONS = {
     "album": 0xE019,
+    "check": 0xE668,
     "close": 0xE5CD,
     "crop_square": 0xE3C6,
+    "expand_less": 0xE5CE,
+    "expand_more": 0xE5CF,
     "pause": 0xE034,
     "play_arrow": 0xE037,
+    "refresh": 0xE5D5,
     "remove": 0xE15B,
 }
 

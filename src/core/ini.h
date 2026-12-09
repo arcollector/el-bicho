@@ -12,6 +12,8 @@ class Ini {
   std::string get(const std::string& section, const std::string& key, const std::string& def = "") const;
   int get_int(const std::string& section, const std::string& key, int def) const;
   void set(const std::string& section, const std::string& key, const std::string& value);
+  bool has(const std::string& section, const std::string& key) const;
+  void remove(const std::string& section, const std::string& key);  // la línea entera
 
  private:
   struct Line {

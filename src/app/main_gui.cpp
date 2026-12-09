@@ -2,6 +2,7 @@
 // Fase 3: escáner en segundo plano, índice y ajustes guardados en bicho.ini.
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <map>
 #include <string>
 
@@ -166,7 +167,7 @@ class App : public WindowHandler {
     state_.focus = z;
     // Los campos de ajustes se guardan al salir de ellos; la clave se destapa al entrar.
     if (old != Z_PROMPT && is_field_zone(old)) commit_field(old);
-    if (z == Z_FIELD_LLM && cfg_.llm == LLM_EXTERNAL) data_.llm_host.set_text(cfg_.llm_key);
+    if (z == Z_FIELD_NVKEY) data_.nvidia_key.set_text(cfg_.nvidia_key);
     if (z != Z_CONVO)
       if (Conversation* c = convo()) c->anchor = c->caret;  // un solo lugar con selección a la vez
     wake_caret();
@@ -200,7 +201,8 @@ class App : public WindowHandler {
         if (!c->link_at(lx, ly, &hl_msg, &hl_link).empty()) cur = CURSOR_HAND;
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
-    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || z == Z_PLAY || z == Z_PAUSE) {
+    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || z == Z_PLAY || z == Z_PAUSE ||
+               z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK) {
       cur = CURSOR_HAND;
     }
     if (Conversation* c = convo()) {
@@ -248,8 +250,16 @@ class App : public WindowHandler {
     return clicks_;
   }
 
+  static bool in_menu(int z) { return z == Z_MODEL_MENU || (z >= Z_MODEL_OPT && z < Z_TRACK_MODES); }
+
   void mouse_down(const WinEvent& e) {
     int z = ui_.hit(e.x, e.y);
+    // Con el menú de modelos abierto, un clic afuera solo lo cierra.
+    if (data_.models.open && !in_menu(z) && z != Z_MODEL_PICK && z != Z_SETTINGS) {
+      close_model_menu();
+      pressed_ = Z_NONE;
+      return;
+    }
     int clicks = count_click(z, e.x, e.y);
     bool shift = e.mods & KMOD_SHIFT;
     pressed_ = z;
@@ -291,6 +301,16 @@ class App : public WindowHandler {
   }
 
   void wheel(const WinEvent& e) {
+    if (data_.models.open && in_menu(ui_.hit(e.x, e.y))) {
+      data_.models.scroll -= e.wheel * 28;
+      window_invalidate();
+      return;
+    }
+    if (state_.screen == Screen::Settings) {
+      data_.settings_scroll -= e.wheel * 48;
+      window_invalidate();
+      return;
+    }
     Conversation* c = convo();
     if (!c) return;
     c->scroll_by(e.wheel);
@@ -315,13 +335,39 @@ class App : public WindowHandler {
       }
       return;
     }
+    // "hace 5 segundos": cada segundo durante el primer minuto, después cada minuto.
+    if (Conversation* c = convo()) {
+      int64_t t = c->newest_time();
+      if (t) {
+        int64_t now = (int64_t)std::time(nullptr);
+        int64_t tick = now / time_ago_step(t, now);
+        if (tick != ago_tick_) {
+          ago_tick_ = tick;
+          window_invalidate();
+        }
+      }
+    }
     if (now_ms() < blink_at_) return;
     state_.caret_on = !state_.caret_on;
     if (focused_field()) window_invalidate();
   }
 
   void click(int z) {
-    if (z == Z_SCAN || z == Z_SCAN_STATUS) {
+    if (z == Z_MODEL_PICK) {
+      if (data_.models.open) close_model_menu();
+      else open_model_menu();
+      return;
+    }
+    if (z >= Z_MODEL_OPT && z < Z_TRACK_MODES) {
+      pick_model(z - Z_MODEL_OPT);
+      return;
+    }
+    data_.models.open = false;
+    if (z == Z_OLLAMA_CHECK) {
+      start_llm_check();
+    } else if (z >= Z_NV_DEL && z < Z_MODEL_OPT) {
+      remove_nvidia_model(z - Z_NV_DEL);
+    } else if (z == Z_SCAN || z == Z_SCAN_STATUS) {
       state_.screen = Screen::Scan;
       set_focus(Z_FIELD_FOLDER);
     } else if (z == Z_SETTINGS) {
@@ -361,7 +407,10 @@ class App : public WindowHandler {
       switch (group) {
         case MG_SCAN: set_scan_mode(opt); break;
         case MG_PLAYER: set_player(opt); break;
-        case MG_LLM: set_llm_mode(opt); break;
+        case MG_SOURCE:
+          // Jellyfin / Navidrome / Plex vienen más adelante: por ahora solo carpetas.
+          if (opt == 1) data_.settings_err[SS_ROOTS] = "jellyfin / navidrome / plex: m\xC3\xA1s adelante";
+          break;
         case MG_THEME: set_dark(opt == 1); break;
       }
     }
@@ -401,6 +450,20 @@ class App : public WindowHandler {
       return;
     }
     wake_caret();
+
+    // Menú de modelos abierto: flechas, Enter y Esc son de él; cualquier otra tecla lo cierra.
+    if (data_.models.open) {
+      if (e.key == KEY_UP || e.key == KEY_DOWN) {
+        move_model_hot(e.key == KEY_UP ? -1 : 1);
+        return;
+      }
+      if (e.key == KEY_ENTER) {
+        pick_model(data_.models.hot);
+        return;
+      }
+      close_model_menu();
+      if (e.key == KEY_ESC) return;
+    }
 
     // "¿sacar D:\Flac_Under del índice? Enter / Esc"
     if (!data_.roots_confirm.empty() && (e.key == KEY_ENTER || e.key == KEY_ESC)) {
@@ -471,6 +534,8 @@ class App : public WindowHandler {
         } else if (state_.focus == Z_FIELD_FOLDER) {
           commit_field(Z_FIELD_FOLDER);
           start_scan();
+        } else if (state_.focus == Z_FIELD_NVADD) {
+          add_nvidia_model();  // el campo queda con el foco, para agregar otro
         } else {
           set_focus(Z_NONE);
         }
@@ -494,6 +559,7 @@ class App : public WindowHandler {
   }
 
   void input_char(uint32_t cp) {
+    if (data_.models.open) close_model_menu();
     if (state_.focus == Z_CONVO || (state_.focus == Z_NONE && state_.screen == Screen::Chat)) set_focus(Z_PROMPT);
     TextEdit* f = focused_field();
     if (!f) return;
@@ -566,8 +632,7 @@ class App : public WindowHandler {
     // El cerebro en otro hilo: el LLM tarda segundos y la ventana tiene que seguir viva.
     job_.reset(new BrainJob);
     job_->chat_uid = chat.uid;
-    job_->llm = llm_config(cfg_);
-    if (job_->llm.kind == LlmKind::Ollama && job_->llm.model.empty()) job_->llm.model = ollama_model_;
+    job_->llm = current_llm();
     BrainJob* j = job_.get();
     const Library* lib = &lib_;
     const Searcher* se = &searcher_;
@@ -582,8 +647,10 @@ class App : public WindowHandler {
   void finish_brain() {
     job_->thread.join();
     std::unique_ptr<BrainJob> j = std::move(job_);
-    if (j->llm.kind == LlmKind::Ollama && !j->llm.model.empty()) ollama_model_ = j->llm.model;
     BrainResult& r = j->result;
+    // Debajo de la respuesta: con qué modelo se contestó (el LLM pudo haber elegido uno de Ollama).
+    std::string meta = r.used_llm && r.llm_error.empty() ? model_label(j->llm, ollama_size(j->llm.model))
+                                                         : std::string("b\xC3\xBAsqueda directa");
     ChatData* chat = nullptr;
     for (ChatData& ch : data_.chats)
       if (ch.uid == j->chat_uid) chat = &ch;
@@ -610,7 +677,7 @@ class App : public WindowHandler {
           c.add(e);
         }
         if (r.has_control) monitor_.command(r.control);
-        deliver(*chat, r.answer);
+        deliver(*chat, r.answer, meta);
       }
       c.scroll_to_bottom();
     }
@@ -618,8 +685,9 @@ class App : public WindowHandler {
     window_invalidate();
   }
 
-  // La respuesta y su lista en el chat (guardadas), y a sonar.
-  void deliver(ChatData& chat, const DjAnswer& a) {
+  // La respuesta y su lista en el chat (guardadas), y a sonar. La última parte lleva el modelo y la hora.
+  void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta) {
+    int64_t now = (int64_t)std::time(nullptr);
     Message b;
     b.kind = Message::Bicho;
     b.src = a.text;
@@ -628,6 +696,8 @@ class App : public WindowHandler {
       if (play_tracks(a.play, false, &err)) b.src += " Ya suena en " + monitor_.player_name() + ".";
       else b.src += " " + player_error(err);
     }
+    b.time = now;
+    if (a.lines.empty()) b.meta = meta;
     save_message(chat, b);
     chat.convo.add(b);
     if (!a.lines.empty()) {
@@ -636,6 +706,8 @@ class App : public WindowHandler {
       tm.tracks = a.lines;
       tm.play = a.play;
       tm.mode = 0;
+      tm.time = now;
+      tm.meta = meta;
       save_message(chat, tm);
       chat.convo.add(tm);
     }
@@ -651,7 +723,7 @@ class App : public WindowHandler {
     u.src = name;
     save_message(chat, u);
     c->add(u);
-    deliver(chat, dj_answer(lib_, searcher_.search(name), name, ""));
+    deliver(chat, dj_answer(lib_, searcher_.search(name), name, ""), "b\xC3\xBAsqueda directa");
     c->scroll_to_bottom();
     window_invalidate();
   }
@@ -695,21 +767,28 @@ class App : public WindowHandler {
 
   // --- "No responde" del LLM en ajustes -----------------------------------------
 
+  // Prueba los dos proveedores en otro hilo: Ollama (y qué modelos tiene) y la clave de NVIDIA.
   void start_llm_check() {
     if (check_) {
       check_again_ = true;  // cambió algo mientras se probaba: se prueba de nuevo al terminar
       return;
     }
-    LlmConfig c = llm_config(cfg_);
     llm_check_err_.clear();
-    ollama_model_.clear();
-    if (c.kind == LlmKind::None) return;
+    data_.ollama = cfg_.ollama_url.empty() ? Probe::None : Probe::Checking;
+    if (cfg_.ollama_url.empty()) ollama_models_.clear();
+    refresh_models();
+    if (cfg_.ollama_url.empty() && cfg_.nvidia_key.empty()) return;
     check_.reset(new LlmCheck);
     LlmCheck* k = check_.get();
-    k->thread.start([k, c] {
-      std::vector<std::string> names;
-      if (!llm_models(c, names, &k->error)) k->ok = false;
-      else if (c.kind == LlmKind::Ollama) k->model = c.model.empty() ? ollama_pick_model(names) : c.model;
+    k->url = cfg_.ollama_url;
+    k->key = cfg_.nvidia_key;
+    k->thread.start([k] {
+      if (!k->url.empty())
+        k->ollama_ok = llm_models(llm_make(LlmKind::Ollama, k->url, ""), k->names, &k->ollama_err, 8000, &k->sizes);
+      if (!k->key.empty()) {
+        std::vector<std::string> ids;
+        k->nvidia_ok = llm_models(llm_make(LlmKind::Nvidia, k->key, ""), ids, &k->nvidia_err);
+      }
       k->done = true;
       window_wake();
     });
@@ -718,14 +797,138 @@ class App : public WindowHandler {
   void finish_llm_check() {
     check_->thread.join();
     std::unique_ptr<LlmCheck> k = std::move(check_);
-    llm_check_err_ = k->ok ? "" : short_error(k->error);
+    if (!k->url.empty()) {
+      data_.ollama = k->ollama_ok ? Probe::Ok : Probe::Error;
+      ollama_models_.clear();
+      for (size_t i = 0; i < k->names.size(); ++i)
+        if (ollama_is_chat_model(k->names[i])) ollama_models_.push_back({k->names[i], i < k->sizes.size() ? k->sizes[i] : ""});
+      ollama_auto_ = ollama_pick_model(k->names);
+    }
+    llm_check_err_ = k->nvidia_ok ? "" : "nvidia: " + short_error(k->nvidia_err);
     validate_settings();  // los errores de formato mandan
-    if (!k->model.empty()) ollama_model_ = k->model;
+    refresh_models();
     if (check_again_) {
       check_again_ = false;
       start_llm_check();
     }
     window_invalidate();
+  }
+
+  // --- Selector de modelo ---------------------------------------------------------
+
+  // El modelo con que se contesta: el elegido, o el automático (Ollama primero).
+  LlmConfig current_llm() {
+    LlmConfig c = llm_config(cfg_);
+    if (c.kind == LlmKind::Ollama && c.model.empty()) c.model = ollama_auto_;
+    return c;
+  }
+
+  std::string ollama_size(const std::string& model) const {
+    for (const auto& m : ollama_models_)
+      if (m.first == model) return m.second;
+    return "";
+  }
+
+  // Arma los grupos del menú (OLLAMA con lo que tiene el servidor, NVIDIA con la lista de ajustes)
+  // y el texto del botón.
+  void refresh_models() {
+    ModelPicker& mp = data_.models;
+    mp.groups.clear();
+    std::string name, size;
+    if (!cfg_.ollama_url.empty()) {
+      ModelGroup g{"ollama", {}};
+      if (data_.ollama == Probe::Ok) {
+        for (const auto& m : ollama_models_) {
+          model_display(m.first, m.second, name, size);
+          g.items.push_back({"ollama:" + m.first, name, size});
+        }
+        if (g.items.empty()) g.items.push_back({"", "no tiene modelos", ""});
+      } else {
+        g.items.push_back({"", data_.ollama == Probe::Error ? "no responde" : "probando\xE2\x80\xA6", ""});
+      }
+      mp.groups.push_back(g);
+    }
+    if (!cfg_.nvidia_key.empty()) {
+      ModelGroup g{"nvidia", {}};
+      for (const std::string& m : cfg_.nvidia_models) {
+        model_display(m, "", name, size);
+        g.items.push_back({"nvidia:" + m, name, size});
+      }
+      if (g.items.empty()) g.items.push_back({"", "agreg\xC3\xA1 modelos en ajustes", ""});
+      mp.groups.push_back(g);
+    }
+    LlmConfig c = current_llm();
+    mp.choice.clear();
+    mp.label.clear();
+    if (c.kind != LlmKind::None && !c.model.empty()) {
+      mp.choice = std::string(llm_kind_id(c.kind)) + ":" + c.model;
+      model_display(c.model, c.kind == LlmKind::Ollama ? ollama_size(c.model) : "", name, size);
+      mp.label = name + (size.empty() ? "" : " " + size);
+    } else if (c.kind == LlmKind::Ollama) {
+      mp.label = "ollama";  // todavía no se sabe qué modelo tiene
+    }
+    window_invalidate();
+  }
+
+  void open_model_menu() {
+    ModelPicker& mp = data_.models;
+    if (data_.ollama == Probe::Error) start_llm_check();  // quizás ya lo prendieron
+    mp.open = true;
+    mp.scroll = 0;
+    mp.hot = -1;
+    for (int i = 0; i < mp.count(); ++i)
+      if (mp.item(i)->choice == mp.choice) mp.hot = i;
+    if (mp.hot < 0) move_model_hot(1);
+    mp.follow = true;
+    window_invalidate();
+  }
+
+  void close_model_menu() {
+    data_.models.open = false;
+    window_invalidate();
+  }
+
+  // Flechas: la opción elegible anterior o siguiente (los renglones informativos se saltean).
+  void move_model_hot(int dir) {
+    ModelPicker& mp = data_.models;
+    int n = mp.count();
+    for (int i = mp.hot + dir; i >= 0 && i < n; i += dir)
+      if (!mp.item(i)->choice.empty()) {
+        mp.hot = i;
+        break;
+      }
+    mp.follow = true;
+    window_invalidate();
+  }
+
+  void pick_model(int flat) {
+    const ModelItem* it = data_.models.item(flat);
+    if (!it || it->choice.empty()) return;
+    cfg_.llm_choice = it->choice;
+    save_config();
+    close_model_menu();
+    refresh_models();
+  }
+
+  void add_nvidia_model() {
+    std::string m = trim(data_.nvidia_add.text());
+    if (m.empty()) return;
+    bool dup = false;
+    for (const std::string& o : cfg_.nvidia_models) dup = dup || o == m;
+    if (!dup) cfg_.nvidia_models.push_back(m);
+    data_.nvidia_add.set_text("");
+    data_.nvidia_models = cfg_.nvidia_models;
+    save_config();
+    refresh_models();
+  }
+
+  void remove_nvidia_model(int i) {
+    if (i < 0 || i >= (int)cfg_.nvidia_models.size()) return;
+    if (cfg_.llm_choice == "nvidia:" + cfg_.nvidia_models[i]) cfg_.llm_choice.clear();  // vuelve a automático
+    cfg_.nvidia_models.erase(cfg_.nvidia_models.begin() + i);
+    data_.nvidia_models = cfg_.nvidia_models;
+    save_config();
+    refresh_models();
   }
 
   // El aviso de ajustes es corto: "no responde" o "no acepta la clave".
@@ -741,20 +944,22 @@ class App : public WindowHandler {
     state_.dark = cfg_.dark;
     data_.scan_mode = cfg_.scan_mode;
     data_.player = cfg_.player;
-    data_.llm = cfg_.llm;
     data_.folder.placeholder = home_dir();
     data_.folder.set_text(cfg_.scan_mode == 0 ? join_roots(all_disk_roots()) : cfg_.folder);
     data_.player_path.set_text(cfg_.player_path[cfg_.player]);
-    show_llm_value();
-    data_.llm_host.placeholder = cfg_.llm == LLM_LOCAL ? "http://localhost:11434" : "nvapi-... / sk-...";
+    data_.ollama_url.set_text(cfg_.ollama_url);
+    show_key();
+    data_.nvidia_models = cfg_.nvidia_models;
     data_.roots.set_text(join_roots(cfg_.roots));
     data_.roots.placeholder = "se agregan solas al escanear";
+    data_.source = 0;
+    data_.server = "m\xC3\xA1s adelante";
+    refresh_models();
   }
 
-  // El campo "host / key:": en modo externo, la clave tapada salvo los últimos 4.
-  void show_llm_value() {
-    if (cfg_.llm == LLM_LOCAL) data_.llm_host.set_text(cfg_.llm_host);
-    else data_.llm_host.set_text(state_.focus == Z_FIELD_LLM ? cfg_.llm_key : mask_key(cfg_.llm_key));
+  // La clave de NVIDIA va tapada; se destapa mientras se edita.
+  void show_key() {
+    data_.nvidia_key.set_text(state_.focus == Z_FIELD_NVKEY ? cfg_.nvidia_key : mask_key(cfg_.nvidia_key));
   }
 
   void save_config() {
@@ -771,13 +976,27 @@ class App : public WindowHandler {
       case Z_FIELD_PLAYER:
         cfg_.player_path[cfg_.player] = trim(data_.player_path.text());
         break;
-      case Z_FIELD_LLM: {
-        std::string v = trim(data_.llm_host.text());
-        bool changed = v != cfg_.llm_value();
-        cfg_.llm_value() = v;
-        show_llm_value();
-        if (changed) start_llm_check();
-        break;
+      case Z_FIELD_OLLAMA: {
+        std::string v = trim(data_.ollama_url.text());
+        bool changed = v != cfg_.ollama_url;
+        cfg_.ollama_url = v;
+        data_.ollama_url.set_text(v);
+        if (changed) {
+          save_config();
+          start_llm_check();
+        }
+        return;
+      }
+      case Z_FIELD_NVKEY: {
+        std::string v = trim(data_.nvidia_key.text());
+        bool changed = v != cfg_.nvidia_key;
+        cfg_.nvidia_key = v;
+        show_key();
+        if (changed) {
+          save_config();
+          start_llm_check();
+        }
+        return;
       }
       case Z_FIELD_ROOTS: {
         std::vector<std::string> now = parse_roots(data_.roots.text());
@@ -845,15 +1064,6 @@ class App : public WindowHandler {
     save_config();
   }
 
-  void set_llm_mode(int opt) {
-    if (state_.focus == Z_FIELD_LLM) cfg_.llm_value() = trim(data_.llm_host.text());
-    cfg_.llm = data_.llm = opt;
-    data_.llm_host.placeholder = opt == LLM_LOCAL ? "http://localhost:11434" : "nvapi-... / sk-...";
-    show_llm_value();
-    save_config();
-    start_llm_check();
-  }
-
   void set_dark(bool dark) {
     state_.dark = cfg_.dark = dark;
     save_config();
@@ -870,12 +1080,11 @@ class App : public WindowHandler {
 
     std::string& l = data_.settings_err[SS_LLM];
     l.clear();
-    if (cfg_.llm == LLM_LOCAL && !cfg_.llm_host.empty() && !starts_with(cfg_.llm_host, "http://") &&
-        !starts_with(cfg_.llm_host, "https://"))
-      l = "tiene que empezar con http://";
-    if (cfg_.llm == LLM_EXTERNAL && !cfg_.llm_key.empty() && llm_kind_from_key(cfg_.llm_key) == LlmKind::None)
-      l = "no reconozco la clave";
-    if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de conexión
+    if (!cfg_.ollama_url.empty() && !starts_with(cfg_.ollama_url, "http://") && !starts_with(cfg_.ollama_url, "https://"))
+      l = "la url de ollama tiene que empezar con http://";
+    else if (!cfg_.nvidia_key.empty() && !starts_with(cfg_.nvidia_key, "nvapi-"))
+      l = "la key de nvidia empieza con nvapi-";
+    if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de NVIDIA (Ollama tiene su "conectado")
 
     std::string& r = data_.settings_err[SS_ROOTS];
     r.clear();
@@ -1071,19 +1280,23 @@ class App : public WindowHandler {
     BrainResult result;
     int chat_uid = 0;  // a qué chat va la respuesta (aunque el usuario cambie de chat)
   };
-  // La prueba de conexión del LLM para ajustes.
+  // La prueba de conexión de los dos proveedores (ajustes y selector de modelo).
   struct LlmCheck {
     Thread thread;
     std::atomic<bool> done{false};
-    bool ok = true;
-    std::string error, model;
+    std::string url, key;                     // lo que se prueba
+    bool ollama_ok = false, nvidia_ok = true;
+    std::string ollama_err, nvidia_err;
+    std::vector<std::string> names, sizes;    // modelos de Ollama y su tamaño
   };
   static constexpr const char* kThinking = "{gris|pensando\xE2\x80\xA6 (Esc corta)}";
   std::unique_ptr<BrainJob> job_;
   std::unique_ptr<LlmCheck> check_;
   bool check_again_ = false;
   std::string llm_check_err_;
-  std::string ollama_model_;   // el que eligió la última prueba (evita preguntar en cada pedido)
+  std::vector<std::pair<std::string, std::string>> ollama_models_;  // nombre, tamaño ("4.0B")
+  std::string ollama_auto_;    // el de Ollama que se usa en automático
+  int64_t ago_tick_ = 0;       // para redibujar "hace 5 segundos"
   std::string now_desc_;       // lo que suena, para el LLM
   bool reload_pending_ = false;
   ChatStore chats_;

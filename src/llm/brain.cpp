@@ -653,59 +653,29 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   dj_fill(lib, p.tracks, res.answer);
 
   // --- D ---
-  // Con un LLM local, las listas se contestan con frases armadas: redactar cuesta varios segundos
-  // en una placa modesta y los modelos chicos inventan temas. Las preguntas sí las contesta el LLM.
+  // Las listas se contestan con frases armadas, con cualquier proveedor: los modelos chicos nombran
+  // temas que no están en la lista, y con Ollama redactar cuesta varios segundos.
+  // Las preguntas ("¿de dónde son?") sí las contesta el LLM.
   bool is_talk = mode == "about" || mode == "chat";
-  if (llm.kind == LlmKind::Ollama && !is_talk) {
+  if (!is_talk) {
     res.answer.text = template_text(lib, p, mode, rng);
     return res;
   }
   std::string facts = "Pedido: " + req.text + "\n";
-  if (mode == "about" || mode == "chat") {
-    if (!req.now_playing.empty()) facts += "Ahora suena: " + req.now_playing + "\n";
-    if (!p.artists_found.empty()) {
-      facts += "En la colección del usuario:";
-      for (const std::string& a : p.artists_found) {
-        ArtistMatch m = se.find_artist(a);
-        std::set<int> albums;
-        for (int t : m.tracks) albums.insert(lib.tracks[t].album);
-        facts += " " + a + " (" + std::to_string(albums.size()) + (albums.size() == 1 ? " disco" : " discos") + ")";
-      }
-      facts += "\n";
+  if (!req.now_playing.empty()) facts += "Ahora suena: " + req.now_playing + "\n";
+  if (!p.artists_found.empty()) {
+    facts += "En la colección del usuario:";
+    for (const std::string& a : p.artists_found) {
+      ArtistMatch m = se.find_artist(a);
+      std::set<int> albums;
+      for (int t : m.tracks) albums.insert(lib.tracks[t].album);
+      facts += " " + a + " (" + std::to_string(albums.size()) + (albums.size() == 1 ? " disco" : " discos") + ")";
     }
-  } else {
-    facts += "Temas que armé: " + std::to_string(p.tracks.size()) + "\n";
-    std::map<std::string, int> by_artist;
-    for (int t : p.tracks) by_artist[track_artist(lib, t)]++;
-    std::vector<std::pair<int, std::string>> ba;
-    for (const auto& kv : by_artist) ba.push_back({-kv.second, kv.first});
-    std::sort(ba.begin(), ba.end());
-    if (!ba.empty()) {
-      facts += "Artistas en la lista:";
-      for (size_t i = 0; i < ba.size() && i < 8; ++i) facts += (i ? ", " : " ") + ba[i].second + " (" + std::to_string(-ba[i].first) + ")";
-      facts += "\n";
-    }
-    if (!p.albums_found.empty()) facts += "Disco: " + p.albums_found[0] + "\n";
-    if (!p.genres_used.empty()) {
-      facts += "Géneros:";
-      for (size_t i = 0; i < p.genres_used.size() && i < 5; ++i) facts += (i ? ", " : " ") + p.genres_used[i];
-      facts += "\n";
-    }
-    if (!p.tracks_missing.empty()) {
-      facts += "Temas pedidos que el usuario NO tiene:";
-      for (size_t i = 0; i < p.tracks_missing.size() && i < 6; ++i) facts += (i ? ", " : " ") + p.tracks_missing[i];
-      facts += "\n";
-    }
-    if (!p.artists_missing.empty()) {
-      facts += "Artistas pedidos que el usuario NO tiene:";
-      for (size_t i = 0; i < p.artists_missing.size(); ++i) facts += (i ? ", " : " ") + p.artists_missing[i];
-      facts += "\n";
-    }
-    if (p.tracks.empty()) facts += "No encontré nada en la colección para ese pedido.\n";
+    facts += "\n";
   }
   if (!req.history.empty()) facts = "Conversación anterior:\n" + history_text(req.history) + "\n" + facts;
   LlmOptions od;
-  od.max_tokens = (mode == "about" || mode == "chat") ? 350 : 160;
+  od.max_tokens = 350;
   od.temperature = 0.7f;
   LlmReply rd = llm_chat(llm, {{"system", kAnswerPrompt}, {"user", facts}}, od, cancel);
   res.log += "D: " + std::to_string(rd.ms) + " ms " + tok(rd) + "\n";

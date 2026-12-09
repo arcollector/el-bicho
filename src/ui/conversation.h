@@ -22,13 +22,23 @@ struct Message {
   int mode = 0;                     // Tracks: 0 = reemplazar lista, 1 = encolar
   std::vector<MsgTrack> play;       // Tracks: los archivos (puede haber más que líneas mostradas)
   int64_t db_id = 0;                // fila en messages (0 = no guardado)
+  // Debajo de la última parte de cada respuesta: "ollama · qwen3 4B · hace 3 minutos".
+  std::string meta;                 // con qué se contestó ("búsqueda directa" si no hubo LLM)
+  int64_t time = 0;                 // cuándo (segundos Unix); 0 = sin hora
 
   // Calculado por Conversation::layout.
   RichText rich;
   RichLayout lay;
   float y = 0, h = 0;      // posición dentro del contenido
   float text_h = 0;        // alto del texto (en Tracks, sin la fila de modos)
+  float foot_y = -1;       // la línea de modelo y hora, relativa a y (-1 = no lleva)
 };
+
+// "hace 5 segundos", "hace 12 minutos", "hace 3 horas", "ayer 23:41", "hace 3 días", "12 nov", "12 nov 2025".
+// Los textos están todos acá, para traducirlos de una vez.
+std::string time_ago(int64_t t, int64_t now);
+// Cada cuánto cambia lo que dice time_ago(t): 1 s en el primer minuto, después 60 s.
+int time_ago_step(int64_t t, int64_t now);
 
 // Posición de texto en la conversación: mensaje + carácter.
 struct ConvoPos {
@@ -54,6 +64,8 @@ class Conversation {
   float content_height() const { return content_h_; }
   void set_view_height(float h);
   float view_height() const { return view_h_; }
+  // La hora más reciente que se muestra (para saber cada cuánto redibujar); 0 si no hay.
+  int64_t newest_time() const;
   void scroll_by(float dy);
   void scroll_to_bottom();
   bool at_bottom() const { return scroll >= content_h_ - view_h_ - 1; }

@@ -1,6 +1,6 @@
 // bicho-cli(.exe): herramientas de consola para desarrollar.
 //   bicho-cli --version
-//   bicho-cli render-mock chat[0-3]|escanear|ajustes claro|oscuro salida.png [ancho alto]
+//   bicho-cli render-mock chat[0-3]|selector|escanear|ajustes claro|oscuro salida.png [ancho alto]
 #include <sqlite3.h>
 
 #include <cctype>
@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -41,7 +42,7 @@ int usage() {
   std::fprintf(stderr,
                "uso:\n"
                "  bicho-cli --version\n"
-               "  bicho-cli render-mock chat[0-3]|escanear|ajustes claro|oscuro salida.png [ancho alto]\n"
+               "  bicho-cli render-mock chat[0-3]|selector|escanear|ajustes claro|oscuro salida.png [ancho alto]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (motor de texto, editor, selección)\n"
                "  bicho-cli bench         (chat de 300 mensajes)\n"
@@ -195,8 +196,9 @@ void selftest_scan() {
          cp437_to_utf8("\xDB\xB1 Ca\xA4" "a"));
   expect(nfo_decode("Coraz\xF3n y canci\xF3n") == "Coraz\xC3\xB3n y canci\xC3\xB3n", "nfo 1252",
          nfo_decode("Coraz\xF3n y canci\xF3n"));
-  expect(mask_key("sk-or-v1-abcdefwxyz").size() == 15 * 3 + 4 && ends_with_icase(mask_key("sk-or-v1-abcdefwxyz"), "wxyz"),
-         "clave tapada", mask_key("sk-or-v1-abcdefwxyz"));
+  std::string dots;
+  for (int i = 0; i < 10; ++i) dots += "\xE2\x80\xA2";
+  expect(mask_key("nvapi-abcdefwxyz") == "nvapi-" + dots, "clave tapada entera", mask_key("nvapi-abcdefwxyz"));
 
   // Nombres de carpeta.
   expect_folder("As_I_Lay_Dying-Shadows_Are_Security-2005-RNS", "Metalcore",
@@ -409,6 +411,53 @@ void selftest_scan() {
            "proveedor por la clave");
     expect(ollama_pick_model({"bge-m3:latest", "qwen2.5-coder:7b", "gemma3-4b:latest", "qwen3-4b:latest"}) == "qwen3-4b:latest",
            "modelo de Ollama por defecto");
+    // Nombres cortos para el selector y debajo de cada respuesta.
+    struct { const char *id, *hint, *name, *size; } md[] = {
+        {"qwen3-4b:latest", "", "qwen3", "4B"},
+        {"gemma3:4b", "", "gemma3", "4B"},
+        {"llama3.1:latest", "8.0B", "llama3.1", "8B"},
+        {"meta/llama-3.3-70b-instruct", "", "llama3.3", "70B"},
+        {"qwen/qwen2.5-32b-instruct", "", "qwen2.5", "32B"},
+        {"nvidia/nemotron-3.5-bolt-e4b", "", "nemotron3.5-bolt", "E4B"},
+        {"google/gemma-2-9b-it", "", "gemma2", "9B"},
+    };
+    for (const auto& c : md) {
+      std::string n, s;
+      model_display(c.id, c.hint, n, s);
+      expect(n == c.name && s == c.size, ("nombre corto de " + std::string(c.id)).c_str(), n + " " + s);
+    }
+    {
+      // La hora de cada respuesta.
+      int64_t now = (int64_t)std::time(nullptr);
+      std::string t1 = time_ago(now - 1, now), t5 = time_ago(now - 5, now), t12 = time_ago(now - 12 * 60, now),
+                  t3d = time_ago(now - 3 * 86400, now), told = time_ago(now - 400 * 86400, now);
+      expect(t1 == "hace 1 segundo" && t5 == "hace 5 segundos" && t12 == "hace 12 minutos" &&
+                 t3d == "hace 3 d\xC3\xAD" "as" && told.size() > 8 && std::isdigit((unsigned char)told.back()),
+             "hora relativa", t1 + " | " + t5 + " | " + t12 + " | " + t3d + " | " + told);
+      expect(time_ago_step(now - 5, now) == 1 && time_ago_step(now - 120, now) == 60, "redibujar la hora");
+    }
+    {
+      // bicho.ini de la fase 5 ([llm] modo/host/key) → formato nuevo, y la elección "proveedor:modelo".
+      std::string ini = join_path(base, "viejo.ini");
+      write_file_atomic(ini, "[llm]\nmodo = externo\nhost = http://localhost:11434\nkey = nvapi-xyz\nmodelo = meta/x\n");
+      Config cf;
+      cf.load(ini);
+      expect(cf.ollama_url == "http://localhost:11434" && cf.nvidia_key == "nvapi-xyz" && cf.llm_choice == "nvidia:meta/x",
+             "bicho.ini viejo", cf.ollama_url + " | " + cf.nvidia_key + " | " + cf.llm_choice);
+      cf.nvidia_models = {"meta/x", "nvidia/y"};
+      cf.save();
+      std::string txt;
+      read_file(ini, txt, 1 << 16);
+      expect(txt.find("modo") == std::string::npos && txt.find("modelos = meta/x; nvidia/y") != std::string::npos &&
+                 txt.find("[ollama]") != std::string::npos,
+             "bicho.ini guardado en el formato nuevo", txt);
+      LlmConfig a = llm_config(cf), b = llm_config(cf, "ollama:qwen3-4b:latest");
+      expect(a.kind == LlmKind::Nvidia && a.model == "meta/x" && b.kind == LlmKind::Ollama && b.model == "qwen3-4b:latest",
+             "elegir modelo");
+      expect(model_label(b, "") == "ollama \xC2\xB7 qwen3 4B", "etiqueta del modelo", model_label(b, ""));
+      cf.ollama_url.clear();
+      expect(llm_config(cf, "ollama:qwen3-4b:latest").kind == LlmKind::None, "Ollama sin url: sin LLM");
+    }
     std::string tt = chat_title_from("Quiero metalcore para romper las paredes, dame los mejores");
     expect(tt == "quiero metalcore para romper las", "t\xC3\xADtulo del chat", tt);
     std::string cl = brain_clean_links(
@@ -631,7 +680,10 @@ int render_mock(int argc, char** argv) {
   UiState st;
   st.focus = Z_NONE;  // sin caret, como el mock
   std::string screen = argv[2], theme = argv[3];
-  if (screen.rfind("chat", 0) == 0) {
+  bool menu = screen == "selector";  // el chat con el menú de modelos abierto
+  if (menu) {
+    st.screen = Screen::Chat;
+  } else if (screen.rfind("chat", 0) == 0) {
     st.screen = Screen::Chat;
     st.active_chat = screen.size() > 4 ? std::atoi(screen.c_str() + 4) : 0;
   } else if (screen == "escanear") st.screen = Screen::Scan;
@@ -651,6 +703,7 @@ int render_mock(int argc, char** argv) {
   }
   AppData data;
   demo_fill(data, ui);
+  data.models.open = menu;
   Canvas cv;
   cv.resize(w, h);
   ui.draw(cv, st, data);
@@ -831,22 +884,20 @@ bool take_flag(std::vector<std::string>& args, const char* name) {
   return false;
 }
 
-// El LLM: el de bicho.ini, o --host http://... / --key nvapi-..., y --modelo.
+// El LLM: el de bicho.ini, o --host http://... / --key nvapi-..., y --modelo
+// (un nombre, o "ollama:..." / "nvidia:..." para elegir entre los de bicho.ini).
 LlmConfig cli_llm(std::vector<std::string>& args) {
   Config cfg;
   cfg.load(join_path(data_dir(), "bicho.ini"));
   std::string host = take_opt(args, "--host"), key = take_opt(args, "--key"), model = take_opt(args, "--modelo");
-  if (!host.empty()) {
-    cfg.llm = LLM_LOCAL;
-    cfg.llm_host = host;
-  }
-  if (!key.empty()) {
-    cfg.llm = LLM_EXTERNAL;
-    cfg.llm_key = key;
-  }
   std::string ca = take_opt(args, "--ca");
   if (!ca.empty()) https_set_ca_file(ca);
-  return llm_config(cfg, model);
+  if (!host.empty()) return llm_make(LlmKind::Ollama, host, model);
+  if (!key.empty()) return llm_make(llm_kind_from_key(key), key, model);
+  if (starts_with(model, "ollama:") || starts_with(model, "nvidia:")) return llm_config(cfg, model);
+  LlmConfig c = llm_config(cfg);
+  if (!model.empty()) c.model = model;
+  return c;
 }
 
 int cmd_models(std::vector<std::string> args) {
@@ -910,6 +961,7 @@ int cmd_chats(std::vector<std::string> args) {
     for (const Message& m : ms) {
       if (m.kind == Message::Tracks) std::printf("    [lista de %d temas, %s]\n", (int)m.play.size(), m.mode ? "encolar" : "reemplazar");
       else std::printf("    %s %s\n", m.kind == Message::User ? ">" : " ", m.src.c_str());
+      if (!m.meta.empty()) std::printf("      {%s}\n", m.meta.c_str());
     }
   }
   return 0;

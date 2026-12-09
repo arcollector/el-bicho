@@ -50,14 +50,19 @@ void demo_fill(AppData& d, const Ui& ui) {
   c0.add(user("Quiero metalcore para romper las paredes, dame los mejores temas de As I Lay Dying."));
   c0.add(bicho("Arm\xC3\xA9 5 cl\xC3\xA1sicos sin intros lentas. No ten\xC3\xA9s The Powerless Rise, "
                "as\xC3\xAD que Parallels qued\xC3\xB3 afuera. Ya suena en Winamp."));
-  c0.add(tracks({"01 94 Hours \xE2\x80\x94 As I Lay Dying 03:11", "02 Confined \xE2\x80\x94 As I Lay Dying 03:12",
-                 "03 Through Struggle \xE2\x80\x94 As I Lay Dying 03:58",
-                 "04 Nothing Left \xE2\x80\x94 As I Lay Dying 03:43",
-                 "05 The Sound of Truth \xE2\x80\x94 As I Lay Dying 04:20"}));
+  Message t0 = tracks({"01 94 Hours \xE2\x80\x94 As I Lay Dying 03:11", "02 Confined \xE2\x80\x94 As I Lay Dying 03:12",
+                       "03 Through Struggle \xE2\x80\x94 As I Lay Dying 03:58",
+                       "04 Nothing Left \xE2\x80\x94 As I Lay Dying 03:43",
+                       "05 The Sound of Truth \xE2\x80\x94 As I Lay Dying 04:20"});
+  // En el mock la hora es fija (en el programa es "hace 3 minutos"): va entera en meta, sin time.
+  t0.meta = "ollama \xC2\xB7 qwen3 4B \xC2\xB7 23:41";
+  c0.add(t0);
   c0.add(user("Che, alto tema el que est\xC3\xA1 sonando, \xC2\xBF" "de d\xC3\xB3nde son estos forros?"));
-  c0.add(bicho("Icon of Evil: death metal de Wroc\xC5\x82" "aw, Polonia (2011, antes se llamaban Evil). Sacado de tu "
-               "carpeta y del .nfo de Locust Worship. Ten\xC3\xA9s dos discos m\xC3\xA1s de ellos y Vader / "
-               "Decapitated."));
+  Message b0 = bicho("Icon of Evil: death metal de Wroc\xC5\x82" "aw, Polonia (2011, antes se llamaban Evil). Sacado de tu "
+                     "carpeta y del .nfo de Locust Worship. Ten\xC3\xA9s dos discos m\xC3\xA1s de ellos y Vader / "
+                     "Decapitated.");
+  b0.meta = "nvidia \xC2\xB7 qwen2.5 32B \xC2\xB7 23:44";
+  c0.add(b0);
 
   // 1: formato mezclado, links y colores en medio de la frase.
   d.chats[1].title = "d\xC3\xAD" "a de lluvia / katatonia";
@@ -102,16 +107,36 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   d.prompt.placeholder = "pedile algo al bicho...";
   field(d.folder, ui.mono_md, "");
   field(d.player_path, ui.mono_sm, "");
-  field(d.llm_host, ui.mono_sm, "");
+  field(d.ollama_url, ui.mono_sm, "");
+  d.ollama_url.placeholder = "http://localhost:11434";
   field(d.roots, ui.mono_sm, "");
+  field(d.nvidia_key, ui.mono_sm, "");
+  d.nvidia_key.placeholder = "nvapi-...";
+  field(d.nvidia_add, ui.mono_sm, "");
+  d.nvidia_add.placeholder = "escribir nombre del modelo y enter...";
 }
 
 static void demo_fields(AppData& d, const Ui& ui) {
   ui_fields_init(d, ui);
   d.folder.set_text("C:\\Musica\\Grind");
   d.player_path.set_text("C:\\Program Files\\Winamp\\winamp.exe");
-  d.llm_host.set_text("http://192.168.1.40:11434");
+  d.ollama_url.set_text("http://192.168.1.40:11434");
+  d.ollama = Probe::Ok;
+  std::string dots;
+  for (int i = 0; i < 24; ++i) dots += "\xE2\x80\xA2";
+  d.nvidia_key.set_text("nvapi-" + dots);
+  d.nvidia_models = {"qwen/qwen2.5-32b-instruct", "meta/llama-3.3-70b-instruct"};
   d.roots.set_text("C:\\Musica; D:\\Flac_Under");
+  d.server = "http://192.168.1.50:8096 \xC2\xB7 api_key";
+
+  // El selector de modelo del mock.
+  ModelPicker& mp = d.models;
+  mp.groups = {{"ollama", {{"ollama:qwen3:4b", "qwen3", "4B"}, {"ollama:gemma3:9b", "gemma3", "9B"},
+                           {"ollama:llama3.1:8b", "llama3.1", "8B"}}},
+               {"nvidia", {{"nvidia:qwen/qwen2.5-32b-instruct", "qwen2.5", "32B"},
+                           {"nvidia:meta/llama-3.3-70b-instruct", "llama3.3", "70B"}}}};
+  mp.choice = "ollama:qwen3:4b";
+  mp.label = "qwen3 4B";
 
   // Lo que suena en el mock.
   d.now.title = "Icon of Evil — Locust Worship";

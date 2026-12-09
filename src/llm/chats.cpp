@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS messages(
   role TEXT NOT NULL,            -- 'user' | 'bicho' | 'lista'
   text TEXT,
   tracks_json TEXT,              -- 'lista': {"lines":[...],"play":[{"p":..,"t":..,"d":..}],"mode":0}
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  meta TEXT                      -- con qué se contestó: "ollama · qwen3 4B", "búsqueda directa"
 );
 CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id, id);
 )SQL";
@@ -84,6 +85,16 @@ bool ChatStore::open(const std::string& db_path, std::string* err) {
     if (err) *err = db_.error();
     return false;
   }
+  // Bases de antes de la columna meta.
+  bool has_meta = false;
+  {
+    Q q(db_.raw(), "PRAGMA table_info(messages)");
+    while (q && q.step_row()) has_meta = has_meta || q.col_text(1) == "meta";
+  }
+  if (!has_meta && !db_.exec("ALTER TABLE messages ADD COLUMN meta TEXT")) {
+    if (err) *err = db_.error();
+    return false;
+  }
   return true;
 }
 
@@ -123,13 +134,15 @@ bool ChatStore::remove(int64_t chat) {
 
 bool ChatStore::add(int64_t chat, Message& m) {
   if (!db_.is_open() || !chat) return false;
-  Q q(db_.raw(), "INSERT INTO messages(chat_id, role, text, tracks_json, created_at) VALUES(?, ?, ?, ?, ?)");
+  Q q(db_.raw(), "INSERT INTO messages(chat_id, role, text, tracks_json, created_at, meta) VALUES(?, ?, ?, ?, ?, ?)");
   if (!q) return false;
+  if (!m.time) m.time = now_s();
   q.i64(1, chat);
   q.text(2, m.kind == Message::User ? "user" : m.kind == Message::Bicho ? "bicho" : "lista");
   q.text(3, m.kind == Message::Tracks ? "" : m.src);
   if (m.kind == Message::Tracks) q.text(4, tracks_to_json(m));
-  q.i64(5, now_s());
+  q.i64(5, m.time);
+  if (!m.meta.empty()) q.text(6, m.meta);
   if (!q.run()) return false;
   m.db_id = sqlite3_last_insert_rowid(db_.raw());
   Q u(db_.raw(), "UPDATE chats SET updated_at = ? WHERE id = ?");
@@ -158,12 +171,14 @@ bool ChatStore::set_mode(int64_t msg_id, int mode) {
 
 std::vector<Message> ChatStore::load(int64_t chat) {
   std::vector<Message> out;
-  Q q(db_.raw(), "SELECT id, role, text, tracks_json FROM messages WHERE chat_id = ? ORDER BY id");
+  Q q(db_.raw(), "SELECT id, role, text, tracks_json, created_at, meta FROM messages WHERE chat_id = ? ORDER BY id");
   if (!q) return out;
   q.i64(1, chat);
   while (q.step_row()) {
     Message m;
     m.db_id = q.col_i64(0);
+    m.time = q.col_i64(4);
+    m.meta = q.col_text(5);
     std::string role = q.col_text(1);
     if (role == "user") m.kind = Message::User;
     else if (role == "lista") m.kind = Message::Tracks;

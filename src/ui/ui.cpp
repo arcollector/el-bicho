@@ -87,8 +87,24 @@ TextEdit* AppData::field(int zone) {
     case Z_PROMPT: return &prompt;
     case Z_FIELD_FOLDER: return &folder;
     case Z_FIELD_PLAYER: return &player_path;
-    case Z_FIELD_LLM: return &llm_host;
+    case Z_FIELD_OLLAMA: return &ollama_url;
     case Z_FIELD_ROOTS: return &roots;
+    case Z_FIELD_NVKEY: return &nvidia_key;
+    case Z_FIELD_NVADD: return &nvidia_add;
+  }
+  return nullptr;
+}
+
+int ModelPicker::count() const {
+  int n = 0;
+  for (const ModelGroup& g : groups) n += (int)g.items.size();
+  return n;
+}
+
+const ModelItem* ModelPicker::item(int flat) const {
+  for (const ModelGroup& g : groups) {
+    if (flat < (int)g.items.size()) return flat >= 0 ? &g.items[flat] : nullptr;
+    flat -= (int)g.items.size();
   }
   return nullptr;
 }

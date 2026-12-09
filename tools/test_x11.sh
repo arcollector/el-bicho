@@ -139,9 +139,11 @@ kill $APP; wait $APP 2>/dev/null
 #    bicho.db y está al volver a abrir. Ollama del host: BICHO_OLLAMA o host.docker.internal.
 OLLAMA=${BICHO_OLLAMA:-http://host.docker.internal:11434}
 INI=$XDG_CONFIG_HOME/bicho/bicho.ini
+HAVE_OLLAMA=0
 if $OUT/linux/bicho-cli modelos --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
-  sed -i "s|^host = .*|host = $OLLAMA|" "$INI"
-  grep -q "qwen3-4b:latest" /tmp/modelos.txt && sed -i "s|^host = .*|&\nmodelo = qwen3-4b:latest|" "$INI"
+  HAVE_OLLAMA=1
+  sed -i "s|^url = .*|url = $OLLAMA|" "$INI"
+  grep -q "qwen3-4b:latest" /tmp/modelos.txt && sed -i "s|^modelo = .*|modelo = ollama:qwen3-4b:latest|" "$INI"
   REQ="dame grindcore"
   echo "--    con Ollama en $OLLAMA"
 else
@@ -173,7 +175,41 @@ $OUT/linux/bicho &
 APP=$!
 sleep 1.5
 shot 9_reabierto
+[ $HAVE_OLLAMA = 1 ] && check "modelo y hora debajo de la respuesta" \
+  "$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{ollama · ')" "1"
+
+# 10. El selector de modelo (al lado del prompt): clic, flecha abajo y Enter cambia [llm] modelo.
+#     La ventana mide 1000x700: el botón queda a la derecha del prompt, abajo de todo.
+if [ $HAVE_OLLAMA = 1 ]; then
+  before=$(grep '^modelo =' "$INI")
+  eval "$(xdotool getwindowgeometry --shell "$(xdotool search --class bicho | head -1)")"
+  mv_to 890 656; xdotool click 1
+  sleep 0.5
+  shot 10_selector
+  xdotool key Down Return
+  sleep 0.5
+  after=$(grep '^modelo =' "$INI")
+  [ "$before" != "$after" ] && check "elegir otro modelo" ok ok || check "elegir otro modelo" "$after" "distinto de $before"
+fi
 kill $APP; wait $APP 2>/dev/null
+
+# 11. NVIDIA, si la clave viene en el entorno (NVIDIA_KEY; nunca en este archivo).
+if [ -n "${NVIDIA_KEY:-}" ]; then
+  echo "--    con NVIDIA"
+  sed -i "s|^key = .*|key = $NVIDIA_KEY|; s|^modelos = .*|modelos = nvidia/nemotron-3.5-bolt-e4b|; s|^modelo = .*|modelo = nvidia:nvidia/nemotron-3.5-bolt-e4b|" "$INI"
+  $OUT/linux/bicho &
+  APP=$!
+  sleep 1.5
+  xdotool type --delay 10 "dame grindcore"
+  xdotool key Return
+  for i in $(seq 1 60); do
+    $OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q '{nvidia · nemotron3.5-bolt E4B}' && break
+    sleep 1
+  done
+  shot 11_nvidia
+  check "pedido con NVIDIA" "$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{nvidia · nemotron3.5-bolt E4B}')" "1"
+  kill $APP; wait $APP 2>/dev/null
+fi
 kill $XVFB
 rm -rf "$FAKE"
 echo "$fails fallas"

@@ -2,13 +2,57 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <ctime>
 
 #include "ui/markup.h"
 #include "ui/ui.h"
 
 namespace {
 
-constexpr float MD = 16, XL = 32, SM = 8;
+// Medianoche (hora local) del día de `t`.
+int64_t local_midnight(int64_t t) {
+  std::time_t tt = (std::time_t)t;
+  std::tm tm = *std::localtime(&tt);  // solo desde el hilo de la ventana
+  tm.tm_hour = tm.tm_min = tm.tm_sec = 0;
+  tm.tm_isdst = -1;
+  return (int64_t)std::mktime(&tm);
+}
+
+std::string plural(int64_t n, const char* one, const char* many) {
+  return "hace " + std::to_string(n) + " " + (n == 1 ? one : many);
+}
+
+}  // namespace
+
+std::string time_ago(int64_t t, int64_t now) {
+  int64_t d = std::max<int64_t>(1, now - t);
+  if (d < 60) return plural(d, "segundo", "segundos");
+  if (d < 3600) return plural(d / 60, "minuto", "minutos");
+  // Días de calendario (no de 24 horas): ayer a la noche es "ayer" aunque hayan pasado 2 horas.
+  int64_t days = (int64_t)std::llround((local_midnight(now) - local_midnight(t)) / 86400.0);
+  std::time_t tt = (std::time_t)t;
+  std::tm tm = *std::localtime(&tt);
+  if (days <= 0) return plural(d / 3600, "hora", "horas");
+  char buf[32];
+  if (days == 1) {
+    std::snprintf(buf, sizeof buf, "ayer %02d:%02d", tm.tm_hour, tm.tm_min);
+    return buf;
+  }
+  if (days < 7) return plural(days, "d\xC3\xAD" "a", "d\xC3\xAD" "as");
+  static const char* kMonths[] = {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"};
+  std::time_t nn = (std::time_t)now;
+  int this_year = std::localtime(&nn)->tm_year;
+  if (tm.tm_year == this_year) std::snprintf(buf, sizeof buf, "%d %s", tm.tm_mday, kMonths[tm.tm_mon]);
+  else std::snprintf(buf, sizeof buf, "%d %s %d", tm.tm_mday, kMonths[tm.tm_mon], tm.tm_year + 1900);
+  return buf;
+}
+
+int time_ago_step(int64_t t, int64_t now) { return now - t < 60 ? 1 : 60; }
+
+namespace {
+
+constexpr float MD = 16, XL = 32, SM = 8, XS = 4;
 constexpr float kTrackLine = 20;  // mono-sm (16) + gap-1 (4) entre temas
 constexpr float kModesH = 16;
 constexpr float kWheelStep = 48;  // píxeles por muesca de la rueda
@@ -93,6 +137,14 @@ void Conversation::layout(const Ui& ui, float width) {
         m.h = m.text_h + MD + kModesH;
         break;
     }
+    // Modelo y hora, debajo de la última parte de cada respuesta (gap-md después de los modos,
+    // gap-xs pegado al texto).
+    m.foot_y = -1;
+    bool last_of_answer = m.kind != Message::User && (i + 1 == msgs.size() || msgs[i + 1].kind == Message::User);
+    if (last_of_answer && (!m.meta.empty() || m.time != 0)) {
+      m.foot_y = m.h + (m.kind == Message::Tracks ? MD : XS);
+      m.h = m.foot_y + 16;
+    }
     if (i > 0) y += gap_between(msgs[i - 1], m);
     m.y = y;
     y += m.h;
@@ -107,6 +159,13 @@ void Conversation::set_view_height(float h) {
   view_h_ = h;
   if (stick) scroll = 1e9f;
   clamp_scroll();
+}
+
+int64_t Conversation::newest_time() const {
+  int64_t t = 0;
+  for (const Message& m : msgs)
+    if (m.foot_y >= 0) t = std::max(t, m.time);
+  return t;
 }
 
 void Conversation::clamp_scroll() { scroll = std::clamp(scroll, 0.0f, std::max(0.0f, content_h_ - view_h_)); }
@@ -229,6 +288,7 @@ std::string Conversation::selected_text() const {
 
 void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int zone_base) const {
   cv.push_clip(view);
+  int64_t now = (int64_t)std::time(nullptr);
   ConvoPos a = std::min(anchor, caret), b = std::max(anchor, caret);
   float x = (float)view.x;
   for (int k = 0; k < (int)msgs.size(); ++k) {
@@ -255,6 +315,12 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       float my = top + m.text_h + MD;
       float bl = std::round(baseline_for(ui.mono_sm, my));
       ui.draw_modes(cv, th, x, bl, {kModes[0], kModes[1]}, m.mode, false, hover_zone, zone_base + 2 * k);
+    }
+    if (m.foot_y >= 0) {
+      std::string f = m.meta;
+      if (m.time) f += (f.empty() ? "" : " \xC2\xB7 ") + time_ago(m.time, now);
+      float bl = std::round(baseline_for(ui.mono_sm, top + m.foot_y));
+      draw_text(cv, ui.mono_sm, x, bl, f, Ink{th.text2, 1.0f, th.text_lut});
     }
   }
 

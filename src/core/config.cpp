@@ -24,20 +24,17 @@ std::string default_player_path(int player) {
 }
 
 std::string mask_key(const std::string& key) {
-  size_t n = 0, i = 0;
+  if (key.empty()) return key;
+  // El prefijo ("nvapi-") dice qué clave es y no es secreto; el resto va tapado.
+  size_t dash = key.find('-');
+  std::string out = dash != std::string::npos && dash < 10 ? key.substr(0, dash + 1) : "";
+  size_t n = 0, i = out.size();
   while (i < key.size()) {
     utf8_next(key, i);
     ++n;
   }
-  if (n <= 4) return key;
-  std::string out;
-  for (size_t k = 0; k < n - 4 && k < 24; ++k) out += "\xE2\x80\xA2";  // •
-  size_t cut = key.size();
-  for (int k = 0; k < 4; ++k) {
-    do --cut;
-    while (cut > 0 && ((unsigned char)key[cut] & 0xC0) == 0x80);
-  }
-  return out + key.substr(cut);
+  for (size_t k = 0; k < n && k < 24; ++k) out += "\xE2\x80\xA2";  // •
+  return out;
 }
 
 std::vector<std::string> parse_roots(const std::string& s) {
@@ -80,10 +77,19 @@ bool Config::load(const std::string& path) {
   std::string w = ini_.get("reproductor", "winamp"), a = ini_.get("reproductor", "audacious");
   if (!w.empty()) player_path[PLAYER_WINAMP] = w;
   if (!a.empty()) player_path[PLAYER_AUDACIOUS] = a;
-  llm = ini_.get("llm", "modo") == "externo" ? LLM_EXTERNAL : LLM_LOCAL;
-  llm_host = ini_.get("llm", "host");
-  llm_key = ini_.get("llm", "key");
-  llm_model = trim(ini_.get("llm", "modelo"));
+  // El LLM. Lo viejo ([llm] modo / host / key, de la fase 5) vale si no está lo nuevo.
+  bool old_external = ini_.get("llm", "modo") == "externo";
+  std::string old_key = trim(ini_.get("llm", "key"));
+  ollama_url = trim(ini_.has("ollama", "url") ? ini_.get("ollama", "url") : ini_.get("llm", "host"));
+  nvidia_key = trim(ini_.get("nvidia", "key"));
+  if (!ini_.has("nvidia", "key") && starts_with(old_key, "nvapi-")) nvidia_key = old_key;
+  nvidia_models.clear();
+  for (const std::string& m : split(ini_.get("nvidia", "modelos"), ';'))
+    if (!trim(m).empty()) nvidia_models.push_back(trim(m));
+  llm_choice = trim(ini_.get("llm", "modelo"));
+  if (!llm_choice.empty() && !starts_with(llm_choice, "ollama:") && !starts_with(llm_choice, "nvidia:"))
+    llm_choice = (old_external && !nvidia_key.empty() ? "nvidia:" : "ollama:") + llm_choice;  // modelo a mano, viejo
+  if (llm_choice.empty() && old_external && !nvidia_key.empty()) llm_choice = "nvidia:";
   roots = parse_roots(ini_.get("carpetas", "raices"));
   return true;
 }
@@ -96,9 +102,13 @@ bool Config::save() const {
   ini_.set("reproductor", "usar", player == PLAYER_WINAMP ? "winamp" : "audacious");
   ini_.set("reproductor", "winamp", player_path[PLAYER_WINAMP]);
   ini_.set("reproductor", "audacious", player_path[PLAYER_AUDACIOUS]);
-  ini_.set("llm", "modo", llm == LLM_EXTERNAL ? "externo" : "local");
-  ini_.set("llm", "host", llm_host);
-  ini_.set("llm", "key", llm_key);
+  ini_.set("ollama", "url", ollama_url);
+  ini_.set("nvidia", "key", nvidia_key);
+  std::string models;
+  for (const std::string& m : nvidia_models) models += (models.empty() ? "" : "; ") + m;
+  ini_.set("nvidia", "modelos", models);
+  ini_.set("llm", "modelo", llm_choice);
+  for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato viejo
   ini_.set("carpetas", "raices", join_roots(roots));
   return write_file_atomic(path_, ini_.serialize());
 }

@@ -6,27 +6,29 @@
 #include "core/ini.h"
 
 enum PlayerKind { PLAYER_WINAMP = 0, PLAYER_AUDACIOUS = 1 };
-enum LlmMode { LLM_LOCAL = 0, LLM_EXTERNAL = 1 };
 
+// Los dos proveedores se configuran a la vez; el modelo se elige al lado del prompt.
+//   [ollama] url = http://localhost:11434
+//   [nvidia] key = nvapi-...
+//   [nvidia] modelos = meta/llama-3.3-70b-instruct; nvidia/nemotron-3.5-bolt-e4b
+//   [llm] modelo = ollama:qwen3-4b:latest   (o nvidia:meta/...; vacío = automático)
+// Los bicho.ini viejos ([llm] modo / host / key) se leen y se pasan al formato nuevo al guardar.
 struct Config {
   bool dark = false;
   int scan_mode = 1;            // 0 = todo el hdd, 1 = la carpeta de "folder:"
   std::string folder;           // última carpeta escaneada a mano
   int player = 0;               // PlayerKind
   std::string player_path[2];   // una ruta por reproductor
-  int llm = LLM_LOCAL;          // LlmMode
-  std::string llm_host;         // local / red: http://192.168.1.40:11434
-  std::string llm_key;          // externo: la clave
-  std::string llm_model;        // [llm] modelo = ... (opcional; solo a mano en el ini)
+  std::string ollama_url;
+  std::string nvidia_key;
+  std::vector<std::string> nvidia_models;
+  std::string llm_choice;       // "ollama:<modelo>" | "nvidia:<modelo>" | "" (automático)
   std::vector<std::string> roots;
 
   // Lee el archivo. Si no existe deja los valores por defecto y devuelve true.
   bool load(const std::string& path);
   bool save() const;
   const std::string& path() const { return path_; }
-
-  // Lo que se muestra en el campo "host / key:" según el modo.
-  std::string& llm_value() { return llm == LLM_LOCAL ? llm_host : llm_key; }
 
  private:
   std::string path_;
@@ -35,7 +37,7 @@ struct Config {
 
 // Ruta por defecto del reproductor en este sistema (busca winamp.exe en Archivos de programa).
 std::string default_player_path(int player);
-// "sk-or-v1-abcd...wxyz" → "••••••••••wxyz" (en pantalla la clave va tapada).
+// "nvapi-abcd...wxyz" → "nvapi-••••••••••••" (en pantalla la clave va tapada entera, salvo el prefijo).
 std::string mask_key(const std::string& key);
 // "C:\Musica; D:\Flac_Under" ↔ lista.
 std::vector<std::string> parse_roots(const std::string& s);

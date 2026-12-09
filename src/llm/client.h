@@ -18,10 +18,21 @@ struct LlmConfig {
   int timeout_ms = 120000;
 };
 
-// Sale de bicho.ini: [llm] modo, host, key y modelo (opcional, sin lugar en ajustes todavía).
-LlmConfig llm_config(const Config& cfg, const std::string& model_override = "");
+// La conexión para un modelo elegido ("ollama:qwen3-4b:latest", "nvidia:meta/llama-3.3-70b-instruct").
+// Vacío = el de bicho.ini; si ahí tampoco hay: Ollama si tiene url, si no NVIDIA si tiene clave.
+// Sin nada configurado devuelve kind None (búsqueda directa).
+LlmConfig llm_config(const Config& cfg, const std::string& choice = "");
+// Directo, sin bicho.ini (bicho-cli --host / --key): para Ollama `where` es la url, si no la clave.
+LlmConfig llm_make(LlmKind kind, const std::string& where, const std::string& model);
 const char* llm_kind_name(LlmKind k);   // "Ollama", "NVIDIA", ...
+const char* llm_kind_id(LlmKind k);     // "ollama", "nvidia", ... (el prefijo de la elección)
 LlmKind llm_kind_from_key(const std::string& key);
+
+// Nombre corto para mostrar: "qwen3-4b:latest" → "qwen3" y "4B"; "meta/llama-3.3-70b-instruct" →
+// "llama3.3" y "70B". `size_hint` es el tamaño que informa Ollama ("4.0B") si el nombre no lo dice.
+void model_display(const std::string& id, const std::string& size_hint, std::string& name, std::string& size);
+// "ollama · qwen3 4B": lo que va debajo de cada respuesta.
+std::string model_label(const LlmConfig& c, const std::string& size_hint = "");
 
 struct LlmMsg {
   std::string role;     // "system" | "user" | "assistant"
@@ -48,7 +59,11 @@ LlmReply llm_chat(LlmConfig& cfg, const std::vector<LlmMsg>& msgs, const LlmOpti
                   const std::atomic<bool>* cancel = nullptr);
 
 // Modelos disponibles (Ollama: los instalados; los otros: /v1/models). Para elegir y para "no responde".
-bool llm_models(const LlmConfig& cfg, std::vector<std::string>& out, std::string* err, int timeout_ms = 8000);
+// `sizes` (opcional): el tamaño que informa Ollama de cada uno ("4.0B"), vacío en los otros.
+bool llm_models(const LlmConfig& cfg, std::vector<std::string>& out, std::string* err, int timeout_ms = 8000,
+                std::vector<std::string>* sizes = nullptr);
 
 // De los modelos de Ollama, el que se usa si no se eligió ninguno.
 std::string ollama_pick_model(const std::vector<std::string>& names);
+// Los que no sirven para charlar (embeddings, código, imágenes): no van al selector.
+bool ollama_is_chat_model(const std::string& name);

@@ -233,7 +233,7 @@ if ($r.Code -ne 0) {
   # El ini entero de nuevo: agregar otra sección [llm] al final no sirve (vale la primera).
   Guest-Kill
   Guest-Run ("(echo [general]& echo folder = C:\bicho\muestra& echo [reproductor]& echo usar = winamp& " +
-    "echo winamp = $winamp& echo [llm]& echo modo = local& echo host = $ollama& echo modelo = $model& " +
+    "echo winamp = $winamp& echo [ollama]& echo url = $ollama& echo [llm]& echo modelo = ollama:$model& " +
     "echo [carpetas]& echo raices = C:\bicho\muestra)> C:\bicho\bicho.ini") 30000 | Out-Null
   # La ventana sigue en el último chat (el de la prueba de play): se cuenta desde ahí.
   $n = 0
@@ -264,7 +264,7 @@ if ($r.Code -ne 0) {
     $png = Shot "bicho_cerebro"
     $r = Guest-Run "C:\bicho\bicho-cli.exe chats -v --db C:\bicho\bicho.db" 30000
     $txt = $r.Out -join "`n"
-    if ($txt -match 'Quiero metalcore' -and $txt -notmatch 'No encontr\S+ nada parecido') { Ok "chat guardado: $png"; $r.Out | ForEach-Object { Write-Host "      $_" } }
+    if ($txt -match 'Quiero metalcore' -and $txt -notmatch 'No encontr\S+ nada parecido' -and $txt -match '\{ollama \S+ qwen3 4B\}') { Ok "chat guardado: $png"; $r.Out | ForEach-Object { Write-Host "      $_" } }
     else { Fail "chat guardado ($png)" $r.Out }
   }
   Guest-Kill

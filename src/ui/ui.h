@@ -22,19 +22,28 @@ enum ZoneId {
   Z_PAUSE,
   Z_LINK,          // texto clickeable genérico
   Z_SCAN_STATUS,   // "escaneando… 54%" en la barra de reproducción
+  Z_OLLAMA_CHECK,  // "✓ conectado ⟳" en ajustes: probar de nuevo
+  Z_MODEL_PICK,    // "qwen3 4B ⌄" al lado del prompt
+  Z_MODEL_MENU,    // el menú desplegado (fondo: los clics no pasan a lo de abajo)
+  Z_SETTINGS_VIEW, // el contenido de ajustes (rueda)
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
-  Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_ROOTS
+  Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
   Z_FIELD_PLAYER,
-  Z_FIELD_LLM,
+  Z_FIELD_OLLAMA,
   Z_FIELD_ROOTS,
+  Z_FIELD_NVKEY,
+  Z_FIELD_NVADD,   // "+ escribir nombre del modelo y enter..."
+  Z_FIELD_LAST = Z_FIELD_NVADD,
   Z_MODES = 400,         // Z_MODES + 10 * grupo + opción
+  Z_NV_DEL = 500,        // Z_NV_DEL + i: la × del modelo i de NVIDIA
+  Z_MODEL_OPT = 600,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
   Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
 };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_LLM, MG_THEME };
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_THEME };
 
-inline bool is_field_zone(int z) { return z >= Z_PROMPT && z <= Z_FIELD_ROOTS; }
+inline bool is_field_zone(int z) { return z >= Z_PROMPT && z <= Z_FIELD_LAST; }
 
 struct Zone {
   Rect r;
@@ -65,6 +74,30 @@ struct NowView {
 
 enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_COUNT };
 
+// El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA) como un <optgroup>.
+struct ModelItem {
+  std::string choice;      // "ollama:qwen3-4b:latest"; vacío = renglón informativo (no se elige)
+  std::string name, size;  // "qwen3", "4B"
+};
+struct ModelGroup {
+  std::string title;       // "ollama"
+  std::vector<ModelItem> items;
+};
+struct ModelPicker {
+  std::vector<ModelGroup> groups;
+  std::string choice;      // el elegido
+  std::string label;       // lo que dice el botón: "qwen3 4B"
+  bool open = false;
+  int hot = -1;            // opción resaltada (índice plano entre todas las opciones)
+  float scroll = 0;        // si el menú no entra arriba del prompt
+  bool follow = false;     // en el próximo cuadro, scroll hasta que se vea la opción resaltada
+  int count() const;
+  const ModelItem* item(int flat) const;
+};
+
+// Estado de la prueba de conexión con Ollama, para "✓ conectado ⟳".
+enum class Probe { None, Checking, Ok, Error };
+
 struct ChatData {
   int64_t id = 0;        // fila en chats (0 = todavía no se guardó)
   int uid = 0;           // identificador mientras la ventana está abierta
@@ -77,8 +110,13 @@ struct ChatData {
 // muestra (demo.cpp); más adelante sale de la base de datos y del LLM.
 struct AppData {
   std::vector<ChatData> chats;
-  TextEdit prompt, folder, player_path, llm_host, roots;
-  int scan_mode = 1, player = 0, llm = 0;
+  TextEdit prompt, folder, player_path, ollama_url, roots, nvidia_key, nvidia_add;
+  int scan_mode = 1, player = 0, source = 0;
+  std::vector<std::string> nvidia_models;  // la lista de ajustes, con su ×
+  std::string server;                      // "server:" de la fuente (jellyfin...: todavía no)
+  Probe ollama = Probe::None;
+  ModelPicker models;
+  float settings_scroll = 0;               // ajustes no entra en 800x600
   ScanView scan;
   NowView now;
   std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes

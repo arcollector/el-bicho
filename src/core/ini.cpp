@@ -54,6 +54,20 @@ int Ini::get_int(const std::string& section, const std::string& key, int def) co
   return end && *end == 0 ? (int)n : def;
 }
 
+bool Ini::has(const std::string& section, const std::string& key) const {
+  for (const Line& l : lines_)
+    if (l.section == section && l.key == key) return true;
+  return false;
+}
+
+void Ini::remove(const std::string& section, const std::string& key) {
+  for (size_t i = 0; i < lines_.size(); ++i)
+    if (lines_[i].section == section && lines_[i].key == key) {
+      lines_.erase(lines_.begin() + i);
+      return;
+    }
+}
+
 void Ini::set(const std::string& section, const std::string& key, const std::string& value) {
   int last_in_section = -1;
   bool header = false;

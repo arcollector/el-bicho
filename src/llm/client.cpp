@@ -91,34 +91,134 @@ LlmKind llm_kind_from_key(const std::string& key) {
   return LlmKind::None;
 }
 
-LlmConfig llm_config(const Config& cfg, const std::string& model_override) {
-  LlmConfig c;
-  c.model = !model_override.empty() ? model_override : cfg.llm_model;
-  if (cfg.llm == LLM_LOCAL) {
-    if (cfg.llm_host.empty()) return c;  // sin LLM: búsqueda directa
-    c.kind = LlmKind::Ollama;
-    c.base = strip_slash(cfg.llm_host);
-    return c;
+const char* llm_kind_id(LlmKind k) {
+  switch (k) {
+    case LlmKind::Ollama: return "ollama";
+    case LlmKind::Nvidia: return "nvidia";
+    case LlmKind::OpenAI: return "openai";
+    case LlmKind::Anthropic: return "anthropic";
+    default: return "";
   }
-  c.key = cfg.llm_key;
-  c.kind = llm_kind_from_key(cfg.llm_key);
-  switch (c.kind) {
+}
+
+LlmConfig llm_make(LlmKind kind, const std::string& where, const std::string& model) {
+  LlmConfig c;
+  c.kind = kind;
+  c.model = model;
+  switch (kind) {
+    case LlmKind::Ollama:
+      c.base = strip_slash(where);
+      break;
     case LlmKind::Nvidia:
+      c.key = where;
       c.base = "https://integrate.api.nvidia.com";
       if (c.model.empty()) c.model = "meta/llama-3.3-70b-instruct";
       break;
     case LlmKind::OpenAI:
+      c.key = where;
       c.base = "https://api.openai.com";
       if (c.model.empty()) c.model = "gpt-4.1-mini";
       break;
     case LlmKind::Anthropic:
+      c.key = where;
       c.base = "https://api.anthropic.com";
       if (c.model.empty()) c.model = "claude-haiku-5-5";
       break;
     default:
       break;
   }
+  if (where.empty()) c.kind = LlmKind::None;
   return c;
+}
+
+LlmConfig llm_config(const Config& cfg, const std::string& choice_in) {
+  std::string choice = choice_in.empty() ? cfg.llm_choice : choice_in;
+  if (starts_with(choice, "ollama:")) return llm_make(LlmKind::Ollama, cfg.ollama_url, choice.substr(7));
+  if (starts_with(choice, "nvidia:")) {
+    std::string m = choice.substr(7);
+    if (m.empty() && !cfg.nvidia_models.empty()) m = cfg.nvidia_models[0];
+    return llm_make(LlmKind::Nvidia, cfg.nvidia_key, m);
+  }
+  // Automático: el local primero.
+  if (!cfg.ollama_url.empty()) return llm_make(LlmKind::Ollama, cfg.ollama_url, "");
+  if (!cfg.nvidia_key.empty())
+    return llm_make(LlmKind::Nvidia, cfg.nvidia_key, cfg.nvidia_models.empty() ? "" : cfg.nvidia_models[0]);
+  return LlmConfig();
+}
+
+void model_display(const std::string& id, const std::string& size_hint, std::string& name, std::string& size) {
+  std::string s = id;
+  size_t slash = s.rfind('/');
+  if (slash != std::string::npos) s = s.substr(slash + 1);  // "meta/llama-3.3-70b-instruct"
+  std::string tag;
+  size_t colon = s.find(':');
+  if (colon != std::string::npos) {
+    tag = s.substr(colon + 1);
+    s = s.substr(0, colon);
+  }
+  // Un pedazo como "4b", "70B", "1.5b", "e4b" o "8x7b" es el tamaño.
+  auto is_size = [](const std::string& t) {
+    std::string l = lower_ascii(t);
+    if (l.size() < 2 || l.back() != 'b') return false;
+    size_t i = l[0] == 'e' ? 1 : 0;
+    bool digit = false;
+    for (; i + 1 < l.size(); ++i) {
+      char c = l[i];
+      if (c >= '0' && c <= '9') digit = true;
+      else if (c != '.' && c != 'x') return false;
+    }
+    return digit;
+  };
+  static const char* kNoise[] = {"instruct", "it", "chat", "latest", "preview", "hf"};
+  std::vector<std::string> keep;
+  size.clear();
+  for (const std::string& t : split(s, '-')) {
+    if (t.empty()) continue;
+    if (size.empty() && is_size(t)) {
+      size = t;
+      continue;
+    }
+    bool noise = false;
+    for (const char* n : kNoise) noise = noise || lower_ascii(t) == n;
+    if (!noise) keep.push_back(t);
+  }
+  if (size.empty()) {
+    for (const std::string& t : split(tag, '-'))
+      if (is_size(t)) {
+        size = t;
+        break;
+      }
+  }
+  if (size.empty() && !size_hint.empty()) {
+    size = size_hint;  // "4.0B" → "4B"
+    size_t dot = size.find(".0");
+    if (dot != std::string::npos && dot + 2 < size.size() && (size[dot + 2] < '0' || size[dot + 2] > '9'))
+      size.erase(dot, 2);
+  }
+  for (char& c : size)
+    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');  // "e4b" → "E4B"
+  // "llama-3.3" → "llama3.3": la versión pegada al nombre, como lo escribe todo el mundo.
+  name.clear();
+  for (size_t i = 0; i < keep.size(); ++i) {
+    bool glue = i > 0 && !keep[i].empty() && keep[i][0] >= '0' && keep[i][0] <= '9' && !keep[i - 1].empty() &&
+                !(keep[i - 1].back() >= '0' && keep[i - 1].back() <= '9');
+    name += (i == 0 || glue ? "" : "-") + keep[i];
+  }
+  if (name.empty()) name = s;
+}
+
+std::string model_label(const LlmConfig& c, const std::string& size_hint) {
+  if (c.kind == LlmKind::None) return "";
+  std::string name, size;
+  model_display(c.model, size_hint, name, size);
+  return std::string(llm_kind_id(c.kind)) + " \xC2\xB7 " + name + (size.empty() ? "" : " " + size);
+}
+
+bool ollama_is_chat_model(const std::string& name) {
+  std::string l = lower_ascii(name);
+  return l.find("embed") == std::string::npos && l.find("bge") == std::string::npos &&
+         l.find("coder") == std::string::npos && l.find("image") == std::string::npos &&
+         l.find("-vl") == std::string::npos && l.find("vision") == std::string::npos;
 }
 
 std::string ollama_pick_model(const std::vector<std::string>& names) {
@@ -126,11 +226,7 @@ std::string ollama_pick_model(const std::vector<std::string>& names) {
   int best_score = -1;
   for (const std::string& n : names) {
     std::string l = lower_ascii(n);
-    // Los que no sirven para charlar.
-    if (l.find("embed") != std::string::npos || l.find("bge") != std::string::npos ||
-        l.find("coder") != std::string::npos || l.find("image") != std::string::npos ||
-        l.find("-vl") != std::string::npos || l.find("vision") != std::string::npos)
-      continue;
+    if (!ollama_is_chat_model(n)) continue;
     int s = 1;
     if (l.find("qwen3") != std::string::npos) s = 30;
     else if (l.find("qwen") != std::string::npos) s = 20;
@@ -144,8 +240,10 @@ std::string ollama_pick_model(const std::vector<std::string>& names) {
   return best;
 }
 
-bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* err, int timeout_ms) {
+bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* err, int timeout_ms,
+                std::vector<std::string>* sizes) {
   out.clear();
+  if (sizes) sizes->clear();
   if (c.kind == LlmKind::None) {
     if (err) *err = "no hay LLM configurado";
     return false;
@@ -177,9 +275,13 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
       bool chat = caps.size() == 0;
       for (size_t k = 0; k < caps.size(); ++k)
         if (caps[k].str() == "completion") chat = true;
-      if (chat) out.push_back(m["name"].str());
+      if (chat) {
+        out.push_back(m["name"].str());
+        if (sizes) sizes->push_back(m["details"]["parameter_size"].str());
+      }
     } else {
       out.push_back(m["id"].str());
+      if (sizes) sizes->push_back("");
     }
   }
   return true;
