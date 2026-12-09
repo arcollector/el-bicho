@@ -21,7 +21,10 @@ ICONS = {
     "album": 0xE019,
     "check": 0xE668,
     "close": 0xE5CD,
+    "content_copy": 0xE14D,
     "crop_square": 0xE3C6,
+    "delete": 0xE92E,
+    "edit": 0xF097,
     "expand_less": 0xE5CE,
     "expand_more": 0xE5CF,
     "pause": 0xE034,
@@ -30,6 +33,8 @@ ICONS = {
     "remove": 0xE15B,
     "skip_next": 0xE044,
     "skip_previous": 0xE045,
+    "speed": 0xE9E4,
+    "toll": 0xE8E0,
 }
 
 

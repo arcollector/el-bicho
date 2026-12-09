@@ -25,6 +25,8 @@ struct Message {
   // Debajo de la última parte de cada respuesta: "ollama · qwen3 4B · hace 3 minutos".
   std::string meta;                 // con qué se contestó ("búsqueda directa" si no hubo LLM)
   int64_t time = 0;                 // cuándo (segundos Unix); 0 = sin hora
+  int tokens = 0;                   // tokens que generó el LLM (0 = no hubo LLM o no los informó)
+  double gen_ms = 0;                // cuánto tardó en generarlos: tokens / gen_ms = tok/s
 
   // Calculado por Conversation::layout.
   RichText rich;
@@ -37,6 +39,11 @@ struct Message {
 // "hace 5 segundos", "hace 12 minutos", "hace 3 horas", "ayer 23:41", "hace 3 días", "12 nov", "12 nov 2025".
 // Los textos están todos acá, para traducirlos de una vez.
 std::string time_ago(int64_t t, int64_t now);
+// "48 tok/s", "4,8 tok/s"; vacío si no hay datos.
+std::string tok_rate(int tokens, double gen_ms);
+
+// Los íconos del pie de cada respuesta: copiar la respuesta, editar el pedido y rehacerlo, borrar los dos.
+enum FootAction { FOOT_COPY, FOOT_EDIT, FOOT_DELETE, FOOT_ACTIONS };
 
 // Posición de texto en la conversación: mensaje + carácter.
 struct ConvoPos {
@@ -78,11 +85,18 @@ class Conversation {
   void mouse_down(float x, float y, int clicks, bool shift);
   void mouse_drag(float x, float y);
   void select_all();
+  // Para los íconos del pie: el pedido de la respuesta k (-1 si no hay), su última parte y su texto.
+  int request_of(int k) const;
+  int answer_end(int k) const;
+  std::string answer_text(int k) const;
+
   bool has_selection() const { return anchor != caret; }
   std::string selected_text() const;
 
-  // Dibuja en `view` (en píxeles de la ventana). `zone_base` + 2*msg + item: zonas de los modos.
-  void draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int zone_base) const;
+  // Dibuja en `view` (en píxeles de la ventana). `zone_base` + 2*msg + item: zonas de los modos;
+  // `act_base` + FOOT_ACTIONS*msg + acción: los íconos del pie.
+  void draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int zone_base,
+            int act_base) const;
 
  private:
   void clamp_scroll();

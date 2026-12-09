@@ -24,7 +24,51 @@ std::string plural(int64_t n, const char* one, const char* many) {
   return "hace " + std::string(n == 1 ? one : std::to_string(n) + " " + many);
 }
 
+// Íconos del pie de cada respuesta (Material Symbols, assets/gen/icons.ttf).
+constexpr uint32_t kFootIcons[FOOT_ACTIONS] = {0xE14D /* content_copy */, 0xF097 /* edit */, 0xE92E /* delete */};
+constexpr uint32_t ICON_SPEED = 0xE9E4, ICON_TOLL = 0xE8E0;
+constexpr int kFootIcon = 16, kFootIconGap = 8, kFootGap = 16, kFootStatGap = 12;
+
 }  // namespace
+
+std::string tok_rate(int tokens, double gen_ms) {
+  if (tokens <= 0 || gen_ms <= 0) return "";
+  double r = tokens / (gen_ms / 1000.0);
+  char buf[32];
+  // Con coma decimal por debajo de 10 ("4,8 tok/s"); arriba, entero ("48 tok/s").
+  if (r < 9.95) {
+    std::snprintf(buf, sizeof buf, "%.1f tok/s", r);
+    for (char* p = buf; *p; ++p)
+      if (*p == '.') *p = ',';
+  } else {
+    std::snprintf(buf, sizeof buf, "%.0f tok/s", r);
+  }
+  return buf;
+}
+
+int Conversation::request_of(int k) const {
+  for (int i = std::min(k, (int)msgs.size() - 1); i >= 0; --i)
+    if (msgs[i].kind == Message::User) return i;
+  return -1;
+}
+
+int Conversation::answer_end(int k) const {
+  int i = k;
+  while (i + 1 < (int)msgs.size() && msgs[i + 1].kind != Message::User) ++i;
+  return i;
+}
+
+std::string Conversation::answer_text(int k) const {
+  int from = request_of(k) + 1, to = answer_end(k);
+  std::string out;
+  for (int i = from; i <= to && i < (int)msgs.size(); ++i) {
+    const Message& m = msgs[i];
+    if (m.kind == Message::User) continue;
+    if (!out.empty()) out += "\n\n";
+    out += m.lay.slice(m.rich.text, 0, m.lay.chars());
+  }
+  return out;
+}
 
 std::string time_ago(int64_t t, int64_t now) {
   int64_t d = std::max<int64_t>(1, now - t);
@@ -285,7 +329,8 @@ std::string Conversation::selected_text() const {
 
 // --- Dibujo ------------------------------------------------------------------------
 
-void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int zone_base) const {
+void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int zone_base,
+                        int act_base) const {
   cv.push_clip(view);
   int64_t now = (int64_t)std::time(nullptr);
   ConvoPos a = std::min(anchor, caret), b = std::max(anchor, caret);
@@ -316,10 +361,43 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       ui.draw_modes(cv, th, x, bl, {kModes[0], kModes[1]}, m.mode, false, hover_zone, zone_base + 2 * k);
     }
     if (m.foot_y >= 0) {
+      // Copiar · editar el pedido · borrar, después "ollama · qwen3 4B · hace un instante" y, si hubo LLM,
+      // "⏲ 48 tok/s  ◎ 824 tokens". Todo en una línea de 16, en gris (los íconos se oscurecen con el mouse).
+      float fy = top + m.foot_y;
+      float fx = x;
+      for (int a = 0; a < FOOT_ACTIONS; ++a) {
+        int zone = act_base + FOOT_ACTIONS * k + a;
+        Rect box{(int)std::round(fx), (int)std::round(fy), kFootIcon, kFootIcon};
+        const Glyph& g = ui.icon_14.font->glyph(kFootIcons[a], ui.icon_14.size, 0);
+        if (!g.bmp.empty())
+          cv.blend_mask(box.x + (box.w - g.w + 1) / 2, box.y + (box.h - g.h + 1) / 2, g.bmp.data(), g.w, g.h, g.w,
+                        hover_zone == zone ? th.text : th.text2, 1.0f);
+        Rect hit = Rect{box.x - 2, box.y - 2, box.w + 4, box.h + 4}.intersect(view);
+        if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, zone);
+        fx += kFootIcon + kFootIconGap;
+      }
+      fx += kFootGap - kFootIconGap;
       std::string f = m.meta;
       if (m.time) f += (f.empty() ? "" : " \xC2\xB7 ") + time_ago(m.time, now);
-      float bl = std::round(baseline_for(ui.mono_sm, top + m.foot_y));
-      draw_text(cv, ui.mono_sm, x, bl, f, Ink{th.text2, 1.0f, th.text_lut});
+      float bl = std::round(baseline_for(ui.mono_sm, fy));
+      Ink ink{th.text2, 1.0f, th.text_lut};
+      fx += draw_text(cv, ui.mono_sm, fx, bl, f, ink);
+      std::string rate = tok_rate(m.tokens, m.gen_ms);
+      if (!rate.empty()) {
+        std::string count = std::to_string(m.tokens) + " tokens";
+        float need = 2 * (kFootStatGap + 12 + XS) + text_width(ui.mono_sm, rate) + text_width(ui.mono_sm, count);
+        if (fx + need <= x + width_) {  // si no entra, solo modelo y hora
+          for (int s = 0; s < 2; ++s) {
+            fx += kFootStatGap;
+            const Glyph& g = ui.icon_12.font->glyph(s ? ICON_TOLL : ICON_SPEED, ui.icon_12.size, 0);
+            if (!g.bmp.empty())
+              cv.blend_mask((int)std::round(fx) + (12 - g.w + 1) / 2, (int)std::round(fy) + (16 - g.h + 1) / 2,
+                            g.bmp.data(), g.w, g.h, g.w, th.text2, 1.0f);
+            fx += 12 + XS;
+            fx += draw_text(cv, ui.mono_sm, fx, bl, s ? count : rate, ink);
+          }
+        }
+      }
     }
   }
 

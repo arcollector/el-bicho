@@ -46,6 +46,7 @@ struct LlmReply {
   std::string model;     // el que contestó
   int ms = 0;
   int tokens_in = 0, tokens_out = 0;  // si el servidor los informa
+  double gen_ms = 0;                  // generando la respuesta (Ollama: eval_duration; si no, = ms)
   bool cancelled = false;
 };
 

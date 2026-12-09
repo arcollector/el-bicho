@@ -208,6 +208,11 @@ struct Painter {
     float py = m.bottom() - ph;
     float line_y = py - MD - 1;
     hline((int)x, (int)line_y, (int)w, th.line);
+    // Editando un pedido: el aviso va sobre la raya, a la derecha.
+    if (!d.prompt_note.empty()) {
+      float nw = text_width(ui.mono_sm, d.prompt_note);
+      text(ui.mono_sm, x + w - nw, line_y - XS - 16, d.prompt_note, th.accent);
+    }
     text(ui.mono_md, x, py + (24 - 18) / 2.0f, ">", th.text2);
     field(Z_PROMPT, ex, py, fw);
 
@@ -226,7 +231,7 @@ struct Painter {
       c.set_view_height((float)view.h);
       // La zona de la conversación va abajo de las de los modos que dibuja.
       ui.add_zone(view, Z_CONVO);
-      c.draw(cv, ui, th, view, st.hover, Z_TRACK_MODES);
+      c.draw(cv, ui, th, view, st.hover, Z_TRACK_MODES, Z_MSG_ACT);
     }
     if (mp.open) model_menu(x + w, pick_y, (float)kBarH + MD);
   }

@@ -186,12 +186,41 @@ shot 8_chat
 kill $APP; wait $APP 2>/dev/null
 check "chat guardado" "$($OUT/linux/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1)" "$REQ · 6 mensajes"
 $OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
-$OUT/linux/bicho &
+ZONAS=/tmp/zonas
+BICHO_ZONAS=$ZONAS $OUT/linux/bicho &
 APP=$!
 sleep 1.5
 shot 9_reabierto
 [ $HAVE_OLLAMA = 1 ] && check "modelo y hora debajo de la respuesta" \
   "$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{ollama · ')" "1"
+[ $HAVE_OLLAMA = 1 ] && check "tok/s y tokens de la respuesta" \
+  "$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9,]+ tok/s, [0-9]+ tokens')" "1"
+
+# 9b. Los íconos del pie de la última respuesta: copiar, editar el pedido (se rehace) y borrar.
+#     Las zonas salen de BICHO_ZONAS: Z_MSG_ACT (1000000) + 3 * mensaje + acción (0 copiar, 1 editar, 2 borrar).
+foot() {  # foot <acción>: centro del ícono en la última respuesta
+  awk -v a=$1 '$1 >= 1000000 && ($1 - 1000000) % 3 == a { if ($1 > best) { best = $1; x = int($2 + $4 / 2); y = int($3 + $5 / 2) } }
+               END { print x, y }' $ZONAS
+}
+click_foot() { set -- $(foot $1); mv_to $1 $2; xdotool click 1; }
+msgs() { $OUT/linux/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | sed 's/.* · //'; }
+eval "$(xdotool getwindowgeometry --shell "$(xdotool search --class bicho | head -1)")"
+click_foot 0
+sleep 0.3
+check "copiar la respuesta (texto y lista)" "$(xclip -o -selection clipboard 2>/dev/null | grep -c 'Terror Rises')" "2"
+click_foot 1
+sleep 0.3
+xdotool key End
+xdotool type --delay 10 " ya"
+xdotool key Return
+for i in $(seq 1 30); do $OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && break; sleep 0.5; done
+sleep 0.5
+shot 9b_editado
+check "editar el pedido y rehacerlo" "$(msgs) / $($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '> Poneme Terror Rises')" \
+  "6 mensajes / 1"
+click_foot 2
+sleep 0.5
+check "borrar pedido y respuesta" "$(msgs)" "3 mensajes"
 
 # 10. El selector de modelo (al lado del prompt): clic, flecha abajo y Enter cambia [llm] modelo.
 #     La ventana mide 1000x700: el botón queda a la derecha del prompt, abajo de todo.

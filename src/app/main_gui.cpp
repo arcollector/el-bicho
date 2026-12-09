@@ -135,12 +135,26 @@ class App : public WindowHandler {
       window_set_dark(native_dark_);
     }
     ui_.draw(canvas_, state_, data_);
+    dump_zones();
     return canvas_;
   }
 
 
  private:
   // --- Ayudas -----------------------------------------------------------------
+
+  // Solo para las pruebas (tools/test_x11.sh): con BICHO_ZONAS=archivo, cada cuadro deja ahí sus zonas
+  // clickeables ("id x y w h" por línea), para hacer clic en lo que no tiene lugar fijo (el pie de una
+  // respuesta depende del largo de la conversación).
+  void dump_zones() {
+    static const char* path = std::getenv("BICHO_ZONAS");
+    if (!path || !*path) return;
+    std::string out;
+    for (const Zone& z : ui_.zones())
+      out += std::to_string(z.id) + " " + std::to_string(z.r.x) + " " + std::to_string(z.r.y) + " " +
+             std::to_string(z.r.w) + " " + std::to_string(z.r.h) + "\n";
+    write_file_atomic(path, out);
+  }
 
   Conversation* convo() {
     if (state_.screen != Screen::Chat) return nullptr;
@@ -407,6 +421,8 @@ class App : public WindowHandler {
     } else if (z >= Z_PLAY && z <= Z_NEXT) {
       PlayerCmd cmd = z == Z_PLAY ? PlayerCmd::Play : z == Z_PAUSE ? PlayerCmd::Pause : z == Z_PREV ? PlayerCmd::Prev : PlayerCmd::Next;
       monitor_.command(cmd);
+    } else if (z >= Z_MSG_ACT) {
+      msg_action((z - Z_MSG_ACT) / FOOT_ACTIONS, (z - Z_MSG_ACT) % FOOT_ACTIONS);
     } else if (z >= Z_TRACK_MODES) {
       // "reemplazar lista / encolar" debajo de una lista: se la manda al reproductor.
       int msg = (z - Z_TRACK_MODES) / 2, opt = (z - Z_TRACK_MODES) % 2;
@@ -439,6 +455,7 @@ class App : public WindowHandler {
   }
 
   void open_chat(int i) {
+    if (i != state_.active_chat) cancel_edit();
     state_.screen = Screen::Chat;
     state_.active_chat = i;
     ensure_loaded(i);
@@ -489,6 +506,11 @@ class App : public WindowHandler {
     // "¿sacar D:\Flac_Under del índice? Enter / Esc"
     if (!data_.roots_confirm.empty() && (e.key == KEY_ENTER || e.key == KEY_ESC)) {
       confirm_remove_roots(e.key == KEY_ENTER);
+      return;
+    }
+    // Esc editando un pedido: se deja como estaba.
+    if (e.key == KEY_ESC && edit_from_ >= 0 && state_.screen == Screen::Chat) {
+      cancel_edit();
       return;
     }
     // Esc con el bicho pensando lo corta (si el prompt está vacío; si no, Esc borra lo escrito).
@@ -615,6 +637,54 @@ class App : public WindowHandler {
     data_.prompt.set_text(history_[p]);
   }
 
+  // Los íconos del pie de la respuesta k: copiarla, editar su pedido (vuelve al prompt; al mandarlo se
+  // rehace desde ahí) o borrar el pedido con su respuesta.
+  void msg_action(int k, int action) {
+    Conversation* c = convo();
+    if (!c || k < 0 || k >= (int)c->msgs.size()) return;
+    if (action == FOOT_COPY) {
+      clipboard_set(c->answer_text(k));
+      return;
+    }
+    if (job_) return;  // pensando: no se toca la conversación hasta que conteste
+    ChatData& chat = data_.chats[state_.active_chat];
+    int req = c->request_of(k);
+    if (action == FOOT_EDIT) {
+      if (req < 0) return;
+      edit_chat_uid_ = chat.uid;
+      edit_from_ = req;
+      data_.prompt.set_text(c->msgs[req].src);
+      data_.prompt_note = "editando el pedido \xC2\xB7 esc cancela";
+      set_focus(Z_PROMPT);
+      return;
+    }
+    // Borrar: el pedido y todas las partes de su respuesta.
+    int from = req >= 0 ? req : k, to = c->answer_end(k);
+    remove_messages(chat, from, to);
+    cancel_edit();
+  }
+
+  // Saca los mensajes [from, to] del chat y de la base.
+  void remove_messages(ChatData& chat, int from, int to) {
+    Conversation& c = chat.convo;
+    to = std::min(to, (int)c.msgs.size() - 1);
+    if (from < 0 || from > to) return;
+    std::vector<int64_t> ids;
+    for (int i = from; i <= to; ++i) ids.push_back(c.msgs[i].db_id);
+    if (!demo_) chats_.remove_messages(ids);
+    for (int i = to; i >= from; --i) c.remove(i);
+    window_invalidate();
+  }
+
+  void cancel_edit() {
+    if (edit_from_ < 0) return;
+    edit_from_ = -1;
+    edit_chat_uid_ = 0;
+    data_.prompt_note.clear();
+    data_.prompt.set_text("");
+    window_invalidate();
+  }
+
   void send_prompt() {
     std::string t = data_.prompt.text();
     while (!t.empty() && (t.back() == ' ' || t.back() == '\n')) t.pop_back();
@@ -623,7 +693,17 @@ class App : public WindowHandler {
     Conversation* c = convo();
     if (!c) return;
     ChatData& chat = data_.chats[state_.active_chat];
-    if (c->msgs.empty()) chat.title = chat_title_from(t);
+    // Editando un pedido: se rehace desde ahí (se borra ese pedido y todo lo que vino después).
+    if (edit_from_ >= 0) {
+      if (edit_chat_uid_ == chat.uid) remove_messages(chat, edit_from_, (int)c->msgs.size() - 1);
+      edit_from_ = -1;
+      edit_chat_uid_ = 0;
+      data_.prompt_note.clear();
+    }
+    if (c->msgs.empty()) {
+      chat.title = chat_title_from(t);
+      if (chat.id && !demo_) chats_.rename(chat.id, chat.title);
+    }
 
     // Lo anterior del chat, para que entienda "¿y algo más tranqui?".
     BrainRequest req;
@@ -698,7 +778,7 @@ class App : public WindowHandler {
           c.add(e);
         }
         if (r.has_control) monitor_.command(r.control);
-        deliver(*chat, r.answer, meta);
+        deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms);
       }
       c.scroll_to_bottom();
     }
@@ -707,7 +787,8 @@ class App : public WindowHandler {
   }
 
   // La respuesta y su lista en el chat (guardadas), y a sonar. La última parte lleva el modelo y la hora.
-  void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta) {
+  // `tokens` / `gen_ms`: lo que generó el LLM (para "48 tok/s · 824 tokens").
+  void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta, int tokens = 0, double gen_ms = 0) {
     int64_t now = (int64_t)std::time(nullptr);
     Message b;
     b.kind = Message::Bicho;
@@ -718,7 +799,11 @@ class App : public WindowHandler {
       else b.src += " " + player_error(err);
     }
     b.time = now;
-    if (a.lines.empty()) b.meta = meta;
+    if (a.lines.empty()) {
+      b.meta = meta;
+      b.tokens = tokens;
+      b.gen_ms = gen_ms;
+    }
     save_message(chat, b);
     chat.convo.add(b);
     if (!a.lines.empty()) {
@@ -729,6 +814,8 @@ class App : public WindowHandler {
       tm.mode = 0;
       tm.time = now;
       tm.meta = meta;
+      tm.tokens = tokens;
+      tm.gen_ms = gen_ms;
       save_message(chat, tm);
       chat.convo.add(tm);
     }
@@ -1331,6 +1418,8 @@ class App : public WindowHandler {
   ChatStore chats_;
   bool demo_ = false;
   int uid_seq_ = 0;
+  int edit_from_ = -1;      // editando: índice del pedido en la conversación (-1 = no)
+  int edit_chat_uid_ = 0;   // en qué chat
 
   Library lib_;
   Searcher searcher_;

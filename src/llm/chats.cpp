@@ -2,6 +2,7 @@
 
 #include <sqlite3.h>
 
+#include <algorithm>
 #include <ctime>
 
 #include "core/json.h"
@@ -23,7 +24,9 @@ CREATE TABLE IF NOT EXISTS messages(
   text TEXT,
   tracks_json TEXT,              -- 'lista': {"lines":[...],"play":[{"p":..,"t":..,"d":..}],"mode":0}
   created_at INTEGER NOT NULL,
-  meta TEXT                      -- con qué se contestó: "ollama · qwen3 4B", "búsqueda directa"
+  meta TEXT,                     -- con qué se contestó: "ollama · qwen3 4B", "búsqueda directa"
+  tokens INTEGER,                -- tokens que generó el LLM para esta respuesta (sumando todos los pasos)
+  gen_ms REAL                    -- cuánto tardó en generarlos (para los tok/s)
 );
 CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id, id);
 )SQL";
@@ -85,15 +88,20 @@ bool ChatStore::open(const std::string& db_path, std::string* err) {
     if (err) *err = db_.error();
     return false;
   }
-  // Bases de antes de la columna meta.
-  bool has_meta = false;
+  // Bases viejas: agregar las columnas que no tienen.
+  std::vector<std::string> cols;
   {
     Q q(db_.raw(), "PRAGMA table_info(messages)");
-    while (q && q.step_row()) has_meta = has_meta || q.col_text(1) == "meta";
+    while (q && q.step_row()) cols.push_back(q.col_text(1));
   }
-  if (!has_meta && !db_.exec("ALTER TABLE messages ADD COLUMN meta TEXT")) {
-    if (err) *err = db_.error();
-    return false;
+  const char* add[][2] = {{"meta", "TEXT"}, {"tokens", "INTEGER"}, {"gen_ms", "REAL"}};
+  for (const auto& c : add) {
+    if (std::find(cols.begin(), cols.end(), c[0]) != cols.end()) continue;
+    std::string sql = std::string("ALTER TABLE messages ADD COLUMN ") + c[0] + " " + c[1];
+    if (!db_.exec(sql.c_str())) {
+      if (err) *err = db_.error();
+      return false;
+    }
   }
   return true;
 }
@@ -134,7 +142,9 @@ bool ChatStore::remove(int64_t chat) {
 
 bool ChatStore::add(int64_t chat, Message& m) {
   if (!db_.is_open() || !chat) return false;
-  Q q(db_.raw(), "INSERT INTO messages(chat_id, role, text, tracks_json, created_at, meta) VALUES(?, ?, ?, ?, ?, ?)");
+  Q q(db_.raw(),
+      "INSERT INTO messages(chat_id, role, text, tracks_json, created_at, meta, tokens, gen_ms) "
+      "VALUES(?, ?, ?, ?, ?, ?, ?, ?)");
   if (!q) return false;
   if (!m.time) m.time = now_s();
   q.i64(1, chat);
@@ -143,6 +153,10 @@ bool ChatStore::add(int64_t chat, Message& m) {
   if (m.kind == Message::Tracks) q.text(4, tracks_to_json(m));
   q.i64(5, m.time);
   if (!m.meta.empty()) q.text(6, m.meta);
+  if (m.tokens > 0) {
+    q.i64(7, m.tokens);
+    sqlite3_bind_double(q.s, 8, m.gen_ms);
+  }
   if (!q.run()) return false;
   m.db_id = sqlite3_last_insert_rowid(db_.raw());
   Q u(db_.raw(), "UPDATE chats SET updated_at = ? WHERE id = ?");
@@ -152,6 +166,19 @@ bool ChatStore::add(int64_t chat, Message& m) {
     u.run();
   }
   return true;
+}
+
+bool ChatStore::remove_messages(const std::vector<int64_t>& ids) {
+  if (!db_.is_open()) return false;
+  bool ok = true;
+  for (int64_t id : ids) {
+    if (!id) continue;
+    Q q(db_.raw(), "DELETE FROM messages WHERE id = ?");
+    if (!q) return false;
+    q.i64(1, id);
+    ok = q.run() && ok;
+  }
+  return ok;
 }
 
 bool ChatStore::set_mode(int64_t msg_id, int mode) {
@@ -171,7 +198,8 @@ bool ChatStore::set_mode(int64_t msg_id, int mode) {
 
 std::vector<Message> ChatStore::load(int64_t chat) {
   std::vector<Message> out;
-  Q q(db_.raw(), "SELECT id, role, text, tracks_json, created_at, meta FROM messages WHERE chat_id = ? ORDER BY id");
+  Q q(db_.raw(),
+      "SELECT id, role, text, tracks_json, created_at, meta, tokens, gen_ms FROM messages WHERE chat_id = ? ORDER BY id");
   if (!q) return out;
   q.i64(1, chat);
   while (q.step_row()) {
@@ -179,6 +207,8 @@ std::vector<Message> ChatStore::load(int64_t chat) {
     m.db_id = q.col_i64(0);
     m.time = q.col_i64(4);
     m.meta = q.col_text(5);
+    m.tokens = (int)q.col_i64(6);
+    m.gen_ms = sqlite3_column_double(q.s, 7);
     std::string role = q.col_text(1);
     if (role == "user") m.kind = Message::User;
     else if (role == "lista") m.kind = Message::Tracks;

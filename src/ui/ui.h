@@ -41,6 +41,7 @@ enum ZoneId {
   Z_NV_DEL = 500,        // Z_NV_DEL + i: la × del modelo i de NVIDIA
   Z_MODEL_OPT = 600,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
   Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
+  Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
 };
 
 enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_THEME };
@@ -115,6 +116,7 @@ struct ChatData {
 struct AppData {
   std::vector<ChatData> chats;
   TextEdit prompt, folder, player_path, ollama_url, roots, nvidia_key, nvidia_add;
+  std::string prompt_note;  // arriba a la derecha del prompt: "editando el pedido · esc cancela"
   int scan_mode = 1, player = 0, source = 0;
   std::vector<std::string> nvidia_models;  // la lista de ajustes, con su ×
   std::string server;                      // "server:" de la fuente (jellyfin...: todavía no)

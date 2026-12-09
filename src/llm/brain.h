@@ -30,6 +30,9 @@ struct BrainResult {
   bool has_control = false;
   PlayerCmd control = PlayerCmd::Play;
   std::string log;            // paso a paso, con tiempos y el JSON (bicho-cli pedir -v)
+  // Sumado de todas las llamadas al LLM del pedido (para "5 tok/s · 824 tokens" debajo de la respuesta).
+  int tokens_in = 0, tokens_out = 0;
+  double gen_ms = 0;
 };
 
 BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se, const BrainRequest& req,

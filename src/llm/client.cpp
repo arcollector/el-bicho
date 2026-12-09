@@ -400,6 +400,9 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
       rep.tokens_in = u.has("prompt_tokens") ? u["prompt_tokens"].integer() : u["input_tokens"].integer();
       rep.tokens_out = u.has("completion_tokens") ? u["completion_tokens"].integer() : u["output_tokens"].integer();
     }
+    // Tiempo generando (para los tok/s): Ollama lo informa sin contar la carga ni el prompt; los otros,
+    // lo que tardó el pedido entero.
+    rep.gen_ms = c.kind == LlmKind::Ollama && j.has("eval_duration") ? j["eval_duration"].num() / 1e6 : rep.ms;
     if (c.kind == LlmKind::Ollama) {}
     else if (c.kind == LlmKind::Anthropic) text = j["content"][0]["text"].str();
     else text = j["choices"][0]["message"]["content"].str();

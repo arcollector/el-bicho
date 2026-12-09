@@ -150,9 +150,16 @@ std::string tok(const LlmReply& r) {
   return "(" + std::to_string(r.tokens_in) + " \xE2\x86\x92 " + std::to_string(r.tokens_out) + " tokens)";
 }
 
+void add_usage(BrainResult& res, const LlmReply& r) {
+  if (!r.ok) return;
+  res.tokens_in += r.tokens_in;
+  res.tokens_out += r.tokens_out;
+  res.gen_ms += r.gen_ms;
+}
+
 // Paso C: el LLM elige de una lista numerada. Devuelve índices dentro de `items`.
 std::vector<int> llm_pick(LlmConfig& llm, const std::string& request, const std::vector<std::string>& items,
-                          size_t want, const std::string& what, const std::atomic<bool>* cancel, std::string& log,
+                          size_t want, const std::string& what, const std::atomic<bool>* cancel, BrainResult& res,
                           bool* failed) {
   std::string list;
   for (size_t i = 0; i < items.size(); ++i) list += std::to_string(i + 1) + ". " + items[i] + "\n";
@@ -165,7 +172,8 @@ std::vector<int> llm_pick(LlmConfig& llm, const std::string& request, const std:
   o.max_tokens = 400;
   o.temperature = 0.4f;
   LlmReply r = llm_chat(llm, msgs, o, cancel);
-  log += "C: " + std::to_string(r.ms) + " ms " + tok(r) + " " + (r.ok ? r.text : "error: " + r.error) + "\n";
+  add_usage(res, r);
+  res.log += "C: " + std::to_string(r.ms) + " ms " + tok(r) + " " + (r.ok ? r.text : "error: " + r.error) + "\n";
   std::vector<int> out;
   Json j;
   if (!r.ok || !Json::parse_loose(r.text, j)) {
@@ -418,6 +426,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   oa.max_tokens = 700;
   oa.temperature = 0.2f;
   LlmReply ra = llm_chat(llm, {{"system", kIntentPrompt}, {"user", user}}, oa, cancel);
+  add_usage(res, ra);
   res.log += "modelo: " + llm.model + "\nA: " + std::to_string(ra.ms) + " ms " + tok(ra) + "\n";
   if (ra.cancelled) {
     res.cancelled = true;
@@ -543,7 +552,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       for (int t : uniq) items.push_back(track_label(lib, t) + " [" + lib.albums[lib.tracks[t].album].album + "]");
       bool failed = false;
       std::vector<int> pick = llm_pick(llm, "los temas más conocidos y mejores de esos artistas (" + req.text + ")",
-                                       items, want, "temas", cancel, res.log, &failed);
+                                       items, want, "temas", cancel, res, &failed);
       if (cancel && cancel->load()) {
         res.cancelled = true;
         return res;
@@ -602,7 +611,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
         items.push_back(a.artist + kDash + a.album + " (" + (a.genre.empty() ? "?" : a.genre) +
                         (a.year ? ", " + std::to_string(a.year) : "") + ")");
       }
-      std::vector<int> pick = llm_pick(llm, req.text, items, 8, "discos", cancel, res.log, &failed);
+      std::vector<int> pick = llm_pick(llm, req.text, items, 8, "discos", cancel, res, &failed);
       if (cancel && cancel->load()) {
         res.cancelled = true;
         return res;
@@ -614,7 +623,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       std::vector<int> sample = diverse_pick(lib, pool, kMaxPickList, rng, 3);
       std::vector<std::string> items;
       for (int t : sample) items.push_back(track_label(lib, t) + " [" + lib.albums[lib.tracks[t].album].genre + "]");
-      std::vector<int> pick = llm_pick(llm, req.text, items, (size_t)count, "temas", cancel, res.log, &failed);
+      std::vector<int> pick = llm_pick(llm, req.text, items, (size_t)count, "temas", cancel, res, &failed);
       if (cancel && cancel->load()) {
         res.cancelled = true;
         return res;
@@ -678,6 +687,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   od.max_tokens = 350;
   od.temperature = 0.7f;
   LlmReply rd = llm_chat(llm, {{"system", kAnswerPrompt}, {"user", facts}}, od, cancel);
+  add_usage(res, rd);
   res.log += "D: " + std::to_string(rd.ms) + " ms " + tok(rd) + "\n";
   if (rd.cancelled) {
     res.cancelled = true;

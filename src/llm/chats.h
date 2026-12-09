@@ -25,6 +25,7 @@ class ChatStore {
   bool remove(int64_t chat);
   // Guarda el mensaje y le pone m.db_id.
   bool add(int64_t chat, Message& m);
+  bool remove_messages(const std::vector<int64_t>& ids);  // borrar un pedido con su respuesta, o rehacerlo
   bool set_mode(int64_t msg_id, int mode);     // reemplazar (0) / encolar (1), la última que se usó
   std::vector<Message> load(int64_t chat);
 

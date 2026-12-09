@@ -436,6 +436,8 @@ void selftest_scan() {
                  t12 == "hace 12 minutos" && t3d == "hace 3 d\xC3\xAD" "as" && told.size() > 8 &&
                  std::isdigit((unsigned char)told.back()),
              "hora relativa", t1 + " | " + t50 + " | " + t1m + " | " + t12 + " | " + t3d + " | " + told);
+      std::string r1 = tok_rate(824, 17250), r2 = tok_rate(824, 171000), r3 = tok_rate(0, 100);
+      expect(r1 == "48 tok/s" && r2 == "4,8 tok/s" && r3.empty(), "tok/s", r1 + " | " + r2 + " | " + r3);
     }
     {
       // bicho.ini de la fase 5 ([llm] modo/host/key) → formato nuevo, y la elección "proveedor:modelo".
@@ -482,11 +484,23 @@ void selftest_scan() {
     ml.kind = Message::Tracks;
     ml.tracks = br.answer.lines;
     ml.play = br.answer.play;
+    ml.meta = "ollama \xC2\xB7 qwen3 4B";
+    ml.tokens = 824;
+    ml.gen_ms = 17250;
     expect(chat && st.add(chat, mu) && st.add(chat, ml) && ml.db_id && st.set_mode(ml.db_id, 1), "guardar mensajes");
     std::vector<Message> back_msgs = st.load(chat);
     expect(back_msgs.size() == 2 && back_msgs[0].src == "nasum shift" && back_msgs[1].kind == Message::Tracks &&
                back_msgs[1].play.size() == br.answer.play.size() && back_msgs[1].play[0].path == br.answer.play[0].path && back_msgs[1].mode == 1,
            "leer mensajes");
+    expect(back_msgs.size() == 2 && back_msgs[1].tokens == 824 && back_msgs[1].gen_ms == 17250 && back_msgs[0].tokens == 0,
+           "tokens guardados");
+    // Borrar un pedido con su respuesta (el tacho del pie).
+    Message mu2 = mu;
+    mu2.db_id = 0;
+    mu2.src = "dame grindcore";
+    expect(st.add(chat, mu2) && st.remove_messages({mu.db_id, ml.db_id}) && st.load(chat).size() == 1 &&
+               st.load(chat)[0].src == "dame grindcore",
+           "borrar pedido y respuesta");
     expect(!st.list().empty() && st.list()[0].title == "prueba" && st.remove(chat) && st.load(chat).empty(), "listar y borrar chats");
   }
   {
@@ -962,7 +976,11 @@ int cmd_chats(std::vector<std::string> args) {
     for (const Message& m : ms) {
       if (m.kind == Message::Tracks) std::printf("    [lista de %d temas, %s]\n", (int)m.play.size(), m.mode ? "encolar" : "reemplazar");
       else std::printf("    %s %s\n", m.kind == Message::User ? ">" : " ", m.src.c_str());
-      if (!m.meta.empty()) std::printf("      {%s}\n", m.meta.c_str());
+      if (!m.meta.empty()) {
+        std::string rate = tok_rate(m.tokens, m.gen_ms);
+        std::string stats = rate.empty() ? "" : " " + rate + ", " + std::to_string(m.tokens) + " tokens";
+        std::printf("      {%s}%s\n", m.meta.c_str(), stats.c_str());
+      }
     }
   }
   return 0;

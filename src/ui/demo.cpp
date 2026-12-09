@@ -56,12 +56,16 @@ void demo_fill(AppData& d, const Ui& ui) {
                        "05 The Sound of Truth \xE2\x80\x94 As I Lay Dying 04:20"});
   // En el mock la hora es fija (en el programa es "hace 3 minutos"): va entera en meta, sin time.
   t0.meta = "ollama \xC2\xB7 qwen3 4B \xC2\xB7 23:41";
+  t0.tokens = 824;
+  t0.gen_ms = 17250;
   c0.add(t0);
   c0.add(user("Che, alto tema el que est\xC3\xA1 sonando, \xC2\xBF" "de d\xC3\xB3nde son estos forros?"));
   Message b0 = bicho("Icon of Evil: death metal de Wroc\xC5\x82" "aw, Polonia (2011, antes se llamaban Evil). Sacado de tu "
                      "carpeta y del .nfo de Locust Worship. Ten\xC3\xA9s dos discos m\xC3\xA1s de ellos y Vader / "
                      "Decapitated.");
   b0.meta = "nvidia \xC2\xB7 qwen2.5 32B \xC2\xB7 23:44";
+  b0.tokens = 212;
+  b0.gen_ms = 1630;
   c0.add(b0);
 
   // 1: formato mezclado, links y colores en medio de la frase.
