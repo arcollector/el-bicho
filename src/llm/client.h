@@ -4,7 +4,10 @@
 // formato (/v1/chat/completions); Anthropic usa /v1/messages.
 #include <atomic>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include "core/json.h"
 
 struct Config;
 
@@ -42,19 +45,45 @@ constexpr float kSmallModelB = 8.0f;
 // "ollama · qwen3 4B": lo que va debajo de cada respuesta.
 std::string model_label(const LlmConfig& c, const std::string& size_hint = "");
 
+// Una herramienta que el LLM pide usar: nombre y argumentos (un objeto JSON).
+struct LlmToolCall {
+  std::string id;    // para devolverle el resultado (Ollama no lo manda: se inventa uno)
+  std::string name;
+  Json args;
+};
+
 struct LlmMsg {
-  std::string role;     // "system" | "user" | "assistant"
+  std::string role;     // "system" | "user" | "assistant" | "tool"
   std::string content;
+  std::vector<LlmToolCall> calls;  // assistant: las herramientas que pidió
+  std::string call_id, tool_name;  // tool: a qué pedido contesta
+
+  LlmMsg() = default;
+  LlmMsg(std::string r, std::string c) : role(std::move(r)), content(std::move(c)) {}
+  // El pedido de herramientas del LLM, para devolvérselo con los resultados.
+  static LlmMsg assistant_calls(const std::string& text, const std::vector<LlmToolCall>& calls) {
+    LlmMsg m("assistant", text);
+    m.calls = calls;
+    return m;
+  }
+  static LlmMsg tool_result(const LlmToolCall& c, const std::string& out) {
+    LlmMsg m("tool", out);
+    m.call_id = c.id;
+    m.tool_name = c.name;
+    return m;
+  }
 };
 
 struct LlmReply {
   bool ok = false;
   std::string text;      // la respuesta, sin <think>…</think>
+  std::vector<LlmToolCall> calls;  // herramientas que pide usar (ok con texto vacío)
   std::string error;     // en castellano, para mostrar en el chat
   std::string model;     // el que contestó
   int ms = 0;
   int tokens_in = 0, tokens_out = 0;  // si el servidor los informa
   double gen_ms = 0;                  // generando la respuesta (Ollama: eval_duration; si no, = ms)
+  bool empty = false;    // contestó bien pero sin nada (ni texto ni herramientas)
   bool cancelled = false;
 };
 
@@ -62,6 +91,9 @@ struct LlmOptions {
   bool json = false;     // pedir solo JSON (Ollama format=json, OpenAI response_format)
   int max_tokens = 600;
   float temperature = 0.3f;
+  // Herramientas que puede pedir, en el formato de OpenAI: [{"type":"function","function":{name,
+  // description, parameters}}]. Para Anthropic se traducen.
+  const Json* tools = nullptr;
 };
 
 LlmReply llm_chat(LlmConfig& cfg, const std::vector<LlmMsg>& msgs, const LlmOptions& o,

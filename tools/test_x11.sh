@@ -156,13 +156,19 @@ kill $APP; wait $APP 2>/dev/null
 #    bicho.db y está al volver a abrir. Ollama del host: BICHO_OLLAMA o host.docker.internal.
 OLLAMA=${BICHO_OLLAMA:-http://host.docker.internal:11434}
 INI=$XDG_CONFIG_HOME/bicho/bicho.ini
+# El paso a paso del cerebro (herramientas que usó el LLM): se muestra si algo falla.
+export BICHO_LOG=/tmp/cerebro.log
+: > $BICHO_LOG
 HAVE_OLLAMA=0
 if $BIN/bicho-cli modelos --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
   HAVE_OLLAMA=1
   sed -i "s|^url = .*|url = $OLLAMA|" "$INI"
-  grep -q "qwen3-4b:latest" /tmp/modelos.txt && sed -i "s|^modelo = .*|modelo = ollama:qwen3-4b:latest|" "$INI"
+  # Con herramientas hace falta un modelo mediano: el 4B dice "te lo pongo" y no lo pone.
+  MODEL=${BICHO_OLLAMA_MODEL:-qwen3.5-9b-hauhau:latest}
+  grep -q "$MODEL" /tmp/modelos.txt || MODEL=qwen3-4b:latest
+  sed -i "s|^modelo = .*|modelo = ollama:$MODEL|" "$INI"
   REQ="dame grindcore"
-  echo "--    con Ollama en $OLLAMA"
+  echo "--    con Ollama en $OLLAMA ($MODEL)"
 else
   REQ="nasum shift"
   echo "--    sin Ollama: búsqueda directa"
@@ -176,13 +182,13 @@ xdotool type --delay 10 "$REQ"
 xdotool key Return
 sleep 0.5
 shot 7_pensando
-# El LLM puede tardar: hasta 90 s.
-for i in $(seq 1 90); do [ "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" = "3" ] && break; sleep 1; done
+# El LLM puede tardar (varias vueltas con herramientas, un 9B que no entra entero en la placa): hasta 300 s.
+for i in $(seq 1 300); do [ "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" = "3" ] && break; sleep 1; done
 check "pedido con el cerebro ($REQ)" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" "3"
 xdotool type --delay 10 "Poneme Terror Rises de los Screams of Windows Son"
 xdotool key Return
-# Ahora el LLM también redacta la respuesta del tema puntual: se espera a que quede guardada.
-for i in $(seq 1 120); do $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | grep -q "· 6 mensajes" && break; sleep 1; done
+# Se espera a que la respuesta quede guardada.
+for i in $(seq 1 300); do $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | grep -q "· 6 mensajes" && break; sleep 1; done
 check "tema puntual" "$(grep -c terror_rises $FAKE_AUD/lista)" "1"
 sleep 0.5
 shot 8_chat
@@ -216,7 +222,7 @@ sleep 0.3
 xdotool key End
 xdotool type --delay 10 " ya"
 xdotool key Return
-for i in $(seq 1 120); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && [ "$(msgs)" = "6 mensajes" ] && break; sleep 1; done
+for i in $(seq 1 300); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && [ "$(msgs)" = "6 mensajes" ] && break; sleep 1; done
 sleep 0.5
 shot 9b_editado
 check "editar el pedido y rehacerlo" "$(msgs) / $($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '> Poneme Terror Rises')" \
@@ -230,7 +236,7 @@ check "borrar pedido y respuesta" "$(msgs)" "3 mensajes"
 if [ $HAVE_OLLAMA = 1 ]; then
   xdotool type --delay 10 "de donde son estos?"
   xdotool key Return
-  for i in $(seq 1 90); do [ "$(msgs)" = "5 mensajes" ] && break; sleep 1; done
+  for i in $(seq 1 300); do [ "$(msgs)" = "5 mensajes" ] && break; sleep 1; done
   sleep 0.5
   shot 9c_de_donde
   $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | sed 's/^/      /'
@@ -256,21 +262,22 @@ kill $APP; wait $APP 2>/dev/null
 # 11. NVIDIA, si la clave viene en el entorno (NVIDIA_KEY; nunca en este archivo).
 if [ -n "${NVIDIA_KEY:-}" ]; then
   echo "--    con NVIDIA"
-  sed -i "s|^key = .*|key = $NVIDIA_KEY|; s|^modelos = .*|modelos = nvidia/nemotron-3.5-bolt-e4b|; s|^modelo = .*|modelo = nvidia:nvidia/nemotron-3.5-bolt-e4b|" "$INI"
+  sed -i "s|^key = .*|key = $NVIDIA_KEY|; s|^modelos = .*|modelos = nvidia/nemotron-3.5-lightning-30b-a3b|; s|^modelo = .*|modelo = nvidia:nvidia/nemotron-3.5-lightning-30b-a3b|" "$INI"
   $BIN/bicho &
   APP=$!
   sleep 1.5
   xdotool type --delay 10 "dame grindcore"
   xdotool key Return
-  for i in $(seq 1 60); do
-    $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q '{nvidia · nemotron3.5-bolt E4B}' && break
+  for i in $(seq 1 180); do
+    $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q '{nvidia · nemotron3.5-lightning' && break
     sleep 1
   done
   shot 11_nvidia
-  check "pedido con NVIDIA" "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{nvidia · nemotron3.5-bolt E4B}')" "1"
+  check "pedido con NVIDIA" "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{nvidia · nemotron3.5-lightning')" "1"
   kill $APP; wait $APP 2>/dev/null
 fi
 kill $XVFB
 rm -rf "$FAKE"
+[ $fails -gt 0 ] && [ -s $BICHO_LOG ] && { echo "--    el cerebro paso a paso:"; cut -c1-220 $BICHO_LOG | sed "s/^/      /"; }
 echo "$fails fallas"
 [ $fails -eq 0 ]

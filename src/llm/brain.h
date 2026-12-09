@@ -1,9 +1,8 @@
 #pragma once
-// El cerebro: pedido en castellano → lista de temas de tu colección + respuesta con personalidad.
-//   A. El LLM interpreta el pedido y devuelve un JSON (modo, artistas, géneros, temas, discos).
-//   B. El código lo busca en el índice: el LLM nunca ve la colección entera.
-//   C. Si es un ánimo ("temas tristes"), el LLM elige de una lista corta de candidatos.
-//   D. El LLM redacta la respuesta; el código saca los links a artistas que no están en el índice.
+// El cerebro: el pedido del usuario → respuesta del bicho, temas que suenan y órdenes al reproductor.
+// El LLM recibe el pedido, lo anterior del chat y herramientas (buscar en la colección, ver un disco,
+// poner temas, manejar el reproductor) y decide solo qué usar: el programa ejecuta y le devuelve los
+// resultados hasta que contesta. Nunca ve la colección entera, y solo suena lo que existe en el índice.
 // Si no hay LLM o falla, se usa la búsqueda directa de la fase 4.
 #include <atomic>
 #include <string>
@@ -31,13 +30,13 @@ std::string nfo_for_llm(const std::string& nfo, size_t max_bytes = 1200);
 
 struct BrainResult {
   DjAnswer answer;            // text (markup) y la lista de temas
-  std::string mode;           // el que entendió el LLM ("best_of", "genre", ...), o "search" sin LLM
+  std::string mode;           // las herramientas que usó ("search+play"), "chat" sin ninguna, o "search" sin LLM
   bool used_llm = false;
   std::string llm_error;      // el LLM falló y se contestó con la búsqueda directa
   bool cancelled = false;
   bool has_control = false;
   PlayerCmd control = PlayerCmd::Play;
-  std::string log;            // paso a paso, con tiempos y el JSON (bicho-cli pedir -v)
+  std::string log;            // cada vuelta con el LLM y cada herramienta, con tiempos (bicho-cli pedir -v)
   // Sumado de todas las llamadas al LLM del pedido (para "5 tok/s · 824 tokens" debajo de la respuesta).
   int tokens_in = 0, tokens_out = 0;
   double gen_ms = 0;

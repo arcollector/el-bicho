@@ -735,6 +735,7 @@ class App : public WindowHandler {
     // El cerebro en otro hilo: el LLM tarda segundos y la ventana tiene que seguir viva.
     job_.reset(new BrainJob);
     job_->chat_uid = chat.uid;
+    job_->text = t;
     job_->llm = current_llm();
     BrainJob* j = job_.get();
     const Library* lib = &lib_;
@@ -751,6 +752,13 @@ class App : public WindowHandler {
     job_->thread.join();
     std::unique_ptr<BrainJob> j = std::move(job_);
     BrainResult& r = j->result;
+    // BICHO_LOG=archivo: el paso a paso del cerebro (como bicho-cli pedir -v), para las pruebas.
+    if (const char* log = std::getenv("BICHO_LOG")) {
+      if (FILE* f = std::fopen(log, "ab")) {
+        std::fprintf(f, "### %s\n%s\n", j->text.c_str(), r.log.c_str());
+        std::fclose(f);
+      }
+    }
     // Debajo de la respuesta: con qué modelo se contestó (el LLM pudo haber elegido uno de Ollama).
     std::string meta = r.used_llm && r.llm_error.empty() ? model_label(j->llm, ollama_size(j->llm.model))
                                                          : std::string("b\xC3\xBAsqueda directa");
@@ -1402,6 +1410,7 @@ class App : public WindowHandler {
     LlmConfig llm;
     BrainResult result;
     int chat_uid = 0;  // a qué chat va la respuesta (aunque el usuario cambie de chat)
+    std::string text;  // el pedido (para BICHO_LOG)
   };
   // La prueba de conexión de los dos proveedores (ajustes y selector de modelo).
   struct LlmCheck {

@@ -287,6 +287,106 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
   return true;
 }
 
+namespace {
+
+// Los mensajes en el formato de cada proveedor, con las herramientas pedidas y sus resultados.
+// Anthropic lleva el "system" aparte (va a `system`).
+Json messages_json(LlmKind kind, const std::vector<LlmMsg>& msgs, std::string& system) {
+  Json arr = Json::array();
+  for (size_t i = 0; i < msgs.size(); ++i) {
+    const LlmMsg& m = msgs[i];
+    if (kind == LlmKind::Anthropic) {
+      if (m.role == "system") {
+        system += (system.empty() ? "" : "\n\n") + m.content;
+        continue;
+      }
+      if (m.role == "tool") {
+        // Los resultados seguidos van juntos, en un mensaje del usuario.
+        Json blocks = Json::array();
+        for (; i < msgs.size() && msgs[i].role == "tool"; ++i) {
+          Json b = Json::object();
+          b.set("type", "tool_result");
+          b.set("tool_use_id", msgs[i].call_id);
+          b.set("content", msgs[i].content);
+          blocks.push(b);
+        }
+        --i;
+        Json jm = Json::object();
+        jm.set("role", "user");
+        jm.set("content", blocks);
+        arr.push(jm);
+        continue;
+      }
+      if (m.role == "assistant" && !m.calls.empty()) {
+        Json blocks = Json::array();
+        if (!m.content.empty()) {
+          Json b = Json::object();
+          b.set("type", "text");
+          b.set("text", m.content);
+          blocks.push(b);
+        }
+        for (const LlmToolCall& c : m.calls) {
+          Json b = Json::object();
+          b.set("type", "tool_use");
+          b.set("id", c.id);
+          b.set("name", c.name);
+          b.set("input", c.args.is_object() ? c.args : Json::object());
+          blocks.push(b);
+        }
+        Json jm = Json::object();
+        jm.set("role", "assistant");
+        jm.set("content", blocks);
+        arr.push(jm);
+        continue;
+      }
+    }
+    Json jm = Json::object();
+    jm.set("role", m.role);
+    jm.set("content", m.content);
+    if (m.role == "assistant" && !m.calls.empty()) {
+      Json tc = Json::array();
+      for (const LlmToolCall& c : m.calls) {
+        Json f = Json::object();
+        f.set("name", c.name);
+        Json args = c.args.is_object() ? c.args : Json::object();
+        // Ollama quiere el objeto; OpenAI y NVIDIA, el JSON como texto.
+        if (kind == LlmKind::Ollama) f.set("arguments", args);
+        else f.set("arguments", args.dump());
+        Json t = Json::object();
+        if (kind != LlmKind::Ollama) {
+          t.set("id", c.id);
+          t.set("type", "function");
+        }
+        t.set("function", f);
+        tc.push(t);
+      }
+      jm.set("tool_calls", tc);
+    }
+    if (m.role == "tool") {
+      if (kind == LlmKind::Ollama) jm.set("tool_name", m.tool_name);
+      else jm.set("tool_call_id", m.call_id);
+    }
+    arr.push(jm);
+  }
+  return arr;
+}
+
+// Las herramientas en el formato de Anthropic: {name, description, input_schema}.
+Json anthropic_tools(const Json& tools) {
+  Json out = Json::array();
+  for (size_t i = 0; i < tools.size(); ++i) {
+    const Json& f = tools[i]["function"];
+    Json t = Json::object();
+    t.set("name", f["name"].str());
+    t.set("description", f["description"].str());
+    t.set("input_schema", f["parameters"]);
+    out.push(t);
+  }
+  return out;
+}
+
+}  // namespace
+
 LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOptions& o, const std::atomic<bool>* cancel) {
   LlmReply rep;
   double t0 = now_ms();
@@ -315,19 +415,9 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
   for (int attempt = 0; attempt < 2; ++attempt) {
     body = Json::object();
     body.set("model", c.model);
-    Json arr = Json::array();
     std::string system;
-    for (const LlmMsg& m : msgs) {
-      if (c.kind == LlmKind::Anthropic && m.role == "system") {
-        system += (system.empty() ? "" : "\n\n") + m.content;
-        continue;
-      }
-      Json jm = Json::object();
-      jm.set("role", m.role);
-      jm.set("content", m.content);
-      arr.push(jm);
-    }
-    body.set("messages", arr);
+    body.set("messages", messages_json(c.kind, msgs, system));
+    if (o.tools && o.tools->size()) body.set("tools", c.kind == LlmKind::Anthropic ? anthropic_tools(*o.tools) : *o.tools);
     switch (c.kind) {
       case LlmKind::Ollama: {
         url = c.base + "/api/chat";
@@ -376,8 +466,9 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
       rep.error = std::string(llm_kind_name(c.kind)) + " no responde: " + r.error;
       return rep;
     }
-    // Ollama viejo o modelo sin "thinking": no entiende think=false. Se reintenta sin.
-    if (r.status == 400 && think_off && lower_ascii(r.body).find("think") != std::string::npos) {
+    // Ollama viejo, o un modelo que no entiende think=false / enable_thinking: se reintenta sin.
+    if (r.status == 400 && think_off &&
+        (lower_ascii(r.body).find("think") != std::string::npos || lower_ascii(r.body).find("template") != std::string::npos)) {
       think_off = false;
       continue;
     }
@@ -403,12 +494,37 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
     // Tiempo generando (para los tok/s): Ollama lo informa sin contar la carga ni el prompt; los otros,
     // lo que tardó el pedido entero.
     rep.gen_ms = c.kind == LlmKind::Ollama && j.has("eval_duration") ? j["eval_duration"].num() / 1e6 : rep.ms;
-    if (c.kind == LlmKind::Ollama) {}
-    else if (c.kind == LlmKind::Anthropic) text = j["content"][0]["text"].str();
-    else text = j["choices"][0]["message"]["content"].str();
+    // Las herramientas que pide. Los argumentos llegan como objeto (Ollama, Anthropic) o como texto
+    // con JSON adentro (OpenAI, NVIDIA).
+    auto args_of = [](const Json& a) {
+      Json out;
+      if (a.is_object()) return a;
+      if (!Json::parse_loose(a.str(), out) || !out.is_object()) out = Json::object();
+      return out;
+    };
+    if (c.kind == LlmKind::Anthropic) {
+      const Json& blocks = j["content"];
+      for (size_t i = 0; i < blocks.size(); ++i) {
+        const Json& b = blocks[i];
+        if (b["type"].str() == "text") text += b["text"].str();
+        else if (b["type"].str() == "tool_use") rep.calls.push_back({b["id"].str(), b["name"].str(), args_of(b["input"])});
+      }
+    } else {
+      const Json& msg = c.kind == LlmKind::Ollama ? j["message"] : j["choices"][0]["message"];
+      if (c.kind != LlmKind::Ollama) text = msg["content"].str();
+      const Json& tc = msg["tool_calls"];
+      for (size_t i = 0; i < tc.size(); ++i) {
+        std::string id = tc[i]["id"].str();
+        if (id.empty()) id = "call_" + std::to_string(i);
+        rep.calls.push_back({id, tc[i]["function"]["name"].str(), args_of(tc[i]["function"]["arguments"])});
+      }
+    }
     rep.text = strip_think(text);
-    rep.ok = !rep.text.empty();
-    if (!rep.ok) rep.error = std::string(llm_kind_name(c.kind)) + " contest\xC3\xB3 vac\xC3\xADo";
+    rep.ok = !rep.text.empty() || !rep.calls.empty();
+    if (!rep.ok) {
+      rep.empty = true;
+      rep.error = std::string(llm_kind_name(c.kind)) + " contest\xC3\xB3 vac\xC3\xADo";
+    }
     return rep;
   }
   rep.error = "no pude hablar con " + std::string(llm_kind_name(c.kind));

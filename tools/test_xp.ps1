@@ -210,7 +210,8 @@ if (($r.Out -join "") -ne "si") {
 
 # El cerebro (fase 5) con el Ollama del host: desde la VM (NAT de VirtualBox) el host es 10.0.2.2.
 $ollama = if ($env:BICHO_XP_OLLAMA) { $env:BICHO_XP_OLLAMA } else { "http://10.0.2.2:11434" }
-$model = if ($env:BICHO_OLLAMA_MODEL) { $env:BICHO_OLLAMA_MODEL } else { "qwen3-4b:latest" }
+# Con herramientas hace falta un modelo mediano: el 4B dice "te lo pongo" y no lo pone.
+$model = if ($env:BICHO_OLLAMA_MODEL) { $env:BICHO_OLLAMA_MODEL } else { "qwen3.5-9b-hauhau:latest" }
 $r = Guest-Run "C:\bicho\bicho-cli.exe modelos --host $ollama" 60000
 if ($r.Code -ne 0) {
   Write-Host "--    cerebro (no llego a Ollama en ${ollama}: salteado)"
@@ -262,7 +263,7 @@ if ($r.Code -ne 0) {
       Vbm controlvm $Vm keyboardputscancode 1c 9c | Out-Null
       $n += 3  # pedido, respuesta y lista
       $done = $false
-      for ($i = 0; $i -lt 60 -and -not $done; $i++) {
+      for ($i = 0; $i -lt 100 -and -not $done; $i++) {
         Start-Sleep -Seconds 3
         $r = Guest-Run "C:\bicho\bicho-cli.exe chats --db C:\bicho\bicho.db" 30000
         $done = ($r.Out -join "`n") -match " $n mensajes"
@@ -272,7 +273,7 @@ if ($r.Code -ne 0) {
     $png = Shot "bicho_cerebro"
     $r = Guest-Run "C:\bicho\bicho-cli.exe chats -v --db C:\bicho\bicho.db" 30000
     $txt = $r.Out -join "`n"
-    if ($txt -match 'Quiero metalcore' -and $txt -notmatch 'No encontr\S+ nada parecido' -and $txt -match '\{ollama \S+ qwen3 4B\}') { Ok "chat guardado: $png"; $r.Out | ForEach-Object { Write-Host "      $_" } }
+    if ($txt -match 'Quiero metalcore' -and $txt -notmatch 'No encontr\S+ nada parecido' -and $txt -match '\{ollama \S+ ') { Ok "chat guardado: $png"; $r.Out | ForEach-Object { Write-Host "      $_" } }
     else { Fail "chat guardado ($png)" $r.Out }
   }
   Guest-Kill
