@@ -37,8 +37,6 @@ struct Message {
 // "hace 5 segundos", "hace 12 minutos", "hace 3 horas", "ayer 23:41", "hace 3 días", "12 nov", "12 nov 2025".
 // Los textos están todos acá, para traducirlos de una vez.
 std::string time_ago(int64_t t, int64_t now);
-// Cada cuánto cambia lo que dice time_ago(t): 1 s en el primer minuto, después 60 s.
-int time_ago_step(int64_t t, int64_t now);
 
 // Posición de texto en la conversación: mensaje + carácter.
 struct ConvoPos {

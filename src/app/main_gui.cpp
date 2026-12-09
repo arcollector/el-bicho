@@ -335,12 +335,11 @@ class App : public WindowHandler {
       }
       return;
     }
-    // "hace 5 segundos": cada segundo durante el primer minuto, después cada minuto.
+    // "hace un instante" → "hace un minuto" → ...: redibuja cuando la última respuesta cumple otro minuto.
     if (Conversation* c = convo()) {
       int64_t t = c->newest_time();
       if (t) {
-        int64_t now = (int64_t)std::time(nullptr);
-        int64_t tick = now / time_ago_step(t, now);
+        int64_t tick = ((int64_t)std::time(nullptr) - t) / 60;
         if (tick != ago_tick_) {
           ago_tick_ = tick;
           window_invalidate();
@@ -1296,7 +1295,7 @@ class App : public WindowHandler {
   std::string llm_check_err_;
   std::vector<std::pair<std::string, std::string>> ollama_models_;  // nombre, tamaño ("4.0B")
   std::string ollama_auto_;    // el de Ollama que se usa en automático
-  int64_t ago_tick_ = 0;       // para redibujar "hace 5 segundos"
+  int64_t ago_tick_ = 0;       // minutos de la última respuesta, para redibujar su hora
   std::string now_desc_;       // lo que suena, para el LLM
   bool reload_pending_ = false;
   ChatStore chats_;

@@ -19,27 +19,28 @@ int64_t local_midnight(int64_t t) {
   return (int64_t)std::mktime(&tm);
 }
 
+// "hace un minuto", "hace una hora", "hace 10 minutos".
 std::string plural(int64_t n, const char* one, const char* many) {
-  return "hace " + std::to_string(n) + " " + (n == 1 ? one : many);
+  return "hace " + std::string(n == 1 ? one : std::to_string(n) + " " + many);
 }
 
 }  // namespace
 
 std::string time_ago(int64_t t, int64_t now) {
   int64_t d = std::max<int64_t>(1, now - t);
-  if (d < 60) return plural(d, "segundo", "segundos");
-  if (d < 3600) return plural(d / 60, "minuto", "minutos");
+  if (d < 60) return "hace un instante";
+  if (d < 3600) return plural(d / 60, "un minuto", "minutos");
   // Días de calendario (no de 24 horas): ayer a la noche es "ayer" aunque hayan pasado 2 horas.
   int64_t days = (int64_t)std::llround((local_midnight(now) - local_midnight(t)) / 86400.0);
   std::time_t tt = (std::time_t)t;
   std::tm tm = *std::localtime(&tt);
-  if (days <= 0) return plural(d / 3600, "hora", "horas");
+  if (days <= 0) return plural(d / 3600, "una hora", "horas");
   char buf[32];
   if (days == 1) {
     std::snprintf(buf, sizeof buf, "ayer %02d:%02d", tm.tm_hour, tm.tm_min);
     return buf;
   }
-  if (days < 7) return plural(days, "d\xC3\xAD" "a", "d\xC3\xAD" "as");
+  if (days < 7) return plural(days, "un d\xC3\xAD" "a", "d\xC3\xAD" "as");
   static const char* kMonths[] = {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"};
   std::time_t nn = (std::time_t)now;
   int this_year = std::localtime(&nn)->tm_year;
@@ -47,8 +48,6 @@ std::string time_ago(int64_t t, int64_t now) {
   else std::snprintf(buf, sizeof buf, "%d %s %d", tm.tm_mday, kMonths[tm.tm_mon], tm.tm_year + 1900);
   return buf;
 }
-
-int time_ago_step(int64_t t, int64_t now) { return now - t < 60 ? 1 : 60; }
 
 namespace {
 

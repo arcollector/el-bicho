@@ -429,12 +429,13 @@ void selftest_scan() {
     {
       // La hora de cada respuesta.
       int64_t now = (int64_t)std::time(nullptr);
-      std::string t1 = time_ago(now - 1, now), t5 = time_ago(now - 5, now), t12 = time_ago(now - 12 * 60, now),
-                  t3d = time_ago(now - 3 * 86400, now), told = time_ago(now - 400 * 86400, now);
-      expect(t1 == "hace 1 segundo" && t5 == "hace 5 segundos" && t12 == "hace 12 minutos" &&
-                 t3d == "hace 3 d\xC3\xAD" "as" && told.size() > 8 && std::isdigit((unsigned char)told.back()),
-             "hora relativa", t1 + " | " + t5 + " | " + t12 + " | " + t3d + " | " + told);
-      expect(time_ago_step(now - 5, now) == 1 && time_ago_step(now - 120, now) == 60, "redibujar la hora");
+      std::string t1 = time_ago(now - 1, now), t50 = time_ago(now - 50, now), t1m = time_ago(now - 90, now),
+                  t12 = time_ago(now - 12 * 60, now), t3d = time_ago(now - 3 * 86400, now),
+                  told = time_ago(now - 400 * 86400, now);
+      expect(t1 == "hace un instante" && t50 == "hace un instante" && t1m == "hace un minuto" &&
+                 t12 == "hace 12 minutos" && t3d == "hace 3 d\xC3\xAD" "as" && told.size() > 8 &&
+                 std::isdigit((unsigned char)told.back()),
+             "hora relativa", t1 + " | " + t50 + " | " + t1m + " | " + t12 + " | " + t3d + " | " + told);
     }
     {
       // bicho.ini de la fase 5 ([llm] modo/host/key) → formato nuevo, y la elección "proveedor:modelo".
