@@ -1,6 +1,7 @@
 #!/bin/sh
-# ./build.sh [xp|linux|all|assets|xp-exports|shell]   (por defecto: all)
-# Compila dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux.
+# ./build.sh [xp|linux|linux32|linux64|dist-linux|all|assets|xp-exports|shell]   (por defecto: all)
+# Compila dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux (desarrollo);
+# dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz.
 set -e
 cd "$(dirname "$0")"
 TARGET="${1:-all}"
@@ -20,9 +21,25 @@ XP='cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cma
 LINUX='cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/linux'
 
+# Linux para entregar, en 32 y 64 bits: CentOS 7 (glibc 2.17) con GCC 10, la imagen manylinux2014
+# (ya trae libX11-devel). Anda en cualquier Linux con glibc 2.17 o más nueva.
+linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32
+  docker run --rm -v "$(pwd)":/src -w /src quay.io/pypa/manylinux2014_$1 sh -c "
+    cmake -S . -B out/linux$2 -DCMAKE_BUILD_TYPE=Release -Wno-deprecated >/dev/null &&
+    cmake --build out/linux$2 -j8 &&
+    sh tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so &&
+    out/linux$2/bicho-cli selftest | tail -1 &&
+    rm -rf /tmp/p && mkdir -p /tmp/p/bicho out/dist &&
+    cp out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so /tmp/p/bicho/ &&
+    tar -C /tmp/p -czf out/dist/bicho-linux$2.tar.gz bicho && echo out/dist/bicho-linux$2.tar.gz"
+}
+
 case "$TARGET" in
   xp)     run "$XP" ;;
   linux)  run "$LINUX" ;;
+  linux64) linux_old x86_64 64 ;;
+  linux32) linux_old i686 32 ;;
+  dist-linux) linux_old x86_64 64 && linux_old i686 32 ;;
   all)    run "$XP && $LINUX" ;;
   assets) run "python3 tools/prep_assets.py" ;;
   xp-exports)
@@ -38,5 +55,5 @@ case "$TARGET" in
   test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
   shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
-  *) echo "uso: $0 [xp|linux|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
+  *) echo "uso: $0 [xp|linux|linux32|linux64|dist-linux|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
 esac

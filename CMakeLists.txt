@@ -78,11 +78,11 @@ if(WIN32)
 else()
   find_package(X11 REQUIRED)
   target_sources(bicho_core PRIVATE src/os/posix/window_x11.cpp src/os/posix/fs_posix.cpp src/os/posix/process_posix.cpp)
-  target_include_directories(bicho_core PUBLIC ${X11_INCLUDE_DIR})
-  target_link_libraries(bicho_core PUBLIC ${X11_LIBRARIES})
+  target_link_libraries(bicho_core PUBLIC X11::X11)
   set(GUI_RC "")
   # libstdc++ estático: el binario corre en distros con otra versión de g++.
-  add_link_options(-static-libstdc++ -static-libgcc)
+  # --as-needed: bicho-cli no pide libX11 aunque bicho_core la traiga (anda en servidores sin X).
+  add_link_options(-static-libstdc++ -static-libgcc -Wl,--as-needed)
 endif()
 
 # --- HTTPS: mbedTLS 3.6 LTS compilado adentro ---------------------------------

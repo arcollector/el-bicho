@@ -5,6 +5,8 @@
 set -u
 export LC_ALL=C.UTF-8   # xdotool type necesita UTF-8 para los acentos
 OUT=out
+# Binarios a probar: el de desarrollo (out/linux) o los de entregar (BIN=out/linux64 o out/linux32).
+BIN=${BIN:-$OUT/linux}
 Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &
 XVFB=$!
 export DISPLAY=:99
@@ -37,9 +39,9 @@ esac; done
 EOF
 chmod +x "$FAKE/audacious" "$FAKE/audtool"
 export PATH="$FAKE:$PATH"
-rm -rf /tmp/muestra && $OUT/linux/bicho-cli gen-muestra /tmp/muestra >/dev/null
+rm -rf /tmp/muestra && $BIN/bicho-cli gen-muestra /tmp/muestra >/dev/null
 sleep 1
-$OUT/linux/bicho --demo &   # los chats del mock, en memoria
+$BIN/bicho --demo &   # los chats del mock, en memoria
 APP=$!
 sleep 1.5
 WIN=$(xdotool search --class bicho | head -1)
@@ -110,7 +112,7 @@ xdotool type --delay 10 "/tmp/muestra"
 xdotool key Return
 sleep 2
 shot 4_escaneo
-check "escaneo desde la ventana" "$($OUT/linux/bicho-cli stats --db $XDG_CONFIG_HOME/bicho/bicho.db | cut -d" " -f1-4)" "6 discos · 18"
+check "escaneo desde la ventana" "$($BIN/bicho-cli stats --db $XDG_CONFIG_HOME/bicho/bicho.db | cut -d" " -f1-4)" "6 discos · 18"
 check "raíz guardada en bicho.ini" "$(grep raices $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "raices = /tmp/muestra"
 
 # 7. Ajustes: la raíz aparece sola; el tema oscuro se guarda.
@@ -130,7 +132,7 @@ xdotool key Return
 sleep 2.5
 shot 6_sonando
 check "play desde la ventana" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista 2>/dev/null)" "3"
-check "qué suena" "$($OUT/linux/bicho-cli sonando --reproductor audacious | head -1 | cut -d, -f1)" "Audacious: sonando"
+check "qué suena" "$($BIN/bicho-cli sonando --reproductor audacious | head -1 | cut -d, -f1)" "Audacious: sonando"
 # El CD de la barra (44x44 en x = 164, centrado en y = 31.5) gira mientras suena y se queda quieto en pausa.
 disc() { xwd -root -silent | convert xwd:- -crop "44x44+$((X + 164))+$((Y + 10))" +repage -depth 8 rgb:- | md5sum; }
 d1=$(disc); sleep 0.4; d2=$(disc)
@@ -155,7 +157,7 @@ kill $APP; wait $APP 2>/dev/null
 OLLAMA=${BICHO_OLLAMA:-http://host.docker.internal:11434}
 INI=$XDG_CONFIG_HOME/bicho/bicho.ini
 HAVE_OLLAMA=0
-if $OUT/linux/bicho-cli modelos --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
+if $BIN/bicho-cli modelos --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
   HAVE_OLLAMA=1
   sed -i "s|^url = .*|url = $OLLAMA|" "$INI"
   grep -q "qwen3-4b:latest" /tmp/modelos.txt && sed -i "s|^modelo = .*|modelo = ollama:qwen3-4b:latest|" "$INI"
@@ -166,7 +168,7 @@ else
   echo "--    sin Ollama: búsqueda directa"
 fi
 : > $FAKE_AUD/lista
-$OUT/linux/bicho &
+$BIN/bicho &
 APP=$!
 sleep 1.5
 xdotool windowfocus --sync "$(xdotool search --class bicho | head -1)" 2>/dev/null || true
@@ -184,17 +186,17 @@ check "tema puntual" "$(grep -c terror_rises $FAKE_AUD/lista)" "1"
 sleep 0.5
 shot 8_chat
 kill $APP; wait $APP 2>/dev/null
-check "chat guardado" "$($OUT/linux/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1)" "$REQ · 6 mensajes"
-$OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
+check "chat guardado" "$($BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1)" "$REQ · 6 mensajes"
+$BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
 ZONAS=/tmp/zonas
-BICHO_ZONAS=$ZONAS $OUT/linux/bicho &
+BICHO_ZONAS=$ZONAS $BIN/bicho &
 APP=$!
 sleep 1.5
 shot 9_reabierto
 [ $HAVE_OLLAMA = 1 ] && check "modelo y hora debajo de la respuesta" \
-  "$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{ollama · ')" "1"
+  "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{ollama · ')" "1"
 [ $HAVE_OLLAMA = 1 ] && check "tok/s y tokens de la respuesta" \
-  "$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9,]+ tok/s, [0-9]+ tokens')" "1"
+  "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9,]+ tok/s, [0-9]+ tokens')" "1"
 
 # 9b. Los íconos del pie de la última respuesta: copiar, editar el pedido (se rehace) y borrar.
 #     Las zonas salen de BICHO_ZONAS: Z_MSG_ACT (1000000) + 3 * mensaje + acción (0 copiar, 1 editar, 2 borrar).
@@ -203,7 +205,7 @@ foot() {  # foot <acción>: centro del ícono en la última respuesta
                END { print x, y }' $ZONAS
 }
 click_foot() { set -- $(foot $1); mv_to $1 $2; xdotool click 1; }
-msgs() { $OUT/linux/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | sed 's/.* · //'; }
+msgs() { $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | sed 's/.* · //'; }
 eval "$(xdotool getwindowgeometry --shell "$(xdotool search --class bicho | head -1)")"
 click_foot 0
 sleep 0.3
@@ -213,10 +215,10 @@ sleep 0.3
 xdotool key End
 xdotool type --delay 10 " ya"
 xdotool key Return
-for i in $(seq 1 30); do $OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && break; sleep 0.5; done
+for i in $(seq 1 30); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && break; sleep 0.5; done
 sleep 0.5
 shot 9b_editado
-check "editar el pedido y rehacerlo" "$(msgs) / $($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '> Poneme Terror Rises')" \
+check "editar el pedido y rehacerlo" "$(msgs) / $($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '> Poneme Terror Rises')" \
   "6 mensajes / 1"
 click_foot 2
 sleep 0.5
@@ -230,8 +232,8 @@ if [ $HAVE_OLLAMA = 1 ]; then
   for i in $(seq 1 90); do [ "$(msgs)" = "5 mensajes" ] && break; sleep 1; done
   sleep 0.5
   shot 9c_de_donde
-  $OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | sed 's/^/      /'
-  n=$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | grep -ciE 'rosario|c.rdoba')
+  $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | sed 's/^/      /'
+  n=$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | grep -ciE 'rosario|c.rdoba')
   check "de dónde son: usa el .nfo" "$([ "$n" -ge 1 ] && echo si || echo no)" "si"
 fi
 
@@ -254,17 +256,17 @@ kill $APP; wait $APP 2>/dev/null
 if [ -n "${NVIDIA_KEY:-}" ]; then
   echo "--    con NVIDIA"
   sed -i "s|^key = .*|key = $NVIDIA_KEY|; s|^modelos = .*|modelos = nvidia/nemotron-3.5-bolt-e4b|; s|^modelo = .*|modelo = nvidia:nvidia/nemotron-3.5-bolt-e4b|" "$INI"
-  $OUT/linux/bicho &
+  $BIN/bicho &
   APP=$!
   sleep 1.5
   xdotool type --delay 10 "dame grindcore"
   xdotool key Return
   for i in $(seq 1 60); do
-    $OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q '{nvidia · nemotron3.5-bolt E4B}' && break
+    $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q '{nvidia · nemotron3.5-bolt E4B}' && break
     sleep 1
   done
   shot 11_nvidia
-  check "pedido con NVIDIA" "$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{nvidia · nemotron3.5-bolt E4B}')" "1"
+  check "pedido con NVIDIA" "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{nvidia · nemotron3.5-bolt E4B}')" "1"
   kill $APP; wait $APP 2>/dev/null
 fi
 kill $XVFB
