@@ -56,6 +56,13 @@ struct ScanView {
   std::string bar;              // "escaneando… 54%" en la barra de reproducción; vacío si no escanea
 };
 
+// Lo que suena, para la barra de reproducción.
+struct NowView {
+  std::string title;   // "Artista — Disco"; vacío = nada sonando
+  std::string time;    // "02:14"
+  Image cover;         // 28x28, o vacía si el disco no tiene tapa
+};
+
 enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_COUNT };
 
 struct ChatData {
@@ -70,6 +77,7 @@ struct AppData {
   TextEdit prompt, folder, player_path, llm_host, roots;
   int scan_mode = 1, player = 0, llm = 0;
   ScanView scan;
+  NowView now;
   std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes
   std::string roots_confirm;           // "¿sacar D:lac_under del índice? enter / esc"
 

@@ -3,7 +3,9 @@
 //   bicho-cli render-mock chat[0-3]|escanear|ajustes claro|oscuro salida.png [ancho alto]
 #include <sqlite3.h>
 
+#include <cctype>
 #include <chrono>
+#include <memory>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,15 +17,19 @@
 #include "net/https.h"
 #include "os/fs.h"
 #include "scan/db.h"
+#include "scan/cover.h"
 #include "scan/foldername.h"
 #include "scan/nfo.h"
 #include "scan/sample.h"
 #include "scan/scanner.h"
+#include "scan/search.h"
+#include "play/dj.h"
+#include "play/player.h"
 #include "stb/stb_image_write.h"
 #include "ui/markup.h"
 #include "ui/ui.h"
 
-#define BICHO_VERSION "0.3.0-fase3"
+#define BICHO_VERSION "0.4.0-fase4"
 
 namespace {
 
@@ -37,7 +43,11 @@ int usage() {
                "  bicho-cli bench         (chat de 300 mensajes)\n"
                "  bicho-cli scan [--db bicho.db] carpeta...   (sin carpetas: las raíces del ini)\n"
                "  bicho-cli stats [--db bicho.db]\n"
-               "  bicho-cli gen-muestra carpeta   (colección de prueba para el escáner)\n");
+               "  bicho-cli gen-muestra carpeta   (colección de prueba para el escáner)\n"
+               "  bicho-cli buscar [--db bicho.db] pedido...\n"
+               "  bicho-cli play [--db bicho.db] [--reproductor winamp|audacious] [--ruta exe] [--encolar] pedido...\n"
+               "  bicho-cli sonando [--reproductor ...] [--ruta exe]\n"
+               "  bicho-cli control play|pausa|parar|siguiente|anterior [--reproductor ...]\n");
   return 2;
 }
 
@@ -264,7 +274,7 @@ void selftest_scan() {
              a->source == "WEB" && a->label == "Self-Released" && a->has_nfo,
          "disco con .nfo y sin tags", a ? album_line(*a) + " / " + a->label + " / " + a->source : "no está");
   if (a && a->tracks.size() == 3)
-    expect(a->tracks[2].title == "Ca\xC3\xB1" "da Libre" && a->tracks[1].title == "Gravedigger's Lament" &&
+    expect(a->tracks[2].title == "Ca\xC3\xB1" "da Libre" && a->tracks[1].title == "Terror Rises" &&
                a->tracks[0].artist == "The Screams Of Widow's Son" && a->tracks[0].duration_s == 180,
            "temas desde el .nfo", a->tracks[2].title + " / " + a->tracks[0].artist);
   a = find_album(al, "Locust Worship");
@@ -309,6 +319,67 @@ void selftest_scan() {
   s = run_scan(db, {base}, roots);
   expect(roots.size() == 1 && path_equal(roots[0], base) && s.skipped == 5 && s.read == 6,
          "raíz absorbida sin releer", std::to_string(s.skipped) + " sin cambios, " + std::to_string(s.read) + " leídos");
+
+  // Búsqueda (fase 4) sobre la colección de muestra.
+  {
+    Db d;
+    d.open(db);
+    Library lib;
+    lib.load(d);
+    Searcher se;
+    se.build(lib);
+    auto title_of = [&](const SearchResult& r) {
+      return r.track >= 0 ? lib.tracks[r.track].title : r.album >= 0 ? lib.albums[r.album].album : r.artist;
+    };
+    SearchResult r = se.search("screams of windows son terror rises");
+    expect(r.kind == SearchResult::Track && title_of(r) == "Terror Rises" && r.artist == "The Screams Of Widow's Son",
+           "buscar: artista mal escrito + tema", title_of(r) + " / " + r.artist);
+    r = se.search("nasum shift");
+    expect(r.kind == SearchResult::Album && title_of(r) == "Shift" && r.tracks.size() >= 3, "buscar: artista + disco",
+           title_of(r));
+    r = se.search("As I lay dyin");
+    expect(r.kind == SearchResult::Artist && r.tracks.size() == 8, "buscar: solo artista (2 copias de la muestra)",
+           std::to_string(r.tracks.size()));
+    r = se.search("meaning in tragedy");
+    expect(r.kind == SearchResult::Track && title_of(r) == "Meaning in Tragedy", "buscar: solo tema", title_of(r));
+    r = se.search("icon of evil worship");
+    expect(r.kind == SearchResult::Track && title_of(r) == "Worship", "buscar: tema de un disco con CD1/CD2",
+           title_of(r));
+    r = se.search("cancion de cuna");
+    expect(r.kind == SearchResult::Album && title_of(r) == "Canci\xC3\xB3n de cuna", "buscar: disco con acentos",
+           title_of(r));
+    r = se.search("zzzz qqqq");
+    expect(r.kind == SearchResult::None, "buscar: nada");
+    // Del reproductor al índice.
+    int t = lib.find_path(lib.track_path(5));
+    expect(t == 5, "ruta → tema");
+#ifdef _WIN32
+    std::string up = lib.track_path(5);
+    for (char& c : up) c = (char)std::toupper((unsigned char)c);
+    expect(lib.find_path(up) == 5, "ruta → tema sin mayúsculas (Windows)");
+#endif
+    DjAnswer a = dj_answer(lib, se.search("nasum shift"), "nasum shift", "Winamp");
+    expect(a.lines.size() >= 3 && a.play.size() == a.lines.size() && a.text.find("Ya suena en Winamp") != std::string::npos &&
+               starts_with(a.lines[0], "01 Particles \xE2\x80\x94 Nasum 00:0"),
+           "respuesta con lista", a.lines.empty() ? a.text : a.lines[0]);
+    expect(format_time(221) == "03:41" && format_time(3723) == "1:02:03", "formato de tiempo");
+    std::vector<PlaylistItem> items{{lib.track_path(0), "A - B", 10}};
+    std::string m3u = join_path(base, "lista.m3u8"), back;
+    expect(write_playlist(m3u, items) && read_file(m3u, back) && back.find("#EXTINF:10,A - B") != std::string::npos &&
+               back.find(lib.track_path(0)) != std::string::npos,
+           "lista .m3u8", back);
+    // Tapas: folder.png en la carpeta (Nasum), adentro del FLAC (Screams), ninguna (As I Lay Dying).
+    r = se.search("nasum shift");
+    Image c = find_cover(lib.album_dir(r.album), "", 28);
+    expect(c.w == 28 && c.h == 28 && (uint8_t)c.rgba[0] > 150 && (uint8_t)c.rgba[2] < 130, "tapa: folder.png",
+           std::to_string(c.w) + "x" + std::to_string(c.h));
+    r = se.search("screams of windows son terror rises");
+    c = find_cover(lib.album_dir(lib.tracks[r.track].album), lib.track_path(r.track), 28);
+    expect(c.w == 28 && (uint8_t)c.rgba[0] > (uint8_t)c.rgba[2], "tapa: adentro del FLAC", std::to_string(c.w));
+    r = se.search("meaning in tragedy");
+    c = find_cover(lib.album_dir(lib.tracks[r.track].album), lib.track_path(r.track), 28);
+    expect(c.empty(), "tapa: sin tapa");
+  }
   {
     Db d;
     d.open(db);
@@ -619,6 +690,91 @@ int cmd_stats(std::vector<std::string> args) {
   return 0;
 }
 
+// Opciones del reproductor: --reproductor winamp|audacious y --ruta exe (si no, las del ini).
+Player* cli_player(std::vector<std::string>& args) {
+  Config cfg;
+  cfg.load(join_path(data_dir(), "bicho.ini"));
+  int kind = cfg.player;
+  std::string exe;
+  for (size_t i = 0; i + 1 < args.size();) {
+    if (args[i] == "--reproductor") {
+      kind = args[i + 1] == "winamp" ? PLAYER_WINAMP : PLAYER_AUDACIOUS;
+      args.erase(args.begin() + i, args.begin() + i + 2);
+    } else if (args[i] == "--ruta") {
+      exe = args[i + 1];
+      args.erase(args.begin() + i, args.begin() + i + 2);
+    } else {
+      ++i;
+    }
+  }
+  if (exe.empty()) exe = cfg.player_path[kind];
+  return make_player(kind, exe);
+}
+
+// buscar / play: el resto de los argumentos es el pedido.
+int cmd_search(std::vector<std::string> args, bool play) {
+  bool enqueue = false;
+  for (size_t i = 0; i < args.size(); ++i)
+    if (args[i] == "--encolar") {
+      enqueue = true;
+      args.erase(args.begin() + i);
+      break;
+    }
+  std::string db_path = arg_db(args);
+  std::unique_ptr<Player> player(play ? cli_player(args) : nullptr);
+  std::string query;
+  for (size_t i = 2; i < args.size(); ++i) query += (query.empty() ? "" : " ") + args[i];
+  if (query.empty()) return usage();
+  Db db;
+  if (!file_info(db_path).exists || !db.open(db_path)) {
+    std::fprintf(stderr, "no hay \xC3\xADndice en %s\n", db_path.c_str());
+    return 1;
+  }
+  Library lib;
+  lib.load(db);
+  Searcher se;
+  se.build(lib);
+  double t0 = now_ms();
+  SearchResult r = se.search(query);
+  double ms = now_ms() - t0;
+  DjAnswer a = dj_answer(lib, r, query, player ? player->name() : "");
+  std::printf("%s\n", a.text.c_str());
+  for (const std::string& l : a.lines) std::printf("  %s\n", l.c_str());
+  std::printf("(%.1f ms, puntaje %.2f)\n", ms, r.score);
+  if (!play || a.play.empty()) return a.play.empty() ? 1 : 0;
+  std::vector<PlaylistItem> items;
+  for (const MsgTrack& m : a.play) items.push_back({m.path, m.title, m.duration_s});
+  std::string m3u = join_path(data_dir(), "bicho.m3u8");
+  std::string err;
+  if (!write_playlist(m3u, items) || !player->open(m3u, enqueue, &err)) {
+    std::printf("FALLA %s\n", err.empty() ? ("no pude escribir " + m3u).c_str() : err.c_str());
+    return 1;
+  }
+  return 0;
+}
+
+int cmd_now(std::vector<std::string> args) {
+  std::unique_ptr<Player> player(cli_player(args));
+  NowPlaying np = player->status();
+  if (!np.running) {
+    std::printf("%s no est\xC3\xA1 abierto\n", player->name());
+    return 1;
+  }
+  const char* st = np.state == NowPlaying::Playing ? "sonando" : np.state == NowPlaying::Paused ? "en pausa" : "parado";
+  std::printf("%s: %s\n  archivo: %s\n  t\xC3\xADtulo: %s\n  %s / %s\n", player->name(), st, np.file.c_str(),
+              np.title.c_str(), format_time(np.pos_s).c_str(), format_time(np.len_s).c_str());
+  return 0;
+}
+
+int cmd_control(std::vector<std::string> args) {
+  std::unique_ptr<Player> player(cli_player(args));
+  if (args.size() < 3) return usage();
+  const std::string& c = args[2];
+  PlayerCmd cmd = c == "pausa" ? PlayerCmd::Pause : c == "parar" ? PlayerCmd::Stop : c == "siguiente" ? PlayerCmd::Next
+                  : c == "anterior" ? PlayerCmd::Prev : PlayerCmd::Play;
+  return player->command(cmd) ? 0 : 1;
+}
+
 int cmd_gen_sample(const std::vector<std::string>& args) {
   if (args.size() < 3) return usage();
   std::string err;
@@ -647,5 +803,9 @@ int main(int argc, char** argv) {
   if (args[1] == "scan") return cmd_scan(args);
   if (args[1] == "stats") return cmd_stats(args);
   if (args[1] == "gen-muestra") return cmd_gen_sample(args);
+  if (args[1] == "buscar") return cmd_search(args, false);
+  if (args[1] == "play") return cmd_search(args, true);
+  if (args[1] == "sonando") return cmd_now(args);
+  if (args[1] == "control") return cmd_control(args);
   return usage();
 }

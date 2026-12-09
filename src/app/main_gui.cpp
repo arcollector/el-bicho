@@ -2,6 +2,7 @@
 // Fase 3: escáner en segundo plano, índice y ajustes guardados en bicho.ini.
 #include <chrono>
 #include <cstdlib>
+#include <map>
 #include <string>
 
 #include "core/config.h"
@@ -10,6 +11,11 @@
 #include "os/window.h"
 #include "scan/db.h"
 #include "scan/scanner.h"
+#include "scan/cover.h"
+#include "scan/library.h"
+#include "scan/search.h"
+#include "play/dj.h"
+#include "play/monitor.h"
 #include "ui/ui.h"
 
 namespace {
@@ -54,6 +60,10 @@ class App : public WindowHandler {
     load_config_into_ui();
     show_index_stats();
     validate_settings();
+    load_library();
+    data_.now = NowView();  // hasta que el reproductor diga qué suena
+    monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
+    monitor_.start([] { window_wake(); });
     window_set_timer(kBlinkMs);
     return true;
   }
@@ -78,7 +88,10 @@ class App : public WindowHandler {
         window_invalidate();
         break;
       case WinEvent::Resize: window_invalidate(); break;
-      case WinEvent::Wake: scan_progress(); break;
+      case WinEvent::Wake:
+        scan_progress();
+        now_playing();
+        break;
     }
   }
 
@@ -159,7 +172,7 @@ class App : public WindowHandler {
         if (!c->link_at(lx, ly, &hl_msg, &hl_link).empty()) cur = CURSOR_HAND;
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
-    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS) {
+    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || z == Z_PLAY || z == Z_PAUSE) {
       cur = CURSOR_HAND;
     }
     if (Conversation* c = convo()) {
@@ -293,10 +306,23 @@ class App : public WindowHandler {
       open_chat(0);
     } else if (z >= Z_CHAT_0 && z < Z_SCAN) {
       open_chat(z - Z_CHAT_0);
+    } else if (z == Z_PLAY || z == Z_PAUSE) {
+      monitor_.command(z == Z_PLAY ? PlayerCmd::Play : PlayerCmd::Pause);
     } else if (z >= Z_TRACK_MODES) {
+      // "reemplazar lista / encolar" debajo de una lista: se la manda al reproductor.
       int msg = (z - Z_TRACK_MODES) / 2, opt = (z - Z_TRACK_MODES) % 2;
-      if (Conversation* c = convo())
-        if (msg < (int)c->msgs.size()) c->msgs[msg].mode = opt;
+      Conversation* c = convo();
+      if (c && msg < (int)c->msgs.size()) {
+        c->msgs[msg].mode = opt;
+        std::string err;
+        if (!c->msgs[msg].play.empty() && !play_tracks(c->msgs[msg].play, opt == 1, &err)) {
+          Message b;
+          b.kind = Message::Bicho;
+          b.src = player_error(err);
+          c->add(b);
+          c->scroll_to_bottom();
+        }
+      }
     } else if (z >= Z_MODES) {
       int group = (z - Z_MODES) / 10, opt = (z - Z_MODES) % 10;
       switch (group) {
@@ -320,6 +346,8 @@ class App : public WindowHandler {
       std::string what = url.substr(6);
       if (what == "ajustes") {
         click(Z_SETTINGS);
+      } else if (what == "escanear") {
+        click(Z_SCAN);
       } else if (what.rfind("abrir/", 0) == 0) {
         open_url(what.substr(6));  // carpeta: la abre el explorador de archivos
       }
@@ -470,11 +498,26 @@ class App : public WindowHandler {
     u.kind = Message::User;
     u.src = t;
     c->add(u);
+    // Sin LLM todavía (fase 5): búsqueda directa en el índice y a sonar.
+    SearchResult r = searcher_.search(t);
+    DjAnswer a = dj_answer(lib_, r, t, "");
     Message b;
     b.kind = Message::Bicho;
-    b.src = "{gris|Todav\xC3\xAD" "a no tengo cerebro: eso llega en la fase 4. Por ahora solo anoto lo que "
-            "ped\xC3\xADs.}";
+    b.src = a.text;
+    if (!a.play.empty()) {
+      std::string err;
+      if (play_tracks(a.play, false, &err)) b.src += " Ya suena en " + monitor_.player_name() + ".";
+      else b.src += " " + player_error(err);
+    }
     c->add(b);
+    if (!a.lines.empty()) {
+      Message tm;
+      tm.kind = Message::Tracks;
+      tm.tracks = a.lines;
+      tm.play = a.play;
+      tm.mode = 0;
+      c->add(tm);
+    }
     c->scroll_to_bottom();
     history_.push_back(t);
     hist_pos_ = -1;
@@ -506,6 +549,7 @@ class App : public WindowHandler {
   void save_config() {
     cfg_.save();
     validate_settings();
+    monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
   }
 
   void commit_field(int zone) {
@@ -674,6 +718,9 @@ class App : public WindowHandler {
   void scan_progress() {
     ScanStatus s = scanner_.snapshot();
     if (s.phase == ScanStatus::Idle) return;
+    // Terminó (o se cortó): lo leído ya se puede buscar.
+    if (scan_busy_ && !s.busy()) load_library();
+    scan_busy_ = s.busy();
     ScanView& v = data_.scan;
     v.counters_error = false;
     v.log.clear();
@@ -719,6 +766,80 @@ class App : public WindowHandler {
     while (v.log.size() > 8) v.log.erase(v.log.begin());
     window_invalidate();
   }
+
+  // --- Reproductor ---------------------------------------------------------------
+
+  void load_library() {
+    lib_.clear();
+    if (file_info(db_path_).exists) {
+      Db db;
+      if (db.open(db_path_)) lib_.load(db);
+    }
+    searcher_.build(lib_);
+    covers_.clear();
+    shown_file_.clear();
+  }
+
+  // Escribe la lista y se la pasa al reproductor (reemplazar o encolar).
+  bool play_tracks(const std::vector<MsgTrack>& tracks, bool enqueue, std::string* err) {
+    std::vector<PlaylistItem> items;
+    for (const MsgTrack& m : tracks) items.push_back({m.path, m.title, m.duration_s});
+    std::string m3u = join_path(path_parent(db_path_), "bicho.m3u8");
+    if (!write_playlist(m3u, items)) {
+      if (err) *err = "no pude escribir " + m3u;
+      return false;
+    }
+    return monitor_.open(m3u, enqueue, err);
+  }
+
+  std::string player_error(const std::string& err) {
+    std::string e;
+    for (char ch : err) {  // el error puede traer una ruta con '\' o '}', que el markup interpreta
+      if (ch == '\\' || ch == '{' || ch == '}' || ch == '[' || ch == ']' || ch == '*' || ch == '`') e += '\\';
+      e += ch;
+    }
+    return "{error|No pude abrir " + monitor_.player_name() + ": " + e + ".} Revis\xC3\xA1 la ruta en [ajustes](bicho:ajustes).";
+  }
+
+  // El monitor avisó que cambió algo: se arma "Artista — Disco", el tiempo y la tapa.
+  void now_playing() {
+    NowPlaying np = monitor_.now();
+    NowView& v = data_.now;
+    NowView old = v;
+    v.title.clear();
+    v.time.clear();
+    if (np.running && (!np.file.empty() || !np.title.empty())) {
+      int t = np.file.empty() ? -1 : lib_.find_path(np.file);
+      if (t >= 0) {
+        const LibAlbum& al = lib_.albums[lib_.tracks[t].album];
+        v.title = (al.artist.empty() ? std::string("?") : al.artist) + " \xE2\x80\x94 " + al.album;
+        if (np.file != shown_file_) {
+          auto it = covers_.find(lib_.tracks[t].album);
+          if (it == covers_.end())
+            it = covers_.emplace(lib_.tracks[t].album, find_cover(lib_.album_dir(lib_.tracks[t].album),
+                                                                   lib_.track_path(al.tracks.empty() ? t : al.tracks[0]), 28)).first;
+          v.cover = it->second;
+        }
+      } else {
+        // No está en el índice: lo que diga el reproductor, sin tapa.
+        v.title = !np.title.empty() ? np.title : path_name(np.file);
+        v.cover = Image();
+      }
+      shown_file_ = np.file;
+      if (np.pos_s >= 0) v.time = format_time(np.pos_s);
+    } else {
+      v.cover = Image();
+      shown_file_.clear();
+    }
+    if (v.title != old.title || v.time != old.time || v.cover.rgba != old.cover.rgba) window_invalidate();
+  }
+
+  Library lib_;
+  Searcher searcher_;
+  PlayerMonitor monitor_;
+  std::map<int, Image> covers_;  // tapas ya leídas, por disco
+  std::string shown_file_;
+  bool scan_busy_ = false;
 
   Config cfg_;
   std::string db_path_;

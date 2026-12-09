@@ -65,6 +65,25 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - "No responde" del LLM en ajustes: necesita el cliente HTTP de la fase 5. Hoy solo se valida el formato (`http://...`, `sk-...`).
 - Probar el escaneo de un disco grande de verdad en XP (con miles de carpetas y archivos rotos de verdad).
 
+**Fase 4: hecha y probada en XP con Winamp 5.581; en Linux, con un Audacious de mentira.**
+- Escribir "screams of windows son terror rises" en la ventana hace sonar *Terror Rises* en Winamp (XP). La barra muestra la tapa, "The Screams Of Widow's Son — Perverse Violence" y el tiempo, y pausa anda.
+- `scan/library` (el índice en memoria, ruta → tema sin importar mayúsculas en Windows) y `scan/search`: trigramas + Levenshtein, artista primero y después tema o disco de ese artista; si no hay artista, solo tema o disco. Devuelve tema, disco, artista o nada.
+- `play/`: `.m3u8` UTF-8 sin BOM con `#EXTINF` (también para Audacious), `Winamp` y `Audacious` detrás de una interfaz `Player`, y `PlayerMonitor`, un hilo que pregunta qué suena cada segundo y despierta la ventana solo si cambió.
+- **Winamp:** si no está abierto se lanza `winamp.exe [/ADD] lista.m3u8`. Si ya está abierto, la lista va **por mensajes** (`IPC_DELETE` + `WM_COPYDATA`/`IPC_PLAYFILEW` + `IPC_STARTPLAY`), sin lanzar otro `winamp.exe`: así no le roba el foco al bicho, y si Winamp tiene un cartel abierto no quedan procesos colgados (se avisa "Winamp está abierto pero no responde"). Qué suena: `IPC_GETPLAYLISTFILEW` + `ReadProcessMemory`, si no el título de la ventana.
+- **Audacious:** `audacious [-e] lista` y `audtool` con todos los datos en una sola llamada.
+- `play/dj`: la respuesta sin LLM ("Puse **Shift** de Nasum (2004), 3 temas. Ya suena en Winamp.") con la lista de temas; "reemplazar lista / encolar" en cada lista del chat. Si falla el reproductor, el error lleva a ajustes.
+- **Tapas:** `folder` / `cover` / `front` (.jpg/.png), cualquier imagen con "front" o "cover" en el nombre, y si no la de los tags. Recorte cuadrado a 28 px, guardada en memoria por disco.
+- `bicho-cli buscar|play [--encolar]`, `sonando` y `control play|pausa|parar|siguiente|anterior`.
+- La muestra ahora tiene tapas: `folder.png` en Nasum y la tapa adentro de los FLAC de Screams (PNG generado sin zlib), y FLACs que se pueden reproducir (silencio, con CRC).
+- Pruebas: `selftest` suma búsqueda (mal escrita, disco, artista, tema solo, CD1/CD2, acentos, nada), ruta → tema, la respuesta, el `.m3u8` y las tres clases de tapa. `test-x11` pide un disco en la ventana con un `audacious`/`audtool` de mentira en el PATH y prueba la pausa desde la barra. `test-xp` hace play desde la consola y desde la ventana con el Winamp de la VM, y pausa. Las seis capturas siguen idénticas a `tests/golden/`.
+- La VM necesitó placa de sonido (AC97 con driver nulo en el host): sin salida de audio, Winamp se cuelga al reproducir y no contesta los mensajes.
+
+**Pendiente de la fase 4:**
+- Probar con el Audacious de verdad en un Linux con escritorio.
+- Guardar la miniatura de la tapa en `bicho.db` (hoy solo en memoria: se lee la imagen la primera vez que suena cada disco).
+- Guardar en el mensaje cuál fue la última acción (reemplazar/encolar): necesita los chats guardados (fase 5).
+- Los temas de la lista como links `bicho:play/<id>` (clic en un tema = sonar ese tema).
+
 ---
 
 ## 0. Decisiones técnicas
@@ -496,18 +515,18 @@ artists(id, name, norm_name UNIQUE, genres, country, notes, locked)  -- genres/c
 
 ### Fase 4: búsqueda, reproductor y barra de reproducción (4-6 días)
 
-- [ ] `search.cpp`: trigramas sobre `norm_name` para sacar candidatos y Levenshtein para ordenarlos. Primero artistas, después temas del artista. Tiene que encontrar "screams of windows son terror rises".
-- [ ] `m3u.cpp`: rutas absolutas (raíz de la máquina + ruta relativa). `.m3u8` UTF-8 para Winamp 5.x (si no anda, `.m3u` en Windows-1252) y `.m3u` UTF-8 en Linux, con `#EXTINF`.
-- [ ] `winamp.cpp`: `CreateProcessW` con `winamp.exe lista.m3u8`, `/ADD`, `/PLAY /PAUSE /STOP /NEXT /PREV`.
-- [ ] `audacious.cpp`: `audacious lista.m3u`, `audacious -e`, `audtool`.
-- [ ] **Qué está sonando:**
+- [x] `search.cpp`: trigramas sobre `norm_name` para sacar candidatos y Levenshtein para ordenarlos. Primero artistas, después temas del artista. Tiene que encontrar "screams of windows son terror rises".
+- [x] `m3u.cpp`: rutas absolutas (raíz de la máquina + ruta relativa). `.m3u8` UTF-8 para Winamp 5.x (si no anda, `.m3u` en Windows-1252) y `.m3u` UTF-8 en Linux, con `#EXTINF`.
+- [x] `winamp.cpp`: `CreateProcessW` con `winamp.exe lista.m3u8`, `/ADD`, `/PLAY /PAUSE /STOP /NEXT /PREV`.
+- [x] `audacious.cpp`: `audacious lista.m3u`, `audacious -e`, `audtool`.
+- [x] **Qué está sonando:**
   - **Winamp:** `FindWindowW(L"Winamp v1.x")`. Posición con `SendMessage(WM_USER, 0, IPC_GETOUTPUTTIME)`. Archivo actual con `IPC_GETLISTPOS` + `IPC_GETPLAYLISTFILEW`: devuelve un puntero dentro de Winamp, así que se lee con `ReadProcessMemory`. Si eso falla, se parsea el título de la ventana (`"123. Artista - Tema - Winamp"`).
   - **Audacious:** `audtool current-song-filename` y `current-song-output-length`.
   - Con el archivo se busca en el índice para saber artista, disco y tema de verdad, no adivinando por el título.
-- [ ] `playback_bar.cpp`: "Artista — Disco" + tiempo transcurrido, actualizado cada segundo con un timer. **Play** y **pausa** mandan `/PLAY` y `/PAUSE` a Winamp (`audtool playback-play` y `playback-pause` en Audacious).
-- [ ] **Tapas:** buscar `folder.jpg`, `cover.jpg` o `front.jpg` en la carpeta del disco y, si no hay, la imagen de los tags (TagLib). Decodificar con stb_image (JPEG/PNG), achicar a 28×28 y guardar la miniatura en caché (en memoria y en `bicho.db`), para no leer la imagen grande cada vez que cambia el tema.
-- [ ] **reemplazar lista / encolar (/ADD)** debajo de cada lista de temas del chat: reemplazar es `winamp.exe lista.m3u8` y encolar es `winamp.exe /ADD lista.m3u8` (`audacious` / `audacious -e`). Se guarda en el mensaje cuál fue la última acción, para mostrarla activa al volver al chat.
-- [ ] Sin LLM todavía: si el pedido no se entiende como "artista tema", se hace una búsqueda difusa directa y se reproduce.
+- [x] `playback_bar.cpp`: "Artista — Disco" + tiempo transcurrido, actualizado cada segundo con un timer. **Play** y **pausa** mandan `/PLAY` y `/PAUSE` a Winamp (`audtool playback-play` y `playback-pause` en Audacious).
+- [x] **Tapas:** buscar `folder.jpg`, `cover.jpg` o `front.jpg` en la carpeta del disco y, si no hay, la imagen de los tags (TagLib). Decodificar con stb_image (JPEG/PNG), achicar a 28×28 y guardar la miniatura en caché (en memoria y en `bicho.db`), para no leer la imagen grande cada vez que cambia el tema.
+- [x] **reemplazar lista / encolar (/ADD)** debajo de cada lista de temas del chat: reemplazar es `winamp.exe lista.m3u8` y encolar es `winamp.exe /ADD lista.m3u8` (`audacious` / `audacious -e`). Se guarda en el mensaje cuál fue la última acción, para mostrarla activa al volver al chat.
+- [x] Sin LLM todavía: si el pedido no se entiende como "artista tema", se hace una búsqueda difusa directa y se reproduce.
 
 **Listo cuando:** escribir "screams of windows son terror rises" en la ventana hace sonar el tema en XP y en Linux, la barra de reproducción muestra la tapa, el disco y el tiempo, y play/pausa andan.
 

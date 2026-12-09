@@ -1,0 +1,37 @@
+#pragma once
+// Le pregunta al reproductor qué suena, una vez por segundo, en un hilo aparte (audtool tarda
+// unos ms y Winamp puede estar colgado: la ventana no espera a ninguno de los dos).
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <string>
+
+#include "os/thread.h"
+#include "play/player.h"
+
+class PlayerMonitor {
+ public:
+  ~PlayerMonitor();
+  // `on_change` se llama desde el hilo del monitor cuando cambia algo.
+  void start(std::function<void()> on_change);
+  void stop();
+  // Cambiar de reproductor (desde ajustes).
+  void set_player(int kind, const std::string& exe);
+  NowPlaying now();
+  // Para ver el cambio enseguida después de un play/pausa, sin esperar el segundo.
+  void poke() { poke_ = true; }
+
+  // Las acciones van directo al reproductor (desde el hilo de la ventana).
+  bool open(const std::string& playlist, bool enqueue, std::string* err);
+  bool command(PlayerCmd c);
+  std::string player_name();
+
+ private:
+  void run();
+  Thread thread_;
+  Mutex mu_;
+  std::shared_ptr<Player> player_;
+  NowPlaying now_;
+  std::function<void()> on_change_;
+  std::atomic<bool> quit_{false}, poke_{false};
+};

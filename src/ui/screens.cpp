@@ -94,16 +94,21 @@ struct Painter {
       left_max = sx - LG;
     }
 
-    // Izquierda: tapa, ícono de disco, "Artista — Disco", tiempo.
-    cv.draw_image(ui.cover28, x, cy + (kRow - 28) / 2, 4);
-    float lx = x + 28 + SM;
+    // Izquierda: tapa (si hay), ícono de disco, "Artista — Disco", tiempo.
+    const NowView& now = d.now;
+    float lx = x;
+    if (!now.cover.empty()) {
+      cv.draw_image(now.cover, x, cy + (kRow - now.cover.h) / 2, 4);
+      lx += now.cover.w + SM;
+    }
     icon(ICON_ALBUM, ui.icon_15, lx, cy + (kRow - 15) / 2.0f, th.bar_fg);
     lx += 15 + SM;
-    const char* time = "02:14";
-    float tw = text_width(ui.mono_sm, time);
-    std::string title = ellipsize(ui.body_sm, "Icon of Evil \xE2\x80\x94 Locust Worship", left_max - lx - SM - tw);
-    lx += text(ui.body_sm, lx, cy + (kRow - 18) / 2.0f, title, th.bar_fg) + SM;
-    text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, time, th.bar_fg, 0.75f);
+    bool idle = now.title.empty();
+    const std::string& label = idle ? std::string("nada sonando") : now.title;
+    float tw = now.time.empty() ? 0 : text_width(ui.mono_sm, now.time) + SM;
+    std::string title = ellipsize(ui.body_sm, label, left_max - lx - tw);
+    lx += text(ui.body_sm, lx, cy + (kRow - 18) / 2.0f, title, th.bar_fg, idle ? 0.75f : 1.0f) + SM;
+    if (!now.time.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, now.time, th.bar_fg, 0.75f);
   }
 
   void sidebar() {

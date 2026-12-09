@@ -9,6 +9,32 @@ XVFB=$!
 export DISPLAY=:99
 # Config e índice en una carpeta de prueba (no los de la máquina).
 export XDG_CONFIG_HOME=$(mktemp -d)
+# Audacious de mentira en el PATH: guarda la lista que le pasan; audtool contesta desde ahí.
+FAKE=$(mktemp -d)
+export FAKE_AUD=$FAKE/estado
+mkdir -p "$FAKE_AUD"
+cat > "$FAKE/audacious" <<'EOF'
+#!/bin/sh
+[ "$1" = "-e" ] && shift && { cat "$1" >> "$FAKE_AUD/lista"; exit 0; }
+cp "$1" "$FAKE_AUD/lista"; echo playing > "$FAKE_AUD/st"
+EOF
+cat > "$FAKE/audtool" <<'EOF'
+#!/bin/sh
+st=$(cat "$FAKE_AUD/st" 2>/dev/null || echo stopped)
+inf=$(grep -m1 '^#EXTINF' "$FAKE_AUD/lista" 2>/dev/null)
+for c in "$@"; do case $c in
+  playback-status) echo "$st" ;;
+  current-song-filename) grep -m1 -v '^#' "$FAKE_AUD/lista" | tr -d '\r' ;;
+  current-song-output-length-seconds) echo 12 ;;
+  current-song-length-seconds) echo "$inf" | sed 's/^#EXTINF:\([0-9]*\),.*/\1/' ;;
+  current-song) echo "$inf" | sed 's/^[^,]*,//' | tr -d '\r' ;;
+  playback-pause) [ "$st" = playing ] && echo paused > "$FAKE_AUD/st" || echo playing > "$FAKE_AUD/st" ;;
+  playback-play) echo playing > "$FAKE_AUD/st" ;;
+  playback-stop) echo stopped > "$FAKE_AUD/st" ;;
+esac; done
+EOF
+chmod +x "$FAKE/audacious" "$FAKE/audtool"
+export PATH="$FAKE:$PATH"
 rm -rf /tmp/muestra && $OUT/linux/bicho-cli gen-muestra /tmp/muestra >/dev/null
 sleep 1
 $OUT/linux/bicho &
@@ -93,7 +119,22 @@ xdotool key F12
 sleep 0.3
 check "tema guardado" "$(grep tema $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "tema = oscuro"
 
+# 8. Pedir un disco en el chat: va a Audacious y la barra muestra lo que suena; la pausa le llega.
+mv_to 60 232; xdotool click 1
+sleep 0.3
+mv_to 500 619; xdotool click 1
+xdotool type --delay 10 "nasum shift"
+xdotool key Return
+sleep 2.5
+shot 6_sonando
+check "play desde la ventana" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista 2>/dev/null)" "3"
+check "qué suena" "$($OUT/linux/bicho-cli sonando --reproductor audacious | head -1 | cut -d, -f1)" "Audacious: sonando"
+mv_to 824 24; xdotool click 1  # pausa: ventana de 1000, botón a 12 del borde derecho de la columna
+sleep 0.5
+check "pausa desde la barra" "$(cat $FAKE_AUD/st)" "paused"
+
 kill $APP; wait $APP 2>/dev/null
 kill $XVFB
+rm -rf "$FAKE"
 echo "$fails fallas"
 [ $fails -eq 0 ]

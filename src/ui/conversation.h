@@ -8,11 +8,18 @@
 
 class Ui;
 
+// Un tema de una lista del chat, con lo necesario para mandarlo al reproductor.
+struct MsgTrack {
+  std::string path, title;  // title: "Artista - Tema" para la lista .m3u8
+  int duration_s = 0;
+};
+
 struct Message {
   enum Kind { User, Bicho, Tracks } kind = Bicho;
   std::string src;                  // User: texto plano. Bicho: markup (ver markup.h)
   std::vector<std::string> tracks;  // Tracks: una línea por tema
   int mode = 0;                     // Tracks: 0 = reemplazar lista, 1 = encolar
+  std::vector<MsgTrack> play;       // Tracks: los archivos (puede haber más que líneas mostradas)
 
   // Calculado por Conversation::layout.
   RichText rich;

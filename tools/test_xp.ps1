@@ -107,6 +107,8 @@ if ($r.Code -eq 0) { Ok "bench"; $r.Out | ForEach-Object { Write-Host "      $_"
 
 # Escáner: colección de muestra, primera pasada (lee todo) y segunda (no lee nada).
 Guest-Run "rmdir /s /q C:\bicho\muestra & del C:\bicho\muestra.db* 2>nul" 30000 | Out-Null
+# Un Winamp abierto de una corrida anterior deja los .flac de la muestra en uso.
+Guest-Run "taskkill /IM winamp.exe /F >nul 2>&1" 20000 | Out-Null
 $r = Guest-Run "C:\bicho\bicho-cli.exe gen-muestra C:\bicho\muestra"
 if ($r.Code -eq 0) { Ok "gen-muestra" } else { Fail "gen-muestra" $r.Out }
 $r = Guest-Run "C:\bicho\bicho-cli.exe scan --db C:\bicho\muestra.db C:\bicho\muestra"
@@ -161,6 +163,48 @@ else { Fail "escaneo desde la ventana ($png)" $r.Out }
 $r = Guest-Run "type C:\bicho\bicho.ini" 30000
 if (($r.Out -join "`n") -match 'raices = C:\\bicho\\muestra') { Ok "raíz guardada en bicho.ini" } else { Fail "raíz en bicho.ini" $r.Out }
 Guest-Kill
+
+# Reproducir con Winamp (fase 4). Winamp tiene que estar instalado y abierto una vez a mano
+# (el asistente de la primera vez se come la lista).
+$winamp = "C:\Program Files\Winamp\winamp.exe"
+$r = Guest-Run "if exist `"$winamp`" (echo si) else (echo no)" 20000
+if (($r.Out -join "") -ne "si") {
+  Write-Host "--    Winamp (no está instalado en la VM: salteado)"
+} else {
+  Guest-Run "taskkill /IM winamp.exe /F >nul 2>&1" 20000 | Out-Null
+  # Desde la consola: buscar, mandar a Winamp y preguntarle qué suena.
+  $r = Guest-Run "C:\bicho\bicho-cli.exe play --db C:\bicho\bicho.db --reproductor winamp nasum shift"
+  if ($r.Code -eq 0) { Ok "play desde la consola: $($r.Out[0])" } else { Fail "play desde la consola" $r.Out }
+  Start-Sleep -Seconds 6
+  $r = Guest-Run "C:\bicho\bicho-cli.exe sonando --reproductor winamp" 30000
+  if (($r.Out -join "`n") -match 'Shift \(2004\)') { Ok "Winamp dice que suena Nasum" } else { Fail "qué suena en Winamp" $r.Out }
+  Guest-Run "C:\bicho\bicho-cli.exe control parar --reproductor winamp" 20000 | Out-Null
+
+  # Desde la ventana: escribir el pedido en el chat y Enter.
+  & $vbm guestcontrol $Vm @auth start --exe "C:\bicho\bicho.exe" 2>&1 | Out-Null
+  $up = $false
+  for ($i = 0; $i -lt 15 -and -not $up; $i++) {
+    Start-Sleep -Seconds 2
+    $up = ((Guest-Run "tasklist /FI `"IMAGENAME eq bicho.exe`" /NH" 30000).Out -join "`n") -match 'bicho\.exe'
+  }
+  if ($up) {
+    Start-Sleep -Seconds 3
+    Vbm controlvm $Vm keyboardputstring "screams of windows son terror rises" | Out-Null
+    Vbm controlvm $Vm keyboardputscancode 1c 9c | Out-Null
+    Start-Sleep -Seconds 6
+    $png = Shot "bicho_play"
+    $r = Guest-Run "C:\bicho\bicho-cli.exe sonando --reproductor winamp" 30000
+    if (($r.Out -join "`n") -match 'terror_rises\.flac') { Ok "play desde la ventana: $png" } else { Fail "play desde la ventana ($png)" $r.Out }
+    Guest-Run "C:\bicho\bicho-cli.exe control pausa --reproductor winamp" 20000 | Out-Null
+    Start-Sleep -Seconds 2
+    $r = Guest-Run "C:\bicho\bicho-cli.exe sonando --reproductor winamp" 30000
+    if (($r.Out -join "`n") -match 'Winamp: en pausa') { Ok "pausa" } else { Fail "pausa" $r.Out }
+  } else {
+    Fail "bicho.exe no abrió para probar play"
+  }
+  Guest-Kill
+  Guest-Run "C:\bicho\bicho-cli.exe control parar --reproductor winamp" 20000 | Out-Null
+}
 
 Write-Host ""
 if ($script:fails) { Write-Host "$($script:fails) fallas" -ForegroundColor Red; exit 1 }

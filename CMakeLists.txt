@@ -66,14 +66,14 @@ target_include_directories(bicho_core PUBLIC src third_party)
 if(WIN32)
   enable_language(RC)
   set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${CMAKE_SOURCE_DIR}")
-  target_sources(bicho_core PRIVATE src/os/win32/window_win32.cpp src/os/win32/fs_win32.cpp)
+  target_sources(bicho_core PRIVATE src/os/win32/window_win32.cpp src/os/win32/fs_win32.cpp src/os/win32/process_win32.cpp)
   target_link_libraries(bicho_core PUBLIC gdi32 user32 shell32)
   set(GUI_RC src/app/bicho.rc)
   # El .rc incluye el ícono: si cambia el .ico hay que recompilarlo.
   set_source_files_properties(src/app/bicho.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/assets/gen/bicho.ico")
 else()
   find_package(X11 REQUIRED)
-  target_sources(bicho_core PRIVATE src/os/posix/window_x11.cpp src/os/posix/fs_posix.cpp)
+  target_sources(bicho_core PRIVATE src/os/posix/window_x11.cpp src/os/posix/fs_posix.cpp src/os/posix/process_posix.cpp)
   target_include_directories(bicho_core PUBLIC ${X11_INCLUDE_DIR})
   target_link_libraries(bicho_core PUBLIC ${X11_LIBRARIES})
   set(GUI_RC "")
@@ -153,12 +153,27 @@ add_library(bicho_scan STATIC
   src/scan/walk.cpp
   src/scan/scanner.cpp
   src/scan/sample.cpp
+  src/scan/library.cpp
+  src/scan/search.cpp
+  src/scan/cover.cpp
 )
 target_link_libraries(bicho_scan PUBLIC bicho_core sqlite3 taglib_bicho)
 
+# --- Reproductor (Winamp / Audacious) y búsqueda directa ------------------------
+add_library(bicho_play STATIC
+  src/play/playlist.cpp
+  src/play/audacious.cpp
+  src/play/monitor.cpp
+  src/play/dj.cpp
+)
+if(WIN32)
+  target_sources(bicho_play PRIVATE src/play/winamp_win32.cpp)
+endif()
+target_link_libraries(bicho_play PUBLIC bicho_scan)
+
 # --- Programas ---------------------------------------------------------------
 add_executable(bicho WIN32 src/app/main_gui.cpp ${GUI_RC})
-target_link_libraries(bicho PRIVATE bicho_core bicho_scan)
+target_link_libraries(bicho PRIVATE bicho_core bicho_scan bicho_play)
 
 add_executable(bicho-cli src/app/main_cli.cpp)
-target_link_libraries(bicho-cli PRIVATE bicho_core bicho_scan bicho_net)
+target_link_libraries(bicho-cli PRIVATE bicho_core bicho_scan bicho_play bicho_net)

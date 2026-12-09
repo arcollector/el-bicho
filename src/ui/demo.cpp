@@ -105,6 +105,11 @@ static void demo_fields(AppData& d, const Ui& ui) {
   field(d.llm_host, ui.mono_sm, "http://192.168.1.40:11434");
   field(d.roots, ui.mono_sm, "C:\\Musica; D:\\Flac_Under");
 
+  // Lo que suena en el mock.
+  d.now.title = "Icon of Evil — Locust Worship";
+  d.now.time = "02:14";
+  d.now.cover = ui.cover28;
+
   // El escaneo a mitad de camino, como en el mock.
   ScanView& s = d.scan;
   s.progress = 0.54f;

@@ -1,0 +1,100 @@
+// Audacious: se le pasa la lista por la línea de comandos y se le pregunta con audtool.
+#include <cstdlib>
+
+#include "core/strutil.h"
+#include "os/fs.h"
+#include "os/process.h"
+#include "play/player.h"
+
+namespace {
+
+class Audacious : public Player {
+ public:
+  explicit Audacious(const std::string& exe) : exe_(exe) {
+    // audtool viene con Audacious: al lado del ejecutable si la ruta es completa, si no en el PATH.
+    std::string dir = path_parent(exe);
+    audtool_ = dir.empty() ? "audtool" : join_path(dir, "audtool");
+  }
+  const char* name() const override { return "Audacious"; }
+
+  bool open(const std::string& playlist, bool enqueue, std::string* err) override {
+    std::vector<std::string> args;
+    if (enqueue) args.push_back("-e");  // encolar; sin -e reemplaza la lista y reproduce
+    args.push_back(playlist);
+    std::string e;
+    if (!spawn_process(exe_, args, &e)) {
+      if (err) *err = "no encuentro " + exe_ + " (" + e + ")";
+      return false;
+    }
+    return true;
+  }
+
+  bool command(PlayerCmd c) override {
+    const char* cmd = "playback-play";
+    switch (c) {
+      case PlayerCmd::Play: cmd = "playback-play"; break;
+      case PlayerCmd::Pause: cmd = "playback-pause"; break;
+      case PlayerCmd::Stop: cmd = "playback-stop"; break;
+      case PlayerCmd::Next: cmd = "playlist-advance"; break;
+      case PlayerCmd::Prev: cmd = "playlist-reverse"; break;
+    }
+    std::string out;
+    return run_capture(audtool_, {cmd}, out, 2000);
+  }
+
+  NowPlaying status() override {
+    NowPlaying np;
+    std::string out;
+    // Varios comandos en una sola llamada: una línea de respuesta por comando.
+    if (!run_capture(audtool_,
+                     {"playback-status", "current-song-filename", "current-song-output-length-seconds",
+                      "current-song-length-seconds", "current-song"},
+                     out, 2000))
+      return np;
+    std::vector<std::string> l = split(out, '\n');
+    if (l.size() < 5) return np;
+    np.running = true;
+    std::string st = trim(l[0]);
+    np.state = st == "playing" ? NowPlaying::Playing : st == "paused" ? NowPlaying::Paused : NowPlaying::Stopped;
+    np.file = trim(l[1]);
+    np.pos_s = np.state == NowPlaying::Stopped ? -1 : std::atoi(l[2].c_str());
+    np.len_s = std::atoi(l[3].c_str());
+    if (np.len_s <= 0) np.len_s = -1;
+    np.title = trim(l[4]);
+    return np;
+  }
+
+ private:
+  std::string exe_, audtool_;
+};
+
+#ifndef _WIN32
+// En Linux no hay Winamp: se avisa al querer usarlo.
+class NoWinamp : public Player {
+ public:
+  const char* name() const override { return "Winamp"; }
+  bool open(const std::string&, bool, std::string* err) override {
+    if (err) *err = "Winamp es para Windows: eleg\xC3\xAD audacious en ajustes";
+    return false;
+  }
+  bool command(PlayerCmd) override { return false; }
+  NowPlaying status() override { return NowPlaying(); }
+};
+#endif
+
+}  // namespace
+
+#ifdef _WIN32
+Player* make_winamp(const std::string& exe);
+#endif
+
+Player* make_player(int kind, const std::string& exe) {
+  if (kind == 0) {
+#ifdef _WIN32
+    return make_winamp(exe);
+#else
+    return new NoWinamp();
+#endif
+  }
+  return new Audacious(exe);
+}
