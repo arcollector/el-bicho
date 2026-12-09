@@ -20,6 +20,8 @@ enum ZoneId {
   Z_SETTINGS,
   Z_PLAY,
   Z_PAUSE,
+  Z_PREV,          // ⏮ en la barra de reproducción
+  Z_NEXT,          // ⏭
   Z_LINK,          // texto clickeable genérico
   Z_SCAN_STATUS,   // "escaneando… 54%" en la barra de reproducción
   Z_OLLAMA_CHECK,  // "✓ conectado ⟳" en ajustes: probar de nuevo
@@ -69,7 +71,9 @@ struct ScanView {
 struct NowView {
   std::string title;   // "Artista — Disco"; vacío = nada sonando
   std::string time;    // "02:14"
-  Image cover;         // 28x28, o vacía si el disco no tiene tapa
+  Image cover;         // 42x42 (se dibuja como CD), o vacía si el disco no tiene tapa
+  bool playing = false;  // el CD gira solo mientras suena
+  float angle = 0;       // giro del CD, en radianes
 };
 
 enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_COUNT };
@@ -157,10 +161,12 @@ class Ui {
 
 
   // DM Sans: una instancia por token, con el tamaño óptico de ese tamaño (como el navegador).
-  Font dm_12, dm_12_medium, dm_14, dm_14_bold, dm_16, dm_16_bold, dm_18_bold, mono, mono_bold, icons;
-  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, mono_sm, mono_md,
-      icon_14, icon_12, icon_15;
-  Image cover28;
+  Font dm_12, dm_12_medium, dm_12_bold, dm_14, dm_14_bold, dm_16, dm_16_bold, dm_18_bold, mono, mono_bold, icons, icons_600, icons_700;
+  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_md,
+      icon_14, icon_12, icon_15,
+      icon_15_semibold,  // botones de la barra (text-title-md: peso 600)
+      icon_14_bold;      // "+" de "nuevo chat" (font-bold)
+  Image cover42;  // tapa de mentira (demo y discos sin tapa)
 
   // Usado por las pantallas mientras dibujan.
   void add_zone(const Rect& r, int id) { zones_.push_back({r, id}); }

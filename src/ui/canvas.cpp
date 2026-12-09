@@ -66,6 +66,63 @@ void Canvas::blend_mask(int x, int y, const uint8_t* mask, int mw, int mh, int s
   }
 }
 
+void Canvas::draw_disc(const Image& img, float cx, float cy, float angle, float opacity) {
+  if (img.empty()) return;
+  float r = img.w / 2.0f;
+  Rect d = Rect{(int)std::floor(cx - r), (int)std::floor(cy - r), (int)std::ceil(2 * r) + 2,
+                (int)std::ceil(2 * r) + 2}.intersect(clip());
+  if (d.w <= 0 || d.h <= 0) return;
+  float op = std::clamp(opacity, 0.0f, 1.0f);
+  float cs = std::cos(angle), sn = std::sin(angle);
+  float ocx = img.w / 2.0f - 0.5f, ocy = img.h / 2.0f - 0.5f;
+  auto at = [&](int ix, int iy, int ch) {
+    ix = std::clamp(ix, 0, img.w - 1);
+    iy = std::clamp(iy, 0, img.h - 1);
+    return (float)img.rgba[((size_t)iy * img.w + ix) * 4 + ch];
+  };
+  for (int yy = d.y; yy < d.bottom(); ++yy) {
+    uint32_t* row = &px_[(size_t)yy * w_];
+    float dy = yy + 0.5f - cy;
+    for (int xx = d.x; xx < d.right(); ++xx) {
+      float dx = xx + 0.5f - cx;
+      float cover = std::clamp(r - std::sqrt(dx * dx + dy * dy) + 0.5f, 0.0f, 1.0f);
+      if (cover <= 0) continue;
+      // Girar el punto al revés para saber qué píxel de la imagen cae acá.
+      float sx = cs * dx + sn * dy + ocx, sy = -sn * dx + cs * dy + ocy;
+      int x0 = (int)std::floor(sx), y0 = (int)std::floor(sy);
+      float fx = sx - x0, fy = sy - y0;
+      float ch[4];
+      for (int k = 0; k < 4; ++k)
+        ch[k] = (at(x0, y0, k) * (1 - fx) + at(x0 + 1, y0, k) * fx) * (1 - fy) +
+                (at(x0, y0 + 1, k) * (1 - fx) + at(x0 + 1, y0 + 1, k) * fx) * fy;
+      float a = ch[3] / 255.0f * op * cover;
+      if (a <= 0) continue;
+      Color c = ((Color)std::lround(ch[0]) << 16) | ((Color)std::lround(ch[1]) << 8) | (Color)std::lround(ch[2]);
+      row[xx] = mix(row[xx], c, (unsigned)std::lround(a * 256));
+    }
+  }
+}
+
+void Canvas::fill_ring(float cx, float cy, float r_in, float r_out, Color c, float opacity) {
+  Rect d = Rect{(int)std::floor(cx - r_out) - 1, (int)std::floor(cy - r_out) - 1, (int)std::ceil(2 * r_out) + 3,
+                (int)std::ceil(2 * r_out) + 3}.intersect(clip());
+  if (d.w <= 0 || d.h <= 0) return;
+  float op = std::clamp(opacity, 0.0f, 1.0f);
+  for (int yy = d.y; yy < d.bottom(); ++yy) {
+    uint32_t* row = &px_[(size_t)yy * w_];
+    float dy = yy + 0.5f - cy;
+    for (int xx = d.x; xx < d.right(); ++xx) {
+      float dx = xx + 0.5f - cx;
+      float dist = std::sqrt(dx * dx + dy * dy);
+      float cover = std::clamp(r_out - dist + 0.5f, 0.0f, 1.0f);
+      if (r_in > 0) cover -= std::clamp(r_in - dist + 0.5f, 0.0f, 1.0f);
+      float a = cover * op;
+      if (a <= 0) continue;
+      row[xx] = mix(row[xx], c, (unsigned)std::lround(a * 256));
+    }
+  }
+}
+
 void Canvas::draw_image(const Image& img, int x, int y, int radius, float opacity) {
   if (img.empty()) return;
   Rect d = Rect{x, y, img.w, img.h}.intersect(clip());

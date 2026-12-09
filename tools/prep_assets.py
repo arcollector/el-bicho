@@ -17,6 +17,7 @@ os.makedirs(OUT, exist_ok=True)
 
 # Íconos usados (nombre -> codepoint), ver assets/fonts/MaterialSymbolsOutlined.codepoints
 ICONS = {
+    "add": 0xE145,
     "album": 0xE019,
     "check": 0xE668,
     "close": 0xE5CD,
@@ -27,23 +28,37 @@ ICONS = {
     "play_arrow": 0xE037,
     "refresh": 0xE5D5,
     "remove": 0xE15B,
+    "skip_next": 0xE044,
+    "skip_previous": 0xE045,
+}
+
+
+# En el mock los íconos heredan el peso del texto (la fuente es variable): los botones de la barra
+# (text-title-md, 600) y el "+" de "nuevo chat" (font-bold, 700) salen más gruesos.
+ICONS_HEAVY = {
+    600: ["play_arrow", "pause", "skip_next", "skip_previous"],
+    700: ["add"],
 }
 
 
 def icons_font():
     src = os.path.join(FONTS, "MaterialSymbolsOutlined.ttf")
-    dst = os.path.join(OUT, "icons.ttf")
-    font = TTFont(src)
-    font = instancer.instantiateVariableFont(font, {"FILL": 0, "GRAD": 0, "opsz": 20, "wght": 400})
-    opts = subset.Options()
-    opts.layout_features = []
-    opts.notdef_outline = True
-    opts.name_IDs = ["*"]
-    sub = subset.Subsetter(opts)
-    sub.populate(unicodes=list(ICONS.values()))
-    sub.subset(font)
-    font.save(dst)
-    print("icons.ttf", os.path.getsize(dst), "bytes")
+    sets = [("icons.ttf", 400, list(ICONS.values()))]
+    for wght, names in ICONS_HEAVY.items():
+        sets.append(("icons-%d.ttf" % wght, wght, [ICONS[n] for n in names]))
+    for name, wght, cps in sets:
+        dst = os.path.join(OUT, name)
+        font = TTFont(src)
+        font = instancer.instantiateVariableFont(font, {"FILL": 0, "GRAD": 0, "opsz": 20, "wght": wght})
+        opts = subset.Options()
+        opts.layout_features = []
+        opts.notdef_outline = True
+        opts.name_IDs = ["*"]
+        sub = subset.Subsetter(opts)
+        sub.populate(unicodes=cps)
+        sub.subset(font)
+        font.save(dst)
+        print(name, os.path.getsize(dst), "bytes")
 
 
 # DM Sans: el navegador usa la fuente variable con tamaño óptico automático (opsz = font-size).
@@ -51,6 +66,7 @@ def icons_font():
 DMSANS = [  # (tamaño = opsz, peso)
     (12, 400),  # body-sm
     (12, 500),  # body-sm medium (chat o pantalla activa)
+    (12, 700),  # body-sm en negrita ("nuevo chat")
     (14, 400),  # body-md
     (14, 700),  # body-md en negrita (markup **...** en las respuestas)
     (16, 400),  # body-lg

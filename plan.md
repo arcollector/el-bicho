@@ -71,7 +71,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - **Winamp:** si no está abierto se lanza `winamp.exe [/ADD] lista.m3u8`. Si ya está abierto, la lista va **por mensajes** (`IPC_DELETE` + `WM_COPYDATA`/`IPC_PLAYFILEW` + `IPC_STARTPLAY`), sin lanzar otro `winamp.exe`: así no le roba el foco al bicho, y si Winamp tiene un cartel abierto no quedan procesos colgados (se avisa "Winamp está abierto pero no responde"). Qué suena: `IPC_GETPLAYLISTFILEW` + `ReadProcessMemory`, si no el título de la ventana.
 - **Audacious:** `audacious [-e] lista` y `audtool` con todos los datos en una sola llamada.
 - `play/dj`: la respuesta sin LLM ("Puse **Shift** de Nasum (2004), 3 temas. Ya suena en Winamp.") con la lista de temas; "reemplazar lista / encolar" en cada lista del chat. Si falla el reproductor, el error lleva a ajustes.
-- **Tapas:** `folder` / `cover` / `front` (.jpg/.png), cualquier imagen con "front" o "cover" en el nombre, la de los tags y, si no, cualquier imagen de la carpeta: en escena la tapa es `00-artista-disco-web-2023.jpg` (primero las que empiezan con 0, al final las que dicen "back"). Con tu carpeta `MP3 0Day 2023-04-06`: 16 de 19 discos con tapa; los otros 3 no traen ninguna. `bicho-cli tapa carpeta [salida.png]` muestra cuál elige. Recorte cuadrado a 28 px, guardada en memoria por disco.
+- **Tapas:** `folder` / `cover` / `front` (.jpg/.png), cualquier imagen con "front" o "cover" en el nombre, la de los tags y, si no, cualquier imagen de la carpeta: en escena la tapa es `00-artista-disco-web-2023.jpg` (primero las que empiezan con 0, al final las que dicen "back"). Con tu carpeta `MP3 0Day 2023-04-06`: 16 de 19 discos con tapa; los otros 3 no traen ninguna. `bicho-cli tapa carpeta [salida.png]` muestra cuál elige. Recorte cuadrado a 42 px (el CD de la barra), guardada en memoria por disco.
 - `bicho-cli buscar|play [--encolar]`, `sonando` y `control play|pausa|parar|siguiente|anterior`.
 - La muestra ahora tiene tapas: `folder.png` en Nasum y la tapa adentro de los FLAC de Screams (PNG generado sin zlib), y FLACs que se pueden reproducir (silencio, con CRC).
 - Pruebas: `selftest` suma búsqueda (mal escrita, disco, artista, tema solo, CD1/CD2, acentos, nada), ruta → tema, la respuesta, el `.m3u8` y las tres clases de tapa. `test-x11` pide un disco en la ventana con un `audacious`/`audtool` de mentira en el PATH y prueba la pausa desde la barra. `test-xp` hace play desde la consola y desde la ventana con el Winamp de la VM, y pausa. Las seis capturas siguen idénticas a `tests/golden/`.
@@ -172,11 +172,11 @@ La **barra de reproducción** y la columna izquierda son las mismas en todas las
 ┌──────────────────────────────────────────────────────────────┐
 │ (marco nativo del sistema: "El Bicho Musical"     —   □   ✕) │  no lo dibujamos nosotros
 ├──────────────────────────────────────────────────────────────┤
-│▓▓▓▓▓▓▓▓ [tapa] ◉ Icon of Evil — Locust Worship 02:14   ▶ ❚❚ ▓▓│  barra de reproducción, oscura,
+│▓▓▓▓▓ (◎) Icon of Evil — Locust Worship  02:14    ⏮ ▶ ❚❚ ⏭ ▓▓│  barra de reproducción, oscura,
 ├──────────────┬───────────────────────────────────────────────┤    todo el ancho, contenido centrado
 │ + nuevo chat │                                               │
 │              │   > Quiero metalcore para romper las...       │  pedido (body 16)
-│ chats        │     Armé 5 clásicos sin intros lentas...       │  respuesta (body 14, gris)
+│ CHATS        │     Armé 5 clásicos sin intros lentas...       │  respuesta (body 14, gris)
 │ as i lay ... │     01  94 Hours — As I Lay Dying  03:11       │  lista de temas (mono 11)
 │ día de lluvia│     ...                                       │
 │ icon of evil │     reemplazar lista / encolar (/ADD)          │  acción sobre la lista (mono 11)
@@ -189,12 +189,14 @@ La **barra de reproducción** y la columna izquierda son las mismas en todas las
 ```
 
 **Barra de reproducción:**
-- Fondo `#2E3132`, texto `#F0F1F3`, 8 px arriba y abajo, 16 a los costados, con una línea de 1 px abajo. El contenido va centrado con el mismo ancho máximo (672 px) que la conversación.
-- A la izquierda: **tapa** de 28×28 con esquinas de 4 px, ícono de disco, "Artista — Disco" en `body-sm` (recortado con "…") y el tiempo en `mono-sm` al 75% de opacidad.
-- A la derecha: **play** y **pausa**, que al pasar el mouse bajan al 75% de opacidad.
-- **De dónde sale la tapa:** primero `folder.jpg`, `cover.jpg` o `front.jpg` en la carpeta del disco, después la imagen embebida en los tags (TagLib) y, si no hay ninguna, queda solo el ícono de disco. En el mock aparecen la tapa y el ícono juntos, así que cuando hay tapa se muestran los dos.
-- **Sin nada sonando o sin reproductor abierto:** la barra queda, con el ícono de disco y "winamp: —" en gris.
-- **Escaneo en segundo plano:** el texto de la derecha (antes del play) muestra `escaneando… 54%` en `mono-sm`. Lo mismo para el etiquetado de artistas (fase 7).
+- Fondo `#2E3132`, texto `#F0F1F3`, 64 px de alto (63 de contenido y una línea de 1 px abajo), 16 a los costados, todo centrado en vertical. El contenido va centrado con el mismo ancho máximo (672 px) que la conversación.
+- A la izquierda: la **tapa como un CD** de 44 px (círculo con borde de 1 px en el color de las líneas y un agujero de 10 px en el medio), "Artista — Disco" en `body-sm` (recortado con "…") y el tiempo en `mono-sm` al 75% de opacidad, separados por 16.
+- **El CD gira** mientras suena (una vuelta cada 6 s, como el `animate-spin` del mock) y se queda quieto, donde quedó, en pausa o parado. El timer de la ventana pasa a 40 ms solo mientras suena; un cuadro entero cuesta ~1,3 ms en la VM de XP.
+- A la derecha: **anterior**, **play**, **pausa** y **siguiente** (íconos de 15 px con peso 600, como los dibuja el navegador con `text-title-md`), que al pasar el mouse bajan al 75% de opacidad.
+- **De dónde sale la tapa:** primero `folder.jpg`, `cover.jpg` o `front.jpg` en la carpeta del disco, después la imagen embebida en los tags (TagLib). Si no hay ninguna, el CD usa una tapa de mentira (degradé oscuro).
+- **Sin nada sonando o sin reproductor abierto:** la barra queda, con el CD quieto y "nada sonando" al 75%.
+- **Escaneo en segundo plano:** el texto de la derecha (antes de los botones) muestra `escaneando… 54%` en `mono-sm`. Lo mismo para el etiquetado de artistas (fase 7).
+- Columna izquierda: "**+ nuevo chat**" con el ícono `add` (14 px, peso 700) y el texto en `body-sm` negrita; "**CHATS**" en `mono-sm` mayúsculas con tracking de 0,05em, 4 px abajo y una raya.
 
 **Acción sobre la lista:** debajo de cada lista de temas va `reemplazar lista / encolar (/ADD)`, con el mismo componente de modos que escanear y ajustes. Por defecto el bicho **reemplaza** la lista de Winamp y empieza a sonar ("Ya suena en Winamp"), así que esa opción aparece activa. Si hacés clic en "encolar (/ADD)", esa misma lista se agrega al final de lo que está sonando y pasa a ser la activa. Hacer clic otra vez en "reemplazar lista" la vuelve a mandar de cero.
 

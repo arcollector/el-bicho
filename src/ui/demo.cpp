@@ -141,7 +141,8 @@ static void demo_fields(AppData& d, const Ui& ui) {
   // Lo que suena en el mock.
   d.now.title = "Icon of Evil — Locust Worship";
   d.now.time = "02:14";
-  d.now.cover = ui.cover28;
+  d.now.cover = ui.cover42;
+  d.now.playing = true;
 
   // El escaneo a mitad de camino, como en el mock.
   ScanView& s = d.scan;

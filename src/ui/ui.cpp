@@ -7,16 +7,18 @@
 
 bool Ui::init() {
   bool ok = dm_12.load(asset_find("DMSans-12-400.ttf")) && dm_12_medium.load(asset_find("DMSans-12-500.ttf")) &&
+            dm_12_bold.load(asset_find("DMSans-12-700.ttf")) &&
             dm_14.load(asset_find("DMSans-14-400.ttf")) && dm_14_bold.load(asset_find("DMSans-14-700.ttf")) &&
             dm_16.load(asset_find("DMSans-16-400.ttf")) && dm_16_bold.load(asset_find("DMSans-16-700.ttf")) &&
             dm_18_bold.load(asset_find("DMSans-18-700.ttf")) && mono.load(asset_find("SpaceMono-Regular.ttf")) &&
-            mono_bold.load(asset_find("SpaceMono-Bold.ttf")) && icons.load(asset_find("icons.ttf"));
+            mono_bold.load(asset_find("SpaceMono-Bold.ttf")) && icons.load(asset_find("icons.ttf")) &&
+            icons_600.load(asset_find("icons-600.ttf")) && icons_700.load(asset_find("icons-700.ttf"));
   if (!ok) return false;
 
   // Si a Space Mono le falta un carácter, se busca en DM Sans, y al revés.
   mono.set_fallback(&dm_14);
   mono_bold.set_fallback(&dm_14_bold);
-  for (Font* f : {&dm_12, &dm_12_medium, &dm_14, &dm_14_bold, &dm_16, &dm_16_bold, &dm_18_bold})
+  for (Font* f : {&dm_12, &dm_12_medium, &dm_12_bold, &dm_14, &dm_14_bold, &dm_16, &dm_16_bold, &dm_18_bold})
     f->set_fallback(&mono);
 
   // Tokens del mock (tamaño / interlineado).
@@ -27,13 +29,16 @@ bool Ui::init() {
   body_md_bold = {&dm_14_bold, 14, 21};
   body_sm = {&dm_12, 12, 18};
   body_sm_medium = {&dm_12_medium, 12, 18};
+  body_sm_bold = {&dm_12_bold, 12, 18};
   mono_sm = {&mono, 11, 16};
   mono_md = {&mono, 13, 18};
   icon_14 = {&icons, 14, 14};
   icon_12 = {&icons, 12, 12};
   icon_15 = {&icons, 15, 15};
+  icon_15_semibold = {&icons_600, 15, 15};
+  icon_14_bold = {&icons_700, 14, 14};
 
-  cover28 = image_placeholder_cover(28);
+  cover42 = image_placeholder_cover(42);
   return true;
 }
 

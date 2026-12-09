@@ -17,6 +17,7 @@ endif()
 set(EMBED_FILES
   assets/gen/DMSans-12-400.ttf
   assets/gen/DMSans-12-500.ttf
+  assets/gen/DMSans-12-700.ttf
   assets/gen/DMSans-14-400.ttf
   assets/gen/DMSans-14-700.ttf
   assets/gen/DMSans-16-400.ttf
@@ -25,6 +26,8 @@ set(EMBED_FILES
   assets/fonts/SpaceMono-Regular.ttf
   assets/fonts/SpaceMono-Bold.ttf
   assets/gen/icons.ttf
+  assets/gen/icons-600.ttf
+  assets/gen/icons-700.ttf
   assets/cacert.pem
 )
 set(EMBED_DEPS "")

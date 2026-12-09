@@ -43,6 +43,11 @@ class Canvas {
                   const uint8_t* lut = nullptr);
   // Dibuja una imagen ya escalada a su tamaño final, con esquinas redondeadas opcionales.
   void draw_image(const Image& img, int x, int y, int radius = 0, float opacity = 1.0f);
+  // La imagen recortada en un círculo (su diámetro es el ancho de la imagen), centrada en (cx, cy) y girada
+  // `angle` radianes en el sentido del reloj. Muestreo bilineal, borde con antialiasing.
+  void draw_disc(const Image& img, float cx, float cy, float angle, float opacity = 1.0f);
+  // Anillo entre los radios r_in y r_out (r_in = 0: círculo lleno), con antialiasing.
+  void fill_ring(float cx, float cy, float r_in, float r_out, Color c, float opacity = 1.0f);
 
  private:
   int w_ = 0, h_ = 0;

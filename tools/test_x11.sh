@@ -32,6 +32,7 @@ for c in "$@"; do case $c in
   playback-pause) [ "$st" = playing ] && echo paused > "$FAKE_AUD/st" || echo playing > "$FAKE_AUD/st" ;;
   playback-play) echo playing > "$FAKE_AUD/st" ;;
   playback-stop) echo stopped > "$FAKE_AUD/st" ;;
+  playlist-advance|playlist-reverse) echo "$c" >> "$FAKE_AUD/saltos" ;;
 esac; done
 EOF
 chmod +x "$FAKE/audacious" "$FAKE/audtool"
@@ -51,8 +52,8 @@ shot() { xwd -root -silent | convert xwd:- -crop "${WIDTH}x${HEIGHT}+${X}+${Y}" 
 mv_to() { xdotool mousemove --sync $((X + $1)) $((Y + $2)); }
 
 # 1. Arrastrar en la conversación de un mensaje a otro y copiar.
-mv_to 330 92; xdotool mousedown 1
-for i in 1 2 3 4 5 6 7 8 9 10; do mv_to $((330 + i * 27)) $((92 + i * 9)); sleep 0.02; done
+mv_to 330 107; xdotool mousedown 1
+for i in 1 2 3 4 5 6 7 8 9 10; do mv_to $((330 + i * 27)) $((107 + i * 9)); sleep 0.02; done
 xdotool mouseup 1
 sleep 0.2
 xdotool key ctrl+c
@@ -96,7 +97,7 @@ check "pegar y copiar 1 MB (INCR)" "$n" "1000000"
 
 # 5. Abrir el chat de 300 mensajes y hacer scroll con la rueda.
 xdotool key Escape
-mv_to 60 232; xdotool click 1
+mv_to 60 254; xdotool click 1
 sleep 0.3
 mv_to 600 264; xdotool click --repeat 10 4
 sleep 0.3
@@ -121,7 +122,7 @@ sleep 0.3
 check "tema guardado" "$(grep tema $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "tema = oscuro"
 
 # 8. Pedir un disco en el chat: va a Audacious y la barra muestra lo que suena; la pausa le llega.
-mv_to 60 232; xdotool click 1
+mv_to 60 254; xdotool click 1
 sleep 0.3
 mv_to 500 619; xdotool click 1
 xdotool type --delay 10 "nasum shift"
@@ -130,9 +131,23 @@ sleep 2.5
 shot 6_sonando
 check "play desde la ventana" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista 2>/dev/null)" "3"
 check "qué suena" "$($OUT/linux/bicho-cli sonando --reproductor audacious | head -1 | cut -d, -f1)" "Audacious: sonando"
-mv_to 824 24; xdotool click 1  # pausa: ventana de 1000, botón a 12 del borde derecho de la columna
+# El CD de la barra (44x44 en x = 164, centrado en y = 31.5) gira mientras suena y se queda quieto en pausa.
+disc() { xwd -root -silent | convert xwd:- -crop "44x44+$((X + 164))+$((Y + 10))" +repage -depth 8 rgb:- | md5sum; }
+d1=$(disc); sleep 0.4; d2=$(disc)
+check "el CD gira mientras suena" "$([ "$d1" != "$d2" ] && echo si || echo no)" "si"
+# Barra (ventana de 1000): ⏮ ▶ ⏸ ⏭ de 23 de ancho, separados por 4, el último pegado al borde derecho de
+# la columna de 672 (x = 836); centrados en y = 32.
+mv_to 797 32; xdotool click 1  # pausa
 sleep 0.5
 check "pausa desde la barra" "$(cat $FAKE_AUD/st)" "paused"
+sleep 1.2  # el monitor pregunta una vez por segundo
+d1=$(disc); sleep 0.4; d2=$(disc)
+check "el CD se queda quieto en pausa" "$([ "$d1" = "$d2" ] && echo si || echo no)" "si"
+mv_to 824 32; xdotool click 1  # siguiente
+sleep 0.3
+mv_to 743 32; xdotool click 1  # anterior
+sleep 0.5
+check "siguiente y anterior" "$(tr '\n' ' ' < $FAKE_AUD/saltos 2>/dev/null)" "playlist-advance playlist-reverse "
 kill $APP; wait $APP 2>/dev/null
 
 # 9. Chats de verdad (sin --demo) y, si se llega a Ollama, con el LLM: el pedido se guarda en

@@ -11,12 +11,13 @@
 namespace {
 
 // Glifos de Material Symbols (assets/gen/icons.ttf).
-constexpr uint32_t ICON_ALBUM = 0xE019, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, ICON_CHECK = 0xE668,
+constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, ICON_CHECK = 0xE668,
+                   ICON_SKIP_NEXT = 0xE044, ICON_SKIP_PREV = 0xE045,
                    ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE;
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
-constexpr int kSidebarW = 224, kMainMax = 672, kBarH = 49;
+constexpr int kSidebarW = 224, kMainMax = 672, kBarH = 64;
 
 struct Painter {
   Canvas& cv;
@@ -30,6 +31,16 @@ struct Painter {
   // Texto en una caja de línea que empieza en `top`. Devuelve el ancho.
   float text(const TextStyle& s, float x, float top, std::string_view t, Color c, float op = 1.0f) {
     return draw_text(cv, s, x, std::round(baseline_for(s, top)), t, ink(c, op));
+  }
+
+  // Texto ASCII en mayúsculas con espacio extra entre letras (tracking). Devuelve el ancho.
+  float tracked(const TextStyle& s, float x, float top, std::string_view t, float spacing, Color c) {
+    float tx = x;
+    for (char ch : t) {
+      char up[2] = {(char)std::toupper((unsigned char)ch), 0};
+      tx += text(s, tx, top, up, c) + spacing;
+    }
+    return tx - x;
   }
 
   void hline(int x, int y, int w, Color c) { cv.fill_rect(Rect{x, y, w, 1}, c); }
@@ -72,19 +83,23 @@ struct Painter {
     int inner_w = std::min(kMainMax, W - 2 * MD);
     int x = MD + (W - 2 * MD - inner_w) / 2;
     int right = x + inner_w;
-    // La fila mide 32: los botones heredan un interlineado de 24 (4 + 24 + 4). Todo va centrado.
+    // h-16 con borde abajo: 63 de contenido y todo centrado en vertical. Los botones miden 32 de alto
+    // (heredan un interlineado de 24, más p-1).
     constexpr int kRow = 32;
-    int cy = y0 + SM;
+    int cy = y0 + (kBarH - kRow) / 2;
 
-    // Derecha: play y pausa (p-1: 4 + ícono 15 + 4 de ancho), gap 4.
+    // Derecha: anterior, play, pausa, siguiente (p-1: 4 + ícono 15 + 4 de ancho), gap 4.
     int bw = 4 + 15 + 4;
-    Rect pause{right - bw, cy, bw, kRow};
-    Rect play{pause.x - XS - bw, cy, bw, kRow};
-    icon_centered(ICON_PLAY, ui.icon_15, play, th.bar_fg, st.hover == Z_PLAY ? 0.75f : 1.0f);
-    icon_centered(ICON_PAUSE, ui.icon_15, pause, th.bar_fg, st.hover == Z_PAUSE ? 0.75f : 1.0f);
-    ui.add_zone(play, Z_PLAY);
-    ui.add_zone(pause, Z_PAUSE);
-    int left_max = play.x - MD;
+    struct Btn { uint32_t icon; int zone; };
+    const Btn btns[4] = {{ICON_SKIP_PREV, Z_PREV}, {ICON_PLAY, Z_PLAY}, {ICON_PAUSE, Z_PAUSE}, {ICON_SKIP_NEXT, Z_NEXT}};
+    int bx = right - 4 * bw - 3 * XS;
+    int left_max = bx - MD;
+    for (const Btn& b : btns) {
+      Rect r{bx, cy, bw, kRow};
+      icon_centered(b.icon, ui.icon_15_semibold, r, th.bar_fg, st.hover == b.zone ? 0.75f : 1.0f);
+      ui.add_zone(r, b.zone);
+      bx += bw + XS;
+    }
 
     // Escaneando en segundo plano: "escaneando… 54%" a la izquierda de los botones; lleva a la pantalla.
     if (!d.scan.bar.empty()) {
@@ -96,20 +111,22 @@ struct Painter {
       left_max = sx - LG;
     }
 
-    // Izquierda: tapa (si hay), ícono de disco, "Artista — Disco", tiempo.
+    // Izquierda: la tapa como un CD que gira (44 con borde de 1, agujero de 10 en el medio),
+    // "Artista — Disco" y el tiempo, separados por 16.
     const NowView& now = d.now;
-    float lx = x;
-    if (!now.cover.empty()) {
-      cv.draw_image(now.cover, x, cy + (kRow - now.cover.h) / 2, 4);
-      lx += now.cover.w + SM;
-    }
-    icon(ICON_ALBUM, ui.icon_15, lx, cy + (kRow - 15) / 2.0f, th.bar_fg);
-    lx += 15 + SM;
+    constexpr int kDisc = 44;
+    float dcx = x + kDisc / 2.0f, dcy = y0 + (kBarH - 1) / 2.0f;
+    const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
+    cv.draw_disc(cover, dcx, dcy, now.angle);
+    cv.fill_ring(dcx, dcy, kDisc / 2.0f - 1, kDisc / 2.0f, th.bar_line);
+    cv.fill_ring(dcx, dcy, 0, 5, th.bar_bg);
+    cv.fill_ring(dcx, dcy, 4, 5, th.bar_line);
+    float lx = x + kDisc + MD;
     bool idle = now.title.empty();
     const std::string& label = idle ? std::string("nada sonando") : now.title;
-    float tw = now.time.empty() ? 0 : text_width(ui.mono_sm, now.time) + SM;
+    float tw = now.time.empty() ? 0 : text_width(ui.mono_sm, now.time) + MD;
     std::string title = ellipsize(ui.body_sm, label, left_max - lx - tw);
-    lx += text(ui.body_sm, lx, cy + (kRow - 18) / 2.0f, title, th.bar_fg, idle ? 0.75f : 1.0f) + SM;
+    lx += text(ui.body_sm, lx, cy + (kRow - 18) / 2.0f, title, th.bar_fg, idle ? 0.75f : 1.0f) + MD;
     if (!now.time.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, now.time, th.bar_fg, 0.75f);
   }
 
@@ -120,20 +137,24 @@ struct Painter {
     vline(kSidebarW - 1, y0, H - y0, th.line);
     int x = MD, w = kSidebarW - 1 - 2 * MD;
 
-    // "+ nuevo chat"
+    // "+ nuevo chat": ícono de 14 (body-md, en una línea de 18), gap 4, texto body-sm en negrita.
     float y = y0 + MD;
     bool hot = st.hover == Z_NEW_CHAT;
-    float nw = text(ui.mono_sm, x, y, "+ nuevo chat", hot ? th.accent : th.text);
-    ui.add_zone(Rect{x, (int)y, (int)nw, 16}, Z_NEW_CHAT);
-    y += 16 + LG;
+    Color nc = hot ? th.accent : th.text;
+    icon(ICON_ADD, ui.icon_14_bold, x, y + 2, nc);
+    float nw = 14 + XS + text(ui.body_sm_bold, x + 14 + XS, y, "nuevo chat", nc);
+    ui.add_zone(Rect{x, (int)y, (int)std::ceil(nw), 18}, Z_NEW_CHAT);
+    y += 18 + LG;
 
     // Abajo: "escanear hdd" y "ajustes", con línea arriba.
     int by = H - MD - (26 + XS + 26);
     int list_bottom = by - MD - 1 - MD;
 
-    // "chats" + lista (los que entran)
-    text(ui.mono_sm, x, y, "chats", th.text2);
-    y += 16 + XS + XS;
+    // "CHATS" (mayúsculas, tracking-wider, pb-1 y raya abajo, mb-1) + lista (los que entran)
+    tracked(ui.mono_sm, x, y, "CHATS", 0.05f * 11, th.text2);
+    y += 16 + XS;
+    hline(x, (int)y, w, th.line);
+    y += 1 + XS + XS;
     int max_chats = Z_SCAN - Z_CHAT_0;
     for (int i = 0; i < (int)d.chats.size() && i < max_chats && y + 26 <= list_bottom; ++i) {
       bool active = st.screen == Screen::Chat && st.active_chat == i;
@@ -266,11 +287,7 @@ struct Painter {
         y += kSep;
       }
       // Título del grupo: mayúsculas con tracking-wider (0.05em).
-      float tx = lx;
-      for (char ch : gr.title) {
-        char up[2] = {(char)std::toupper((unsigned char)ch), 0};
-        tx += text(ui.mono_sm, tx, y + 4, up, th.text2) + 0.55f;
-      }
+      tracked(ui.mono_sm, lx, y + 4, gr.title, 0.05f * 11, th.text2);
       y += kHead;
       for (const ModelItem& it : gr.items) {
         Rect row{inner.x, (int)std::round(y), inner.w, kOpt};

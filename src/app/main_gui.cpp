@@ -1,6 +1,8 @@
 // bicho(.exe): la ventana. Fase 2: chat con datos de muestra, texto seleccionable y campos editables.
 // Fase 3: escáner en segundo plano, índice y ajustes guardados en bicho.ini.
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <ctime>
 #include <map>
@@ -52,6 +54,8 @@ bool program_exists(const std::string& p) {
 constexpr int kBlinkMs = 530;      // parpadeo del caret (el de Windows)
 constexpr int kDoubleClickMs = 500;
 constexpr int kAutoscrollMs = 30;  // mientras se arrastra una selección fuera de la vista
+constexpr int kSpinMs = 40;        // el CD de la barra gira a 25 cuadros por segundo
+constexpr float kSpinRadPerMs = 6.2831853f / 6000;  // una vuelta cada 6 s (animate-spin de 6s del mock)
 
 double now_ms() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -91,7 +95,7 @@ class App : public WindowHandler {
     data_.now = NowView();  // hasta que el reproductor diga qué suena
     monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
     monitor_.start([] { window_wake(); });
-    window_set_timer(kBlinkMs);
+    window_set_timer(timer_ms());
     return true;
   }
 
@@ -176,7 +180,7 @@ class App : public WindowHandler {
   // El caret se ve fijo mientras se escribe y vuelve a parpadear después.
   void wake_caret() {
     state_.caret_on = true;
-    window_set_timer(drag_ ? kAutoscrollMs : kBlinkMs);
+    window_set_timer(timer_ms());
     blink_at_ = now_ms() + kBlinkMs;
     window_invalidate();
   }
@@ -184,7 +188,14 @@ class App : public WindowHandler {
   void end_drag() {
     if (!drag_) return;
     drag_ = 0;
-    window_set_timer(kBlinkMs);
+    window_set_timer(timer_ms());
+  }
+
+  // Un solo timer para todo: rápido mientras se arrastra o gira el CD, si no al ritmo del caret.
+  int timer_ms() const {
+    if (drag_) return kAutoscrollMs;
+    if (data_.now.playing) return kSpinMs;
+    return kBlinkMs;
   }
 
   // --- Mouse ------------------------------------------------------------------
@@ -201,7 +212,7 @@ class App : public WindowHandler {
         if (!c->link_at(lx, ly, &hl_msg, &hl_link).empty()) cur = CURSOR_HAND;
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
-    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || z == Z_PLAY || z == Z_PAUSE ||
+    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || (z >= Z_PLAY && z <= Z_NEXT) ||
                z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK) {
       cur = CURSOR_HAND;
     }
@@ -320,6 +331,14 @@ class App : public WindowHandler {
   }
 
   void timer() {
+    // El CD gira según el tiempo que pasó (no por tick): si el sistema atrasa el timer, no se frena.
+    double t_ms = now_ms();
+    if (data_.now.playing) {
+      double dt = std::min(t_ms - spin_at_, 500.0);
+      data_.now.angle = (float)std::fmod(data_.now.angle + dt * kSpinRadPerMs, 6.2831853);
+      window_invalidate();
+    }
+    spin_at_ = t_ms;
     if (drag_) {
       // Arrastrando una selección por encima o por debajo de la conversación: scroll solo.
       const Zone* z = ui_.zone(Z_CONVO);
@@ -346,8 +365,10 @@ class App : public WindowHandler {
         }
       }
     }
-    if (now_ms() < blink_at_) return;
+    if (t_ms < blink_at_) return;
+    // El timer puede ir más rápido que el parpadeo (CD girando): el caret cambia cada kBlinkMs.
     state_.caret_on = !state_.caret_on;
+    blink_at_ = t_ms + kBlinkMs;
     if (focused_field()) window_invalidate();
   }
 
@@ -383,8 +404,9 @@ class App : public WindowHandler {
       open_chat(0);
     } else if (z >= Z_CHAT_0 && z < Z_SCAN) {
       open_chat(z - Z_CHAT_0);
-    } else if (z == Z_PLAY || z == Z_PAUSE) {
-      monitor_.command(z == Z_PLAY ? PlayerCmd::Play : PlayerCmd::Pause);
+    } else if (z >= Z_PLAY && z <= Z_NEXT) {
+      PlayerCmd cmd = z == Z_PLAY ? PlayerCmd::Play : z == Z_PAUSE ? PlayerCmd::Pause : z == Z_PREV ? PlayerCmd::Prev : PlayerCmd::Next;
+      monitor_.command(cmd);
     } else if (z >= Z_TRACK_MODES) {
       // "reemplazar lista / encolar" debajo de una lista: se la manda al reproductor.
       int msg = (z - Z_TRACK_MODES) / 2, opt = (z - Z_TRACK_MODES) % 2;
@@ -1252,7 +1274,7 @@ class App : public WindowHandler {
           auto it = covers_.find(lib_.tracks[t].album);
           if (it == covers_.end())
             it = covers_.emplace(lib_.tracks[t].album, find_cover(lib_.album_dir(lib_.tracks[t].album),
-                                                                   lib_.track_path(al.tracks.empty() ? t : al.tracks[0]), 28)).first;
+                                                                   lib_.track_path(al.tracks.empty() ? t : al.tracks[0]), 42)).first;
           v.cover = it->second;
         }
       } else {
@@ -1268,6 +1290,14 @@ class App : public WindowHandler {
       shown_file_.clear();
     }
     if (v.title != old.title || v.time != old.time || v.cover.rgba != old.cover.rgba) window_invalidate();
+    // El CD gira mientras suena y se queda quieto (donde quedó) en pausa o parado.
+    bool playing = np.running && np.state == NowPlaying::Playing;
+    if (playing != v.playing) {
+      v.playing = playing;
+      spin_at_ = now_ms();
+      window_set_timer(timer_ms());
+      window_invalidate();
+    }
   }
 
   // El cerebro trabajando en otro hilo (uno a la vez).
@@ -1325,6 +1355,7 @@ class App : public WindowHandler {
   int mx_ = 0, my_ = 0;
   int paste_target_ = Z_NONE;
   double blink_at_ = 0;
+  double spin_at_ = 0;          // último tick del giro del CD
   double last_click_t_ = 0;
   int last_click_x_ = 0, last_click_y_ = 0, last_click_z_ = 0, clicks_ = 0;
   std::vector<std::string> history_;
