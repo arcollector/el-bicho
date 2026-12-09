@@ -105,7 +105,18 @@ if(WIN32)
 endif()
 
 # --- Índice: SQLite (amalgamation, dominio público) ---------------------------
-add_library(sqlite3 STATIC third_party/sqlite/sqlite3.c)
+# Va afuera del programa: sqlite3.dll en Windows, libsqlite3.so en Linux, al lado de los
+# ejecutables (que la buscan en su propia carpeta).
+add_library(sqlite3 SHARED third_party/sqlite/sqlite3.c)
+if(WIN32)
+  # "sqlite3.dll" y no "libsqlite3.dll"; sin depender de libgcc_s.
+  set_target_properties(sqlite3 PROPERTIES PREFIX "")
+  target_link_options(sqlite3 PRIVATE -static -static-libgcc)
+else()
+  # Solo $ORIGIN (la carpeta del ejecutable), sin la ruta absoluta de compilación.
+  set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
+  set(CMAKE_INSTALL_RPATH "$ORIGIN")
+endif()
 target_include_directories(sqlite3 PUBLIC third_party/sqlite)
 target_compile_definitions(sqlite3 PUBLIC
   SQLITE_THREADSAFE=1           # el escáner escribe desde otro hilo

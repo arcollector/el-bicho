@@ -16,7 +16,7 @@ run() {
 
 XP='cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/xp &&
-    sh tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe'
+    sh tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/sqlite3.dll'
 LINUX='cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/linux'
 

@@ -8,7 +8,7 @@ Necesita: VirtualBox en el host, la VM con Guest Additions y un usuario con cont
 (XP no deja entrar desde afuera a una cuenta sin contraseña). La contraseña sale de
 $env:BICHO_XP_PASSWORD, o "bicho" si no está.
 
-Qué hace: copia bicho.exe y bicho-cli.exe a C:\bicho en la VM, corre
+Qué hace: copia bicho.exe, bicho-cli.exe y sqlite3.dll a C:\bicho en la VM, corre
 bicho-cli --version / selftest / bench / scan de la muestra / ping-llm, abre bicho.exe a 800x600 y a 1280x800,
 se fija que siga vivo y guarda capturas en out\test-xp. Sale con 1 si algo falla.
 #>
@@ -66,7 +66,7 @@ function Shot([string]$name) {
 # --- Preparación -------------------------------------------------------------------
 
 if (-not (Test-Path $vbm)) { Write-Host "No encuentro VirtualBox ($vbm)"; exit 2 }
-foreach ($f in "bicho.exe", "bicho-cli.exe") {
+foreach ($f in "bicho.exe", "bicho-cli.exe", "sqlite3.dll") {
   if (-not (Test-Path (Join-Path $exeDir $f))) { Write-Host "Falta out\xp\${f}: corré ./build.sh xp"; exit 2 }
 }
 New-Item -ItemType Directory -Force $outDir | Out-Null
@@ -88,10 +88,12 @@ Ok "VM $Vm lista"
 Guest-Kill
 Guest-Run "mkdir C:\bicho" 20000 | Out-Null
 Vbm guestcontrol $Vm @auth copyto --target-directory "C:\bicho\" `
-  (Join-Path $exeDir "bicho.exe") (Join-Path $exeDir "bicho-cli.exe") | Out-Null
-$r = Guest-Run "dir /b C:\bicho\*.exe" 20000
-if (($r.Out -contains "bicho.exe") -and ($r.Out -contains "bicho-cli.exe")) { Ok "copiados a C:\bicho" }
-else { Fail "copiar los .exe" $r.Out; exit 1 }
+  (Join-Path $exeDir "bicho.exe") (Join-Path $exeDir "bicho-cli.exe") (Join-Path $exeDir "sqlite3.dll") | Out-Null
+$r = Guest-Run "dir /b C:\bicho\*.exe C:\bicho\*.dll" 20000
+if (($r.Out -contains "bicho.exe") -and ($r.Out -contains "bicho-cli.exe") -and ($r.Out -contains "sqlite3.dll")) {
+  Ok "copiados a C:\bicho"
+}
+else { Fail "copiar los .exe y la .dll" $r.Out; exit 1 }
 
 # --- bicho-cli ------------------------------------------------------------------------
 
