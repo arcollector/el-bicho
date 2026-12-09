@@ -20,6 +20,7 @@ constexpr int kDefaultCount = 20;
 constexpr int kMaxCount = 100;
 constexpr size_t kMaxArtistsInPrompt = 150;
 constexpr size_t kMaxPickList = 120;    // paso C: candidatos que ve el LLM
+constexpr float kSureScore = 0.85f;     // la búsqueda directa encontró justo eso (un tema, un disco)
 
 // --- Paso A: el pedido → JSON ---------------------------------------------------------
 // Corto a propósito: una placa modesta genera ~10 tokens por segundo, así que el JSON tiene que ser
@@ -200,11 +201,16 @@ const char* kAnswerPrompt = R"P(Sos "el bicho", el que pone la música: un amigo
 
 Reglas:
 - Una o dos oraciones. Si es una pregunta sobre una banda o lo que suena, hasta cuatro.
-- No enumeres los temas: la lista se muestra aparte.
+- Le hablás al usuario de vos: "tenés", "te puse". Los datos dicen "el usuario": ese es él.
+- Variá el arranque: no empieces siempre con "Che" ni con "Dale", y nada de negrita en las muletillas.
+- Los datos dicen qué temas pusiste vos (todos son de la colección del usuario: los tiene). Contalo con tus palabras: cuántos temas (el número exacto de los datos) y de quién. Podés nombrar uno o dos temas de los datos, pero no enumeres la lista: se muestra aparte.
+- Si pidió "todos" o varios y pusiste uno solo, decí que es el único que tiene. Si los datos dicen que no hay otras versiones, decilo también.
+- Si no encontraste nada, decilo y no digas que algo suena.
 - No digas que ya está sonando ni nombres el reproductor: eso lo agrega el programa.
-- Si te dicen que faltan temas o artistas, mencionalo ("no tenés X").
+- Si los datos dicen que falta algo ("no tiene nada de X", "no tiene X"), mencionalo ("no tenés X").
+- Si te dicen que te equivocaste o que tiene más, mirá la conversación anterior y los datos: si los datos dicen que es el único, explicalo sin pelear.
 - No inventes datos. Si no sabés algo, decí "ni idea".
-- Preguntas sobre una banda: de dónde son, qué estilo, cuándo arrancaron, lo que sepas seguro. Si los datos traen un .nfo o una carpeta, eso manda sobre lo que sabés, y decí de dónde lo sacaste en pocas palabras ("según el .nfo de `Disco`"). Los números de la colección copialos exactos de los datos, sin hacer cuentas, y nombrá los parecidos que el usuario tiene, si hay.
+- Preguntas sobre una banda: de dónde son, qué estilo, cuándo arrancaron, lo que sepas seguro. Si los datos traen un .nfo o una carpeta, eso manda sobre lo que sabés, y decí de dónde lo sacaste en pocas palabras ("según el .nfo del disco", con el nombre real del disco). Los números de la colección copialos exactos de los datos, sin hacer cuentas, y nombrá los parecidos que el usuario tiene, si hay.
 - Si no estás seguro del país, del año o del estilo y los datos no lo dicen, decí que no sabés. Es mejor "ni idea de dónde son" que inventar.
 - No digas que algo sale del .nfo si el .nfo no lo dice. No deduzcas el país ni el estilo por los parecidos, por el sello ni por la carpeta.
 - Formato permitido: **negrita**, `mono` para nombres de discos, y links a artistas así: [Nombre](bicho:artista/Nombre), solo para artistas que aparecen en los datos.
@@ -306,7 +312,7 @@ SearchResult direct_search(const Searcher& se, const std::string& text) {
 
 SearchResult quick_search(const Searcher& se, const std::string& text) {
   SearchResult r = direct_search(se, text);
-  if ((r.kind == SearchResult::Track || r.kind == SearchResult::Album) && r.score >= 0.85f) return r;
+  if ((r.kind == SearchResult::Track || r.kind == SearchResult::Album) && r.score >= kSureScore) return r;
   return SearchResult();
 }
 
@@ -499,6 +505,141 @@ std::string brain_clean_links(const std::string& s, const Searcher& se) {
   return out;
 }
 
+namespace {
+
+// ¿El pedido trae alguna palabra de orden al reproductor? ("pasá", "pausa", "el que sigue", "pará").
+bool says_control(const std::string& text) {
+  static const char* kWords[] = {"paus", "segui", "sigu", "proxim", "salt", "pasa", "anterior", "volve", "atras",
+                                 "para", "stop", "play", "reanud", "frena", "cort", "next", "prev", "skip",
+                                 "otro", "otra", "arranca", "continu", "calla", "silenci", "dale", "despaus"};
+  for (const std::string& w : split(norm_name(text), ' '))
+    for (const char* k : kWords)
+      if (w.compare(0, std::strlen(k), k) == 0) return true;
+  return false;
+}
+
+// ¿Pide música? ("dame", "poneme", "quiero escuchar"): entonces no es una pregunta sobre la banda.
+bool asks_music(const std::string& text) {
+  static const char* kWords[] = {"dame", "pone", "pasame", "quiero", "tirame", "mandame", "reproduc", "escuch", "toca"};
+  for (const std::string& w : split(norm_name(text), ' '))
+    for (const char* k : kWords)
+      if (w.compare(0, std::strlen(k), k) == 0) return true;
+  return false;
+}
+
+// Lo que puso el programa, para que el LLM lo cuente: cuántos temas, de quién, qué faltó.
+// `songs` = false: solo cuánto tiene de cada artista (una charla, no suena nada).
+std::string list_facts(const Library& lib, const Searcher& se, const Plan& p, bool songs = true) {
+  auto year = [](int y) { return y ? " (" + std::to_string(y) + ")" : std::string(); };
+  auto join = [](const std::vector<std::string>& v) {
+    std::string s;
+    for (size_t i = 0; i < v.size(); ++i) s += (i ? ", " : "") + v[i];
+    return s;
+  };
+  std::string s;
+  size_t n = p.tracks.size();
+  if (!songs) {
+  } else if (n == 0) {
+    s += "No encontraste nada en la colección para ese pedido: no pusiste ningún tema.\n";
+  } else if (p.album >= 0) {
+    const LibAlbum& al = lib.albums[p.album];
+    s += "Pusiste el disco " + al.album + " de " + al.artist + year(al.year) + ": " + std::to_string(n) +
+         (n == 1 ? " tema" : " temas") + (al.genre.empty() ? "" : ", género " + al.genre) + ".\n";
+  } else {
+    s += "Pusiste " + std::to_string(n) + (n == 1 ? " tema" : " temas") + " de la colección del usuario (los tiene todos):\n";
+    for (size_t i = 0; i < n && i < 10; ++i) {
+      const LibAlbum& al = lib.albums[lib.tracks[p.tracks[i]].album];
+      s += "- " + track_label(lib, p.tracks[i]) + " (disco " + al.album + year(al.year) + ")\n";
+    }
+    if (n > 10) {
+      std::map<std::string, int> by;
+      for (int t : p.tracks) by[track_artist(lib, t)]++;
+      std::vector<std::pair<int, std::string>> v;
+      for (const auto& kv : by) v.push_back({-kv.second, kv.first});
+      std::sort(v.begin(), v.end());
+      s += "- y " + std::to_string(n - 10) + " más. Por artista:";
+      for (size_t i = 0; i < v.size() && i < 6; ++i) s += (i ? ", " : " ") + v[i].second + " " + std::to_string(-v[i].first);
+      if (v.size() > 6) s += " y " + std::to_string(v.size() - 6) + " artistas más";
+      s += "\n";
+    }
+  }
+  // Un tema solo: ¿hay otras versiones (remixes, en vivo) o es el único?
+  if (songs && n == 1 && p.album < 0) {
+    const LibTrack& one = lib.tracks[p.tracks[0]];
+    std::string key = norm_name(one.title), who = norm_name(track_artist(lib, p.tracks[0]));
+    std::set<std::string> versions;
+    for (size_t t = 0; t < lib.tracks.size(); ++t) {
+      if ((int)t == p.tracks[0] || key.empty()) continue;
+      std::string tn = norm_name(lib.tracks[t].title);
+      if (tn.compare(0, key.size(), key) != 0) continue;
+      bool same = tn == key && norm_name(track_artist(lib, (int)t)) == who;  // otra copia del mismo
+      if (!same) versions.insert(track_label(lib, (int)t));
+    }
+    if (versions.empty()) {
+      s += "Es el único tema con ese nombre que tiene: no hay otras versiones ni remixes.\n";
+    } else {
+      std::vector<std::string> v(versions.begin(), versions.end());
+      if (v.size() > 5) v.resize(5);
+      s += "También tiene otras versiones con ese nombre (no las pusiste): " + join(v) + "\n";
+    }
+  }
+  if (!p.artists_found.empty()) {
+    s += "Cuánto tiene de cada artista:";
+    for (size_t i = 0; i < p.artists_found.size() && i < 6; ++i) {
+      ArtistMatch m = se.find_artist(p.artists_found[i]);
+      std::set<int> albums;
+      for (int t : m.tracks) albums.insert(lib.tracks[t].album);
+      s += (i ? ", " : " ") + p.artists_found[i] + " (" + std::to_string(albums.size()) +
+           (albums.size() == 1 ? " disco, " : " discos, ") + std::to_string(m.tracks.size()) + " temas)";
+    }
+    s += "\n";
+  }
+  if (!p.genres_used.empty()) {
+    std::vector<std::string> g(p.genres_used.begin(), p.genres_used.begin() + std::min<size_t>(4, p.genres_used.size()));
+    s += "Géneros: " + join(g) + "\n";
+  }
+  if (!p.artists_missing.empty()) s += "No tiene nada de: " + join(p.artists_missing) + "\n";
+  if (!p.tracks_missing.empty()) s += "No tiene: " + join(p.tracks_missing) + "\n";
+  return s;
+}
+
+// Paso D: el LLM redacta la respuesta con lo que hizo el programa. Si falla, una frase armada.
+void write_answer(LlmConfig& llm, const Library& lib, const Searcher& se, const BrainRequest& req, const Plan& p,
+                  const std::string& mode, const std::vector<std::string>& similar, BrainResult& res,
+                  std::mt19937& rng, const std::atomic<bool>* cancel) {
+  bool is_talk = mode == "about" || mode == "chat";
+  std::string facts = "Pedido: " + req.text + "\n";
+  if (!req.now_playing.empty()) facts += "Ahora suena: " + req.now_playing + "\n";
+  if (mode == "about") {
+    facts += about_facts(lib, se, req, p, similar, res.log);
+  } else if (mode == "chat") {
+    facts += list_facts(lib, se, p, false);
+  } else {
+    facts += list_facts(lib, se, p);
+  }
+  if (!req.history.empty()) facts = "Conversación anterior:\n" + history_text(req.history) + "\n" + facts;
+  LlmOptions od;
+  od.max_tokens = 350;
+  od.temperature = 0.7f;
+  res.log += "D, datos:\n" + facts;
+  LlmReply rd = llm_chat(llm, {{"system", kAnswerPrompt}, {"user", facts}}, od, cancel);
+  add_usage(res, rd);
+  res.log += "D: " + std::to_string(rd.ms) + " ms " + tok(rd) + "\n";
+  if (rd.cancelled) {
+    res.cancelled = true;
+    return;
+  }
+  if (rd.ok && !trim(rd.text).empty()) {
+    res.used_llm = true;
+    res.answer.text = brain_clean_links(clean_answer(rd.text), se);
+  } else {
+    res.answer.text = is_talk ? "Ni idea, che: no me llega la respuesta del LLM." : template_text(lib, p, mode, rng);
+    res.llm_error = rd.ok ? std::string(llm_kind_name(llm.kind)) + " contestó vacío" : rd.error;
+  }
+}
+
+}  // namespace
+
 BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se, const BrainRequest& req,
                          const std::atomic<bool>* cancel) {
   BrainResult res;
@@ -506,13 +647,18 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   auto direct = [&](const std::string& why) {
     res.mode = "search";
     res.llm_error = why;
-    res.answer = dj_answer(lib, se.search(req.text), req.text, "");
+    SearchResult r = se.search(req.text);
+    // Sin LLM que entienda el pedido solo vale lo que la búsqueda encuentra seguro: "sos una basura" no
+    // es un pedido del tema "basura".
+    if (!why.empty() && r.score < kSureScore) r = SearchResult();
+    res.answer = dj_answer(lib, r, req.text, "");
   };
   if (lib.empty() || llm.kind == LlmKind::None) {
     direct("");
     return res;
   }
-  // Un tema o un disco que la búsqueda directa ya encuentra seguro: sin LLM, al instante.
+  // Un tema o un disco que la búsqueda directa ya encuentra seguro: sin el paso A, y el LLM solo
+  // redacta la respuesta.
   SearchResult q = quick_search(se, req.text);
   if (q.kind != SearchResult::None) {
     Plan p;
@@ -521,7 +667,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     res.mode = "specific";
     res.log += "atajo: búsqueda directa (puntaje " + std::to_string(q.score).substr(0, 4) + ")\n";
     dj_fill(lib, p.tracks, res.answer);
-    res.answer.text = template_text(lib, p, "specific", rng);
+    write_answer(llm, lib, se, req, p, "specific", {}, res, rng, cancel);
     return res;
   }
 
@@ -557,6 +703,17 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   res.mode = mode;
 
   // --- Control del reproductor ---
+  // Los modelos chicos a veces toman "tengo más que ese" por "siguiente": una orden tiene que traer
+  // alguna palabra de orden. Si no, es una charla.
+  if (mode == "control" && !says_control(req.text)) {
+    res.log += "control sin palabra de orden: charla\n";
+    mode = res.mode = "chat";
+  }
+  // Y "dame algo de metallica" como pregunta sobre la banda: si pide música, es lo mejor de esa banda.
+  if (mode == "about" && asks_music(req.text) && !str_list(in["artists"]).empty()) {
+    res.log += "about con pedido de música: best_of\n";
+    mode = res.mode = "best_of";
+  }
   if (mode == "control") {
     std::string c = lower_ascii(in["control"].str());
     res.has_control = true;
@@ -638,7 +795,12 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       SearchResult r = direct_search(se, req.text);
       if (r.kind == SearchResult::Album) p.album = r.album;
       for (int t : r.tracks) add(t);
-      if (!p.tracks.empty()) p.tracks_missing.clear();
+      // Lo encontró el pedido tal cual: lo que el LLM creyó que faltaba era esto mismo ("surburban
+      // train" como artista).
+      if (!p.tracks.empty()) {
+        p.tracks_missing.clear();
+        p.artists_missing.clear();
+      }
     }
   } else if (mode == "best_of") {
     // Lo que tenés de esos artistas. Si es más de lo pedido, el LLM elige los más conocidos
@@ -772,46 +934,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   dj_fill(lib, p.tracks, res.answer);
 
   // --- D ---
-  // Las listas se contestan con frases armadas, con cualquier proveedor: los modelos chicos nombran
-  // temas que no están en la lista, y con Ollama redactar cuesta varios segundos.
-  // Las preguntas ("¿de dónde son?") sí las contesta el LLM.
-  bool is_talk = mode == "about" || mode == "chat";
-  if (!is_talk) {
-    res.answer.text = template_text(lib, p, mode, rng);
-    return res;
-  }
-  std::string facts = "Pedido: " + req.text + "\n";
-  if (!req.now_playing.empty()) facts += "Ahora suena: " + req.now_playing + "\n";
-  if (mode == "about") {
-    facts += about_facts(lib, se, req, p, str_list(in["similar"]), res.log);
-  } else if (!p.artists_found.empty()) {
-    facts += "En la colección del usuario:";
-    for (const std::string& a : p.artists_found) {
-      ArtistMatch m = se.find_artist(a);
-      std::set<int> albums;
-      for (int t : m.tracks) albums.insert(lib.tracks[t].album);
-      facts += " " + a + " (" + std::to_string(albums.size()) + (albums.size() == 1 ? " disco" : " discos") + ")";
-    }
-    facts += "\n";
-  }
-  if (!req.history.empty()) facts = "Conversación anterior:\n" + history_text(req.history) + "\n" + facts;
-  LlmOptions od;
-  od.max_tokens = 350;
-  od.temperature = 0.7f;
-  res.log += "D, datos:\n" + facts;
-  LlmReply rd = llm_chat(llm, {{"system", kAnswerPrompt}, {"user", facts}}, od, cancel);
-  add_usage(res, rd);
-  res.log += "D: " + std::to_string(rd.ms) + " ms " + tok(rd) + "\n";
-  if (rd.cancelled) {
-    res.cancelled = true;
-    return res;
-  }
-  if (rd.ok) {
-    res.answer.text = brain_clean_links(clean_answer(rd.text), se);
-  } else {
-    res.answer.text = is_talk ? "Ni idea, che: no me llega la respuesta del LLM." : template_text(lib, p, mode, rng);
-    res.llm_error = rd.error;
-  }
+  write_answer(llm, lib, se, req, p, mode, str_list(in["similar"]), res, rng, cancel);
   return res;
 }
 

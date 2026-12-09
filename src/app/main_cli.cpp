@@ -426,6 +426,11 @@ void selftest_scan() {
       model_display(c.id, c.hint, n, s);
       expect(n == c.name && s == c.size, ("nombre corto de " + std::string(c.id)).c_str(), n + " " + s);
     }
+    // El aviso de modelo chico sale del tamaño.
+    expect(model_billions("4B") == 4 && model_billions("E4B") == 4 && model_billions("1.5B") > 1.4f &&
+               model_billions("1.5B") < 1.6f && model_billions("8X7B") == 56 && model_billions("70B") == 70 &&
+               model_billions("") == 0 && model_billions("latest") == 0,
+           "tamaño del modelo en miles de millones");
     {
       // La hora de cada respuesta.
       int64_t now = (int64_t)std::time(nullptr);

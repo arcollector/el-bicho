@@ -970,10 +970,14 @@ class App : public WindowHandler {
     LlmConfig c = current_llm();
     mp.choice.clear();
     mp.label.clear();
+    mp.warn.clear();
     if (c.kind != LlmKind::None && !c.model.empty()) {
       mp.choice = std::string(llm_kind_id(c.kind)) + ":" + c.model;
       model_display(c.model, c.kind == LlmKind::Ollama ? ollama_size(c.model) : "", name, size);
       mp.label = name + (size.empty() ? "" : " " + size);
+      float b = model_billions(size);
+      if (b > 0 && b < kSmallModelB)
+        mp.warn = "modelo chico (" + size + "): puede contestar cualquier cosa";
     } else if (c.kind == LlmKind::Ollama) {
       mp.label = "ollama";  // todavía no se sabe qué modelo tiene
     }

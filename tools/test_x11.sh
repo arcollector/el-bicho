@@ -181,7 +181,8 @@ for i in $(seq 1 90); do [ "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" = "3" ] &
 check "pedido con el cerebro ($REQ)" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" "3"
 xdotool type --delay 10 "Poneme Terror Rises de los Screams of Windows Son"
 xdotool key Return
-for i in $(seq 1 90); do grep -q terror_rises $FAKE_AUD/lista && break; sleep 1; done
+# Ahora el LLM también redacta la respuesta del tema puntual: se espera a que quede guardada.
+for i in $(seq 1 120); do $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | grep -q "· 6 mensajes" && break; sleep 1; done
 check "tema puntual" "$(grep -c terror_rises $FAKE_AUD/lista)" "1"
 sleep 0.5
 shot 8_chat
@@ -194,9 +195,9 @@ APP=$!
 sleep 1.5
 shot 9_reabierto
 [ $HAVE_OLLAMA = 1 ] && check "modelo y hora debajo de la respuesta" \
-  "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{ollama · ')" "1"
+  "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{ollama · ')" "2"
 [ $HAVE_OLLAMA = 1 ] && check "tok/s y tokens de la respuesta" \
-  "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9,]+ tok/s, [0-9]+ tokens')" "1"
+  "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9,]+ tok/s, [0-9]+ tokens')" "2"
 
 # 9b. Los íconos del pie de la última respuesta: copiar, editar el pedido (se rehace) y borrar.
 #     Las zonas salen de BICHO_ZONAS: Z_MSG_ACT (1000000) + 3 * mensaje + acción (0 copiar, 1 editar, 2 borrar).
@@ -215,7 +216,7 @@ sleep 0.3
 xdotool key End
 xdotool type --delay 10 " ya"
 xdotool key Return
-for i in $(seq 1 30); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && break; sleep 0.5; done
+for i in $(seq 1 120); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && [ "$(msgs)" = "6 mensajes" ] && break; sleep 1; done
 sleep 0.5
 shot 9b_editado
 check "editar el pedido y rehacerlo" "$(msgs) / $($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '> Poneme Terror Rises')" \

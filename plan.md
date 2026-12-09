@@ -90,7 +90,9 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - **Pie de cada respuesta**, siempre visible: íconos de **copiar** (la respuesta con su lista, como texto), **editar** (tu pedido vuelve al prompt con "editando el pedido · esc cancela" arriba; al mandarlo se borra ese pedido y todo lo que vino después, y se rehace) y **borrar** (el pedido con su respuesta). Después, modelo y hora, y si hubo LLM, `⏲ 48 tok/s` y `◎ 824 tokens`: los tokens que generó el LLM sumando todos los pasos del pedido, y la velocidad con el tiempo que informa Ollama (`eval_duration`; con NVIDIA, lo que tardó cada llamada). Se guardan en `messages.tokens` y `messages.gen_ms`. Si no entra todo en el ancho, quedan solo modelo y hora.
 - "fuente": carpetas / jellyfin / navidrome / plex. El servidor es para más adelante.
 - Con NVIDIA (`nvidia/nemotron-3.5-bolt-e4b`) cada pedido tarda 1-2 s. Ese modelo es chico: a "¿de dónde son Nasum?" contestó "de Buenos Aires" (son suecos). La fase 6 le pasa los datos de los `.nfo` y tags.
-- Las respuestas a listas son frases armadas en código con todos los proveedores (los modelos chicos nombraban temas que no estaban en la lista). El LLM redacta solo las preguntas.
+- **El LLM redacta todas las respuestas (2026-12-09):** ve lo que puso el programa (cuántos temas, los primeros 10, cuánto tenés de cada artista, qué falta) y, con un tema solo, si es el único con ese nombre o hay otras versiones. Así contesta "es el único Suburban Train que tenés". Los temas los sigue eligiendo el programa: el LLM no inventa la lista. Si el LLM falla, queda la frase armada de antes. Cuesta 1-8 s más por respuesta (el atajo de un tema puntual también pasa por el LLM).
+- Controles al paso A: "control" sin ninguna palabra de orden ("tengo más que ese solo") pasa a charla; "about" con un pedido de música ("dame algo de metallica") pasa a best_of. Si el LLM falla, la búsqueda directa solo pone algo si lo encuentra seguro ("sos una basura" ya no pone el tema "basura").
+- Con un modelo de menos de 8B, sobre el prompt dice "modelo chico (4B): puede contestar cualquier cosa". El modelo de NVIDIA por defecto pasa a `nemotron-3.5-lightning-30b-a3b` (`llama-3.3-70b` dejó de existir).
 - Íconos nuevos en `assets/gen/icons.ttf`: check, refresh, expand_more, expand_less.
 - `net/https`: ahora también `http://` (Ollama), plazo total, cortar con Esc y `chunked`. `core/json`: parser con modo tolerante (saca el `{...}` del texto, comas de más).
 - **El cerebro (`llm/brain`)**, cambiado respecto del plan: el LLM **no lista temas de memoria** (los modelos chicos inventan).
@@ -98,7 +100,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
   - A: intención corta en JSON (`best_of`, `genre`, `mood`, `specific`, `about`, `control`, `chat`, artistas, géneros, tema, disco, parecidos, cantidad).
   - B: se resuelve contra el índice.
   - C: el LLM elige **por número** de una lista con tus títulos reales (los mejores de un artista, temas para un ánimo, o discos si no hay género que coincida).
-  - D: las respuestas a listas son frases armadas en código; el LLM redacta solo las preguntas. Los links `[Artista](bicho:artista/...)` se verifican contra el índice y el clic hace sonar ese artista.
+  - D: el LLM redacta todas las respuestas con los datos de lo que puso el programa. Los links `[Artista](bicho:artista/...)` se verifican contra el índice y el clic hace sonar ese artista.
   - El mismo tema en dos carpetas (flac y mp3) sale una sola vez.
   - Sin LLM configurado o si no contesta, la búsqueda directa y un aviso en la conversación.
 - **Chats guardados (`llm/chats`)** en `bicho.db` (`chats`, `messages` con la lista y el último modo reemplazar/encolar en `tracks_json`). Columna izquierda con el más reciente arriba, "+ nuevo chat" reusa uno vacío, se cargan al abrirlos. Título: las primeras palabras del pedido.

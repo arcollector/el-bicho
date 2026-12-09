@@ -31,6 +31,14 @@ LlmKind llm_kind_from_key(const std::string& key);
 // Nombre corto para mostrar: "qwen3-4b:latest" → "qwen3" y "4B"; "meta/llama-3.3-70b-instruct" →
 // "llama3.3" y "70B". `size_hint` es el tamaño que informa Ollama ("4.0B") si el nombre no lo dice.
 void model_display(const std::string& id, const std::string& size_hint, std::string& name, std::string& size);
+
+// Miles de millones de parámetros a partir del tamaño corto: "4B" → 4, "E4B" → 4, "1.5B" → 1.5,
+// "8X7B" → 56. 0 si no se sabe.
+float model_billions(const std::string& size);
+
+// Debajo de este tamaño el modelo se equivoca seguido: la ventana lo avisa.
+constexpr float kSmallModelB = 8.0f;
+
 // "ollama · qwen3 4B": lo que va debajo de cada respuesta.
 std::string model_label(const LlmConfig& c, const std::string& size_hint = "");
 

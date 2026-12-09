@@ -10,7 +10,7 @@ enum PlayerKind { PLAYER_WINAMP = 0, PLAYER_AUDACIOUS = 1 };
 // Los dos proveedores se configuran a la vez; el modelo se elige al lado del prompt.
 //   [ollama] url = http://localhost:11434
 //   [nvidia] key = nvapi-...
-//   [nvidia] modelos = meta/llama-3.3-70b-instruct; nvidia/nemotron-3.5-bolt-e4b
+//   [nvidia] modelos = nvidia/nemotron-3.5-lightning-30b-a3b; nvidia/nemotron-3.5-bolt-e4b
 //   [llm] modelo = ollama:qwen3-4b:latest   (o nvidia:meta/...; vacío = automático)
 // Los bicho.ini viejos ([llm] modo / host / key) se leen y se pasan al formato nuevo al guardar.
 struct Config {

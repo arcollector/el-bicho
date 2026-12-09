@@ -112,7 +112,7 @@ LlmConfig llm_make(LlmKind kind, const std::string& where, const std::string& mo
     case LlmKind::Nvidia:
       c.key = where;
       c.base = "https://integrate.api.nvidia.com";
-      if (c.model.empty()) c.model = "meta/llama-3.3-70b-instruct";
+      if (c.model.empty()) c.model = "nvidia/nemotron-3.5-lightning-30b-a3b";
       break;
     case LlmKind::OpenAI:
       c.key = where;
@@ -413,4 +413,35 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
   }
   rep.error = "no pude hablar con " + std::string(llm_kind_name(c.kind));
   return rep;
+}
+
+float model_billions(const std::string& size) {
+  // A mano y no con atof: no depende del locale ("1,5").
+  auto num = [](const std::string& s) {
+    float v = 0, frac = 0;
+    bool any = false;
+    for (char c : s) {
+      if (c >= '0' && c <= '9') {
+        any = true;
+        if (frac > 0) {
+          v += (c - '0') * frac;
+          frac /= 10;
+        } else {
+          v = v * 10 + (c - '0');
+        }
+      } else if (c == '.' && frac == 0) {
+        frac = 0.1f;
+      } else {
+        return 0.0f;
+      }
+    }
+    return any ? v : 0.0f;
+  };
+  std::string s = lower_ascii(size);
+  if (s.empty() || s.back() != 'b') return 0;
+  s.pop_back();
+  if (!s.empty() && s[0] == 'e') s.erase(0, 1);
+  size_t x = s.find('x');
+  if (x != std::string::npos) return num(s.substr(0, x)) * num(s.substr(x + 1));
+  return num(s);
 }

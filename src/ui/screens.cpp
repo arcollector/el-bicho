@@ -209,9 +209,13 @@ struct Painter {
     float line_y = py - MD - 1;
     hline((int)x, (int)line_y, (int)w, th.line);
     // Editando un pedido: el aviso va sobre la raya, a la derecha.
+    // Si no, con un modelo chico, el aviso de que puede contestar cualquier cosa.
     if (!d.prompt_note.empty()) {
       float nw = text_width(ui.mono_sm, d.prompt_note);
       text(ui.mono_sm, x + w - nw, line_y - XS - 16, d.prompt_note, th.accent);
+    } else if (!mp.warn.empty()) {
+      float nw = text_width(ui.mono_sm, mp.warn);
+      text(ui.mono_sm, x + w - nw, line_y - XS - 16, mp.warn, th.accent);
     }
     text(ui.mono_md, x, py + (24 - 18) / 2.0f, ">", th.text2);
     field(Z_PROMPT, ex, py, fw);

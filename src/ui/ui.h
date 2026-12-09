@@ -92,6 +92,7 @@ struct ModelPicker {
   std::vector<ModelGroup> groups;
   std::string choice;      // el elegido
   std::string label;       // lo que dice el botón: "qwen3 4B"
+  std::string warn;        // sobre el prompt si el modelo es chico: "modelo chico: …"
   bool open = false;
   int hot = -1;            // opción resaltada (índice plano entre todas las opciones)
   float scroll = 0;        // si el menú no entra arriba del prompt
