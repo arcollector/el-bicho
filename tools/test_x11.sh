@@ -222,6 +222,19 @@ click_foot 2
 sleep 0.5
 check "borrar pedido y respuesta" "$(msgs)" "3 mensajes"
 
+# 9c. "¿De dónde son estos?" con Terror Rises sonando: The Screams Of Widow's Son no existe, así que el
+#     único lugar de donde sacar el dato es el .nfo de la muestra ("grabado en Rosario ñ Córdoba").
+if [ $HAVE_OLLAMA = 1 ]; then
+  xdotool type --delay 10 "de donde son estos?"
+  xdotool key Return
+  for i in $(seq 1 90); do [ "$(msgs)" = "5 mensajes" ] && break; sleep 1; done
+  sleep 0.5
+  shot 9c_de_donde
+  $OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | sed 's/^/      /'
+  n=$($OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | grep -ciE 'rosario|c.rdoba')
+  check "de dónde son: usa el .nfo" "$([ "$n" -ge 1 ] && echo si || echo no)" "si"
+fi
+
 # 10. El selector de modelo (al lado del prompt): clic, flecha abajo y Enter cambia [llm] modelo.
 #     La ventana mide 1000x700: el botón queda a la derecha del prompt, abajo de todo.
 if [ $HAVE_OLLAMA = 1 ]; then

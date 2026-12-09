@@ -19,7 +19,15 @@ struct BrainRequest {
   std::string text;                     // el pedido
   std::vector<LlmMsg> history;          // lo anterior del chat: "user" / "assistant", del más viejo al más nuevo
   std::string now_playing;              // "Icon of Evil — Locust Worship (2011): Locust", o vacío
+  int now_track = -1;                   // el tema que suena en la biblioteca (-1: nada o no está)
+  std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda
 };
+
+// "Icon of Evil — Locust Worship (2011): Locust [Death Metal]": lo que suena, para el LLM.
+std::string now_playing_desc(const Library& lib, int track);
+
+// El .nfo para el LLM: sin dibujos, sin la lista de temas ni los datos técnicos (bitrate, tamaño...).
+std::string nfo_for_llm(const std::string& nfo, size_t max_bytes = 1200);
 
 struct BrainResult {
   DjAnswer answer;            // text (markup) y la lista de temas

@@ -53,7 +53,7 @@ int usage() {
                "  bicho-cli play [--db bicho.db] [--reproductor winamp|audacious] [--ruta exe] [--encolar] pedido...\n"
                "  bicho-cli sonando [--reproductor ...] [--ruta exe]\n"
                "  bicho-cli tapa carpeta [salida.png]\n"
-               "  bicho-cli pedir [-v] [--db bicho.db] [--host http://... | --key nvapi-...] [--modelo m] pedido...\n"
+               "  bicho-cli pedir [-v] [--db bicho.db] [--host http://... | --key nvapi-...] [--modelo m] [--suena tema] pedido...\n"
                "  bicho-cli modelos [--host http://... | --key ...]\n"
                "  bicho-cli chats [-v] [--db bicho.db]\n"
                "  bicho-cli control play|pausa|parar|siguiente|anterior [--reproductor ...]\n");
@@ -438,6 +438,17 @@ void selftest_scan() {
              "hora relativa", t1 + " | " + t50 + " | " + t1m + " | " + t12 + " | " + t3d + " | " + told);
       std::string r1 = tok_rate(824, 17250), r2 = tok_rate(824, 171000), r3 = tok_rate(0, 100);
       expect(r1 == "48 tok/s" && r2 == "4,8 tok/s" && r3.empty(), "tok/s", r1 + " | " + r2 + " | " + r3);
+      // El .nfo para el LLM: sin dibujos, sin datos técnicos ni la lista de temas.
+      std::string nfo = "\xE2\x95\x94\xE2\x95\x90\xE2\x95\x90\xE2\x95\x90\xE2\x95\x97\n"  // ╔═══╗
+                        "\xE2\x95\x91 Artist:      Despoil \xE2\x95\x91\n"
+                        "Label:       Lord Grinder Records\nGenre:       Death Metal\nLabel:\n"
+                        "Bitrate:     929 kbps avg\nSize:        232.61mb\n=================\n"
+                        "01.   You Shall Rot                                   2:23\n"
+                        "02. Rape What You Sow ........... 3:07\n"
+                        "Notes: grabado en Rosario\n";
+      std::string clean = nfo_for_llm(nfo);
+      expect(clean == "Artist: Despoil\nLabel: Lord Grinder Records\nGenre: Death Metal\nNotes: grabado en Rosario\n",
+             ".nfo para el LLM", clean);
     }
     {
       // bicho.ini de la fase 5 ([llm] modo/host/key) → formato nuevo, y la elección "proveedor:modelo".
@@ -931,6 +942,7 @@ int cmd_models(std::vector<std::string> args) {
 // Un pedido entero por el cerebro, como en la ventana. -v muestra los pasos.
 int cmd_ask(std::vector<std::string> args) {
   bool verbose = take_flag(args, "-v");
+  std::string playing = take_opt(args, "--suena");  // simular lo que suena: un tema de la colección
   LlmConfig c = cli_llm(args);
   std::string db_path = arg_db(args);
   std::string query;
@@ -947,6 +959,17 @@ int cmd_ask(std::vector<std::string> args) {
   se.build(lib);
   BrainRequest req;
   req.text = query;
+  req.db_path = db_path;
+  if (!playing.empty()) {
+    SearchResult r = se.search(playing);
+    if (r.tracks.empty()) {
+      std::fprintf(stderr, "no encuentro \"%s\" para --suena\n", playing.c_str());
+      return 1;
+    }
+    req.now_track = r.tracks[0];
+    req.now_playing = now_playing_desc(lib, req.now_track);
+    if (verbose) std::printf("suena: %s\n", req.now_playing.c_str());
+  }
   double t0 = now_ms();
   BrainResult r = brain_answer(c, lib, se, req);
   double ms = now_ms() - t0;

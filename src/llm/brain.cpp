@@ -1,6 +1,7 @@
 #include "llm/brain.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <ctime>
 #include <map>
@@ -10,6 +11,7 @@
 
 #include "core/json.h"
 #include "core/strutil.h"
+#include "scan/db.h"
 
 namespace {
 
@@ -30,7 +32,7 @@ const char* kIntentPrompt = R"P(Sos el cerebro de un reproductor de música. Le�
 "genres": géneros que encajan (usá los nombres de la colección)
 "track": en specific, {"artist": "...", "title": "..."}
 "album": en specific, {"artist": "...", "album": "..."}
-"similar": en genre y mood, hasta 5 artistas de la colección que encajen
+"similar": en genre y mood, hasta 5 artistas de la colección que encajen; en about, hasta 8 bandas parecidas a la de la pregunta (las que conozcas)
 "count": cuántos temas, si el pedido lo dice
 "control": "play" | "pausa" | "siguiente" | "anterior" | "parar"
 
@@ -39,6 +41,9 @@ dame lo mejor de killswitch → {"mode":"best_of","artists":["Killswitch Engage"
 poneme raining blood de slayer → {"mode":"specific","artists":["Slayer"],"track":{"artist":"Slayer","title":"Raining Blood"}}
 poneme el shift de nasum → {"mode":"specific","artists":["Nasum"],"album":{"artist":"Nasum","album":"Shift"}}
 algo para entrenar → {"mode":"mood","genres":["Metalcore","Hardcore"]}
+de dónde son estos? (Ahora suena: Daft Punk — ...) → {"mode":"about","artists":["Daft Punk"],"similar":["Justice","Cassius","Air","Chemical Brothers"]}
+qué sabés de nasum? → {"mode":"about","artists":["Nasum"],"similar":["Rotten Sound","Phobia","Napalm Death","Wormrot"]}
+(En about, "similar" son parecidas a la banda de ESA pregunta: no copies las de los ejemplos.)
 pausá → {"mode":"control","control":"pausa"})P";
 
 
@@ -199,6 +204,9 @@ Reglas:
 - No digas que ya está sonando ni nombres el reproductor: eso lo agrega el programa.
 - Si te dicen que faltan temas o artistas, mencionalo ("no tenés X").
 - No inventes datos. Si no sabés algo, decí "ni idea".
+- Preguntas sobre una banda: de dónde son, qué estilo, cuándo arrancaron, lo que sepas seguro. Si los datos traen un .nfo o una carpeta, eso manda sobre lo que sabés, y decí de dónde lo sacaste en pocas palabras ("según el .nfo de `Disco`"). Los números de la colección copialos exactos de los datos, sin hacer cuentas, y nombrá los parecidos que el usuario tiene, si hay.
+- Si no estás seguro del país, del año o del estilo y los datos no lo dicen, decí que no sabés. Es mejor "ni idea de dónde son" que inventar.
+- No digas que algo sale del .nfo si el .nfo no lo dice. No deduzcas el país ni el estilo por los parecidos, por el sello ni por la carpeta.
 - Formato permitido: **negrita**, `mono` para nombres de discos, y links a artistas así: [Nombre](bicho:artista/Nombre), solo para artistas que aparecen en los datos.
 - Nada de listas, títulos ni comillas alrededor de la respuesta.)P";
 
@@ -318,6 +326,108 @@ std::string clean_answer(std::string s) {
   return s;
 }
 
+
+// --- Preguntas sobre una banda ("¿de dónde son estos?") ------------------------------------------
+// Los datos los arma el código: el disco que suena (o el de la banda que se nombra), la carpeta, el
+// .nfo y lo que tenés de ellos. El LLM pone lo que sabe, pero el .nfo manda.
+std::string about_facts(const Library& lib, const Searcher& se, const BrainRequest& req, const Plan& p,
+                        const std::vector<std::string>& similar, std::string& log) {
+  int now = req.now_track >= 0 && req.now_track < (int)lib.tracks.size() ? req.now_track : -1;
+  std::string now_artist = now >= 0 ? track_artist(lib, now) : "";
+  // De quién se pregunta: la banda que nombra el pedido o, si no nombra ninguna, la que suena.
+  std::string subject;
+  bool in_collection = true;
+  if (!p.artists_found.empty()) subject = p.artists_found[0];
+  else if (!p.artists_missing.empty()) subject = p.artists_missing[0], in_collection = false;
+  else if (now >= 0) subject = now_artist;
+  if (subject.empty()) return "";
+  std::string f = "Pregunta sobre: " + subject + "\n";
+  if (!in_collection) {
+    log += "about: " + subject + " (no está en la colección)\n";
+    return f + subject + " no está en la colección del usuario.\n";
+  }
+
+  // Sus discos, del más viejo al más nuevo; aparte, los compilados donde aparece (soundtracks, VA).
+  ArtistMatch m = se.find_artist(subject);
+  std::vector<int> albums, comps;
+  for (int t : m.tracks) {
+    int al = lib.tracks[t].album;
+    std::vector<int>& v = norm_name(lib.albums[al].artist) == norm_name(subject) ? albums : comps;
+    if (std::find(v.begin(), v.end(), al) == v.end()) v.push_back(al);
+  }
+  auto by_year = [&](int a, int b) { return lib.albums[a].year < lib.albums[b].year; };
+  std::sort(albums.begin(), albums.end(), by_year);
+  std::sort(comps.begin(), comps.end(), by_year);
+  // El disco del que se sacan los datos: el que suena si es de esta banda (y no un compilado); si no,
+  // el más nuevo de ellos. El .nfo de un compilado habla del compilado, no de la banda.
+  int disc = -1;
+  if (now >= 0 && norm_name(now_artist) == norm_name(subject) &&
+      std::find(albums.begin(), albums.end(), lib.tracks[now].album) != albums.end())
+    disc = lib.tracks[now].album;
+  else if (!albums.empty())
+    disc = albums.back();
+
+  if (disc >= 0) {
+    const LibAlbum& al = lib.albums[disc];
+    f += std::string(disc == (now >= 0 ? lib.tracks[now].album : -2) ? "Disco que suena: " : "Disco: ") + al.album +
+         (al.year ? " (" + std::to_string(al.year) + ")" : "") + "\n";
+    // La carpeta (el último tramo de la ruta): en la escena trae año, idioma o país y el grupo.
+    std::string folder = al.rel_path;
+    size_t slash = folder.find_last_of('/');
+    if (slash != std::string::npos) folder = folder.substr(slash + 1);
+    if (!folder.empty()) f += "Carpeta: " + folder + "\n";
+    AlbumNotes notes;
+    Db db;
+    bool have = !req.db_path.empty() && db.open(req.db_path) && db.album_notes(al.id, notes);
+    std::string tags;
+    if (!al.genre.empty()) tags += "género " + al.genre;
+    if (have && !notes.label.empty()) tags += (tags.empty() ? "" : ", ") + std::string("sello ") + notes.label;
+    if (!tags.empty()) f += "Etiquetas del disco: " + tags + "\n";
+    std::string nfo = have ? nfo_for_llm(notes.nfo) : "";
+    if (!nfo.empty()) f += ".nfo de " + al.album + " (si contradice lo que sabés, manda el .nfo):\n" + nfo;
+    log += "about: " + subject + ", disco " + al.album + (nfo.empty() ? " (sin .nfo)" : " (con .nfo)") + "\n";
+  }
+
+  // Lo que tenés de ellos (la cuenta ya hecha: los modelos chicos restan mal).
+  bool playing_own = disc >= 0 && now >= 0 && disc == lib.tracks[now].album;
+  f += "El usuario tiene " + std::to_string(albums.size()) + (albums.size() == 1 ? " disco de " : " discos de ") +
+       subject;
+  if (playing_own) {
+    size_t more = albums.size() - 1;
+    f += more == 0 ? " (el que está sonando, y ningún otro)"
+                   : " (el que está sonando y " + std::to_string(more) + (more == 1 ? " más)" : " más)");
+  }
+  for (size_t i = 0; i < albums.size() && i < 8; ++i) {
+    const LibAlbum& al = lib.albums[albums[i]];
+    f += (i ? ", " : ": ") + al.album + (al.year ? " (" + std::to_string(al.year) + ")" : "");
+  }
+  if (albums.size() > 8) f += " y " + std::to_string(albums.size() - 8) + " más";
+  f += "\n";
+  if (!comps.empty()) {
+    f += "Aparece en " + std::to_string(comps.size()) + (comps.size() == 1 ? " compilado" : " compilados");
+    for (size_t i = 0; i < comps.size() && i < 4; ++i) {
+      const LibAlbum& al = lib.albums[comps[i]];
+      f += (i ? ", " : ": ") + al.album + (al.year ? " (" + std::to_string(al.year) + ")" : "");
+    }
+    f += " (son de varios artistas: no dicen nada de la banda)\n";
+  }
+
+  // Parecidos: los propone el LLM (paso A) y quedan solo los que tenés.
+  std::vector<std::string> have_sim;
+  for (const std::string& s : similar) {
+    ArtistMatch a = se.find_artist(s);
+    if (a.name.empty() || a.score < 0.9f || norm_name(a.name) == norm_name(subject)) continue;
+    if (std::find(have_sim.begin(), have_sim.end(), a.name) == have_sim.end()) have_sim.push_back(a.name);
+  }
+  if (!have_sim.empty()) {
+    f += "Parecidos que el usuario tiene:";
+    for (size_t i = 0; i < have_sim.size() && i < 4; ++i) f += (i ? ", " : " ") + have_sim[i];
+    f += "\n";
+  } else if (!similar.empty()) {
+    f += "El usuario no tiene bandas parecidas a esa.\n";
+  }
+  return f;
+}
 }  // namespace
 
 std::string artist_url(const std::string& name) {
@@ -672,7 +782,9 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   }
   std::string facts = "Pedido: " + req.text + "\n";
   if (!req.now_playing.empty()) facts += "Ahora suena: " + req.now_playing + "\n";
-  if (!p.artists_found.empty()) {
+  if (mode == "about") {
+    facts += about_facts(lib, se, req, p, str_list(in["similar"]), res.log);
+  } else if (!p.artists_found.empty()) {
     facts += "En la colección del usuario:";
     for (const std::string& a : p.artists_found) {
       ArtistMatch m = se.find_artist(a);
@@ -686,6 +798,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   LlmOptions od;
   od.max_tokens = 350;
   od.temperature = 0.7f;
+  res.log += "D, datos:\n" + facts;
   LlmReply rd = llm_chat(llm, {{"system", kAnswerPrompt}, {"user", facts}}, od, cancel);
   add_usage(res, rd);
   res.log += "D: " + std::to_string(rd.ms) + " ms " + tok(rd) + "\n";
@@ -700,4 +813,77 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     res.llm_error = rd.error;
   }
   return res;
+}
+
+std::string now_playing_desc(const Library& lib, int t) {
+  if (t < 0 || t >= (int)lib.tracks.size()) return "";
+  const LibAlbum& al = lib.albums[lib.tracks[t].album];
+  return track_artist(lib, t) + kDash + al.album + (al.year ? " (" + std::to_string(al.year) + ")" : "") + ": " +
+         lib.tracks[t].title + (al.genre.empty() ? "" : " [" + al.genre + "]");
+}
+
+std::string nfo_for_llm(const std::string& nfo, size_t max_bytes) {
+  // Datos técnicos que no le dicen nada al LLM sobre la banda.
+  static const char* kSkip[] = {"encoder", "bitrate", "bit rate", "size", "duration", "length", "playtime",
+                                "source url", "url", "codec", "quality", "format", "crc", "ripper", "rip date",
+                                "ripped", "encoded", "tracks", "total time", "store date", "street date", "grabber",
+                                "rls date", "release date", "rel date", "rls", "type"};
+  std::string out;
+  std::string prev;
+  for (const std::string& raw : split(nfo, '\n')) {
+    // Sin dibujos: los caracteres de cajas y bloques (U+2500..U+259F) y las rayas de 3 o más.
+    std::string l;
+    for (size_t i = 0; i < raw.size();) {
+      unsigned char c = (unsigned char)raw[i];
+      size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+      if (n == 3 && i + 2 < raw.size()) {
+        uint32_t cp = ((c & 0x0F) << 12) | (((unsigned char)raw[i + 1] & 0x3F) << 6) | ((unsigned char)raw[i + 2] & 0x3F);
+        if (cp >= 0x2500 && cp <= 0x25FF) {
+          l += ' ';
+          i += 3;
+          continue;
+        }
+      }
+      if (c == '\t' || c == '\r') c = ' ';
+      if (n == 1 && !std::isalnum(c) && c != ' ') {
+        size_t run = 1;
+        while (i + run < raw.size() && raw[i + run] == raw[i]) ++run;
+        if (run >= 3) {
+          l += ' ';
+          i += run;
+          continue;
+        }
+      }
+      l.append(raw, i, n);
+      i += n;
+    }
+    // Espacios juntos → uno.
+    std::string t;
+    for (char ch : l)
+      if (ch != ' ' || (!t.empty() && t.back() != ' ')) t += ch;
+    t = trim(t);
+    int letters = 0;
+    for (char ch : t) letters += std::isalpha((unsigned char)ch) || ((unsigned char)ch >= 0xC0);
+    if (letters < 3) continue;
+    // "01. You Shall Rot 2:23": la lista de temas ya está en el índice.
+    if (std::isdigit((unsigned char)t[0])) {
+      size_t k = t.size();
+      if (k >= 4 && std::isdigit((unsigned char)t[k - 1]) && std::isdigit((unsigned char)t[k - 2]) && t[k - 3] == ':')
+        continue;
+    }
+    // "Bitrate: 929 kbps": fuera.
+    size_t colon = t.find(':');
+    if (colon != std::string::npos && colon < 20) {
+      std::string key = lower_ascii(trim(t.substr(0, colon)));
+      bool skip = false;
+      for (const char* s : kSkip) skip = skip || key == s;
+      if (skip) continue;
+      if (trim(t.substr(colon + 1)).empty()) continue;  // "Label:" sin nada
+    }
+    if (t == prev) continue;
+    prev = t;
+    if (out.size() + t.size() + 1 > max_bytes) break;
+    out += t + "\n";
+  }
+  return out;
 }

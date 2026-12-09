@@ -709,6 +709,8 @@ class App : public WindowHandler {
     BrainRequest req;
     req.text = t;
     req.now_playing = now_desc_;
+    req.now_track = now_track_;
+    req.db_path = db_path_;
     std::vector<LlmMsg> hist;
     for (const Message& m : c->msgs)
       if (m.kind == Message::User) hist.push_back({"user", m.src});
@@ -1349,14 +1351,15 @@ class App : public WindowHandler {
     v.title.clear();
     v.time.clear();
     now_desc_.clear();
+    now_track_ = -1;
     if (np.running && (!np.file.empty() || !np.title.empty())) {
       int t = np.file.empty() ? -1 : lib_.find_path(np.file);
       if (t >= 0) {
         const LibAlbum& al = lib_.albums[lib_.tracks[t].album];
         v.title = (al.artist.empty() ? std::string("?") : al.artist) + " \xE2\x80\x94 " + al.album;
         // Para el LLM ("¿de dónde son estos?"): "Icon of Evil — Locust Worship (2011): Locust".
-        now_desc_ = track_artist(lib_, t) + " \xE2\x80\x94 " + al.album + (al.year ? " (" + std::to_string(al.year) + ")" : "") +
-                    ": " + lib_.tracks[t].title + (al.genre.empty() ? "" : " [" + al.genre + "]");
+        now_desc_ = now_playing_desc(lib_, t);
+        now_track_ = t;
         if (np.file != shown_file_) {
           auto it = covers_.find(lib_.tracks[t].album);
           if (it == covers_.end())
@@ -1414,6 +1417,7 @@ class App : public WindowHandler {
   std::string ollama_auto_;    // el de Ollama que se usa en automático
   int64_t ago_tick_ = 0;       // minutos de la última respuesta, para redibujar su hora
   std::string now_desc_;       // lo que suena, para el LLM
+  int now_track_ = -1;         // y su índice en la biblioteca (para leer el .nfo)
   bool reload_pending_ = false;
   ChatStore chats_;
   bool demo_ = false;

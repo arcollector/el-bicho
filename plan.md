@@ -8,7 +8,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 
 ---
 
-## Estado (2026-12-08)
+## Estado (2026-12-09)
 
 **Fase 1: hecha, salvo la prueba en una XP real.**
 - `./build.sh` (Docker) genera `bicho.exe` / `bicho-cli.exe` (XP, 32 bits, sin DLLs extra) y `bicho` / `bicho-cli` (Linux).
@@ -111,6 +111,21 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - Que el LLM genere el título del chat ("as i lay dying / paredes"); hoy son las primeras palabras.
 - Jellyfin / Navidrome / Plex como fuente (después).
 - Renombrar y borrar chats desde la ventana (la base ya lo soporta).
+
+**Fase 6: hecha, con Ollama y con NVIDIA, en XP y en Linux (2026-12-09).**
+- **"¿De dónde son estos?"** y **"¿qué sabés de X?"** (modo `about`): de quién se pregunta sale del pedido (la banda que nombra) o, si no nombra ninguna, de lo que suena. El programa arma los datos y el LLM solo redacta:
+  - el disco (el que suena si es de esa banda; si no, el más nuevo), la carpeta, género y sello;
+  - el `.nfo` limpio (`nfo_for_llm`: sin dibujos ni rayas, sin la lista de temas ni bitrate/tamaño/URL), leído de `bicho.db` en el momento (`Db::album_notes`): no se carga en memoria;
+  - cuántos discos tenés y cuáles ("el que está sonando y 4 más": la cuenta ya hecha, los modelos chicos restan mal);
+  - los compilados donde aparece van aparte ("son de varios artistas: no dicen nada de la banda"): su `.nfo` no se usa;
+  - parecidos: el paso A propone bandas parecidas (`similar`) y quedan solo las que tenés.
+- El prompt de respuesta: el `.nfo` manda sobre lo que sabe el LLM, se dice de dónde salió el dato, "ni idea" antes que inventar, y nada de deducir el país por los parecidos o el sello.
+- `bicho-cli pedir --suena "tema" "de donde son estos?"` simula lo que suena; con `-v` muestra los datos que recibe el LLM.
+- Con tu colección (qwen3 4B, tu qwen-heretic y nemotron): las respuestas son razonables, pero los modelos chicos todavía se contradicen a veces o se quedan cortos (nemotron es muy prudente). Con modelos más grandes debería andar mejor.
+- Pruebas: `selftest` limpia un `.nfo`. `test-x11` pregunta "de donde son estos?" en la ventana con Terror Rises sonando y `test-xp` lo mismo con `pedir --suena`: The Screams Of Widow's Son no existe, así que la respuesta tiene que decir Rosario o Córdoba, que solo están en el `.nfo` de la muestra.
+
+**Pendiente de la fase 6:**
+- Preguntar por un artista de los compilados (Nitzer Ebb en los soundtracks de Saw) da poco: no hay `.nfo` propio. Llega con la fase 7 (etiquetado de artistas).
 
 ---
 
@@ -614,11 +629,11 @@ Al LLM se le pasan los últimos mensajes del chat, para que entienda cosas como 
 
 ### Fase 6: "¿de dónde son estos forros?" (2-3 días)
 
-- [ ] Modo `about_now_playing`: archivo que suena (fase 4) → disco en el índice → `.nfo` + nombre de carpeta + año.
-- [ ] El LLM contesta con lo que sabe **más el `.nfo`**, y el `.nfo` manda si se contradicen. Si no sabe, dice "ni idea".
-- [ ] Datos de tu colección, calculados por el código: "tenés dos discos más de ellos".
-- [ ] "¿Tengo algo parecido?": el LLM propone `similar_artists` y el código muestra solo los que tenés ("Vader / Decapitated").
-- [ ] Modo `about_artist` para preguntar por cualquier banda del índice, aunque no esté sonando.
+- [x] Modo `about_now_playing`: archivo que suena (fase 4) → disco en el índice → `.nfo` + nombre de carpeta + año.
+- [x] El LLM contesta con lo que sabe **más el `.nfo`**, y el `.nfo` manda si se contradicen. Si no sabe, dice "ni idea".
+- [x] Datos de tu colección, calculados por el código: "tenés dos discos más de ellos".
+- [x] "¿Tengo algo parecido?": el LLM propone `similar_artists` y el código muestra solo los que tenés ("Vader / Decapitated").
+- [x] Modo `about_artist` para preguntar por cualquier banda del índice, aunque no esté sonando.
 
 **Listo cuando:** con Icon of Evil sonando, la pregunta del mock devuelve una respuesta como la del mock.
 

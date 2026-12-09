@@ -288,3 +288,14 @@ int64_t Db::album_count(const std::string& root) {
   q.text(1, root);
   return q.step_row() ? q.col_i64(0) : 0;
 }
+
+bool Db::album_notes(int64_t album_id, AlbumNotes& out) {
+  Stmt q(prepare("SELECT label, source, nfo_text FROM albums WHERE id = ?1"));
+  if (!q) return false;
+  q.i64(1, album_id);
+  if (!q.step_row()) return false;
+  out.label = q.col_text(0);
+  out.source = q.col_text(1);
+  out.nfo = q.col_text(2);
+  return true;
+}

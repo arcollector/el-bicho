@@ -22,6 +22,10 @@ struct KnownAlbum {
   bool has_nfo = false;
 };
 
+struct AlbumNotes {
+  std::string label, source, nfo;
+};
+
 class Db {
  public:
   Db() = default;
@@ -53,6 +57,8 @@ class Db {
   void remove_orphan_artists();
   IndexStats stats();
   int64_t album_count(const std::string& root);
+  // Lo que no se carga en memoria con la biblioteca: sello, fuente y el .nfo (para "¿de dónde son?").
+  bool album_notes(int64_t album_id, AlbumNotes& out);
 
   sqlite3* raw() { return db_; }
 

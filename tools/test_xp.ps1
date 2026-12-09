@@ -230,6 +230,12 @@ if ($r.Code -ne 0) {
       Ok "pedir: $($p[0]) $($r.Out[-1])"
     } else { Fail "pedir: $($p[0])" $r.Out }
   }
+  # Fase 6: "de donde son estos?" con Terror Rises sonando. La banda es inventada: el dato solo puede
+  # salir del .nfo de la muestra ("grabado en Rosario ... Cordoba").
+  $r = Guest-Run "C:\bicho\bicho-cli.exe pedir --db C:\bicho\bicho.db --host $ollama --modelo $model --suena `"Terror Rises`" de donde son estos?" 300000
+  $txt = $r.Out -join "`n"
+  if ($r.Code -eq 0 -and $txt -match '(?i)rosario|c.rdoba') { Ok "de donde son (usa el .nfo): $($r.Out[0])" }
+  else { Fail "de donde son (usa el .nfo)" $r.Out }
 
   # En la ventana: los 4 pedidos por el teclado, y quedan en un chat guardado.
   # El ini entero de nuevo: agregar otra sección [llm] al final no sirve (vale la primera).
