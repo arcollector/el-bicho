@@ -1,0 +1,191 @@
+#include "llm/chats.h"
+
+#include <sqlite3.h>
+
+#include <ctime>
+
+#include "core/json.h"
+#include "core/strutil.h"
+
+namespace {
+
+const char* kSchema = R"SQL(
+CREATE TABLE IF NOT EXISTS chats(
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages(
+  id INTEGER PRIMARY KEY,
+  chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,            -- 'user' | 'bicho' | 'lista'
+  text TEXT,
+  tracks_json TEXT,              -- 'lista': {"lines":[...],"play":[{"p":..,"t":..,"d":..}],"mode":0}
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id, id);
+)SQL";
+
+struct Q {
+  sqlite3_stmt* s = nullptr;
+  Q(sqlite3* db, const char* sql) { sqlite3_prepare_v2(db, sql, -1, &s, nullptr); }
+  ~Q() {
+    if (s) sqlite3_finalize(s);
+  }
+  explicit operator bool() const { return s != nullptr; }
+  void text(int i, const std::string& v) { sqlite3_bind_text(s, i, v.data(), (int)v.size(), SQLITE_TRANSIENT); }
+  void i64(int i, int64_t v) { sqlite3_bind_int64(s, i, v); }
+  bool step_row() { return sqlite3_step(s) == SQLITE_ROW; }
+  bool run() { return sqlite3_step(s) == SQLITE_DONE; }
+  std::string col_text(int i) {
+    const unsigned char* t = sqlite3_column_text(s, i);
+    return t ? std::string((const char*)t, (size_t)sqlite3_column_bytes(s, i)) : std::string();
+  }
+  int64_t col_i64(int i) { return sqlite3_column_int64(s, i); }
+};
+
+int64_t now_s() { return (int64_t)std::time(nullptr); }
+
+std::string tracks_to_json(const Message& m) {
+  Json j = Json::object();
+  Json lines = Json::array();
+  for (const std::string& l : m.tracks) lines.push(l);
+  Json play = Json::array();
+  for (const MsgTrack& t : m.play) {
+    Json o = Json::object();
+    o.set("p", t.path);
+    o.set("t", t.title);
+    o.set("d", t.duration_s);
+    play.push(o);
+  }
+  j.set("lines", lines);
+  j.set("play", play);
+  j.set("mode", m.mode);
+  return j.dump();
+}
+
+void tracks_from_json(const std::string& s, Message& m) {
+  Json j;
+  if (!Json::parse(s, j)) return;
+  for (size_t i = 0; i < j["lines"].size(); ++i) m.tracks.push_back(j["lines"][i].str());
+  for (size_t i = 0; i < j["play"].size(); ++i) {
+    const Json& o = j["play"][i];
+    m.play.push_back({o["p"].str(), o["t"].str(), o["d"].integer()});
+  }
+  m.mode = j["mode"].integer();
+}
+
+}  // namespace
+
+bool ChatStore::open(const std::string& db_path, std::string* err) {
+  if (!db_.open(db_path, err)) return false;
+  if (!db_.exec(kSchema)) {
+    if (err) *err = db_.error();
+    return false;
+  }
+  return true;
+}
+
+std::vector<ChatRow> ChatStore::list() {
+  std::vector<ChatRow> out;
+  if (!db_.is_open()) return out;
+  Q q(db_.raw(), "SELECT id, title, updated_at FROM chats ORDER BY updated_at DESC, id DESC");
+  while (q && q.step_row()) out.push_back({q.col_i64(0), q.col_text(1), q.col_i64(2)});
+  return out;
+}
+
+int64_t ChatStore::create(const std::string& title) {
+  if (!db_.is_open()) return 0;
+  Q q(db_.raw(), "INSERT INTO chats(title, created_at, updated_at) VALUES(?, ?, ?)");
+  if (!q) return 0;
+  q.text(1, title);
+  q.i64(2, now_s());
+  q.i64(3, now_s());
+  if (!q.run()) return 0;
+  return sqlite3_last_insert_rowid(db_.raw());
+}
+
+bool ChatStore::rename(int64_t chat, const std::string& title) {
+  Q q(db_.raw(), "UPDATE chats SET title = ? WHERE id = ?");
+  if (!q) return false;
+  q.text(1, title);
+  q.i64(2, chat);
+  return q.run();
+}
+
+bool ChatStore::remove(int64_t chat) {
+  Q q(db_.raw(), "DELETE FROM chats WHERE id = ?");
+  if (!q) return false;
+  q.i64(1, chat);
+  return q.run();
+}
+
+bool ChatStore::add(int64_t chat, Message& m) {
+  if (!db_.is_open() || !chat) return false;
+  Q q(db_.raw(), "INSERT INTO messages(chat_id, role, text, tracks_json, created_at) VALUES(?, ?, ?, ?, ?)");
+  if (!q) return false;
+  q.i64(1, chat);
+  q.text(2, m.kind == Message::User ? "user" : m.kind == Message::Bicho ? "bicho" : "lista");
+  q.text(3, m.kind == Message::Tracks ? "" : m.src);
+  if (m.kind == Message::Tracks) q.text(4, tracks_to_json(m));
+  q.i64(5, now_s());
+  if (!q.run()) return false;
+  m.db_id = sqlite3_last_insert_rowid(db_.raw());
+  Q u(db_.raw(), "UPDATE chats SET updated_at = ? WHERE id = ?");
+  if (u) {
+    u.i64(1, now_s());
+    u.i64(2, chat);
+    u.run();
+  }
+  return true;
+}
+
+bool ChatStore::set_mode(int64_t msg_id, int mode) {
+  Q q(db_.raw(), "SELECT tracks_json FROM messages WHERE id = ?");
+  if (!q) return false;
+  q.i64(1, msg_id);
+  if (!q.step_row()) return false;
+  Json j;
+  if (!Json::parse(q.col_text(0), j)) return false;
+  j.set("mode", mode);
+  Q u(db_.raw(), "UPDATE messages SET tracks_json = ? WHERE id = ?");
+  if (!u) return false;
+  u.text(1, j.dump());
+  u.i64(2, msg_id);
+  return u.run();
+}
+
+std::vector<Message> ChatStore::load(int64_t chat) {
+  std::vector<Message> out;
+  Q q(db_.raw(), "SELECT id, role, text, tracks_json FROM messages WHERE chat_id = ? ORDER BY id");
+  if (!q) return out;
+  q.i64(1, chat);
+  while (q.step_row()) {
+    Message m;
+    m.db_id = q.col_i64(0);
+    std::string role = q.col_text(1);
+    if (role == "user") m.kind = Message::User;
+    else if (role == "lista") m.kind = Message::Tracks;
+    else m.kind = Message::Bicho;
+    if (m.kind == Message::Tracks) tracks_from_json(q.col_text(3), m);
+    else m.src = q.col_text(2);
+    out.push_back(std::move(m));
+  }
+  return out;
+}
+
+std::string chat_title_from(const std::string& request) {
+  // Primera línea, en minúsculas (solo ASCII; los acentos quedan), hasta ~32 caracteres sin cortar palabras.
+  std::string t = trim(split(request, '\n')[0]);
+  std::string out;
+  for (const std::string& w : split(t, ' ')) {
+    if (w.empty()) continue;
+    if (!out.empty() && out.size() + 1 + w.size() > 32) break;
+    out += (out.empty() ? "" : " ") + w;
+  }
+  if (out.empty()) out = t.substr(0, 32);
+  out = lower_ascii(out);
+  while (!out.empty() && (out.back() == ',' || out.back() == '.' || out.back() == '?' || out.back() == '!')) out.pop_back();
+  return out.empty() ? "chat" : out;
+}

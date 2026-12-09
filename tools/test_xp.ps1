@@ -206,6 +206,71 @@ if (($r.Out -join "") -ne "si") {
   Guest-Run "C:\bicho\bicho-cli.exe control parar --reproductor winamp" 20000 | Out-Null
 }
 
+# El cerebro (fase 5) con el Ollama del host: desde la VM (NAT de VirtualBox) el host es 10.0.2.2.
+$ollama = if ($env:BICHO_XP_OLLAMA) { $env:BICHO_XP_OLLAMA } else { "http://10.0.2.2:11434" }
+$model = if ($env:BICHO_OLLAMA_MODEL) { $env:BICHO_OLLAMA_MODEL } else { "qwen3-4b:latest" }
+$r = Guest-Run "C:\bicho\bicho-cli.exe modelos --host $ollama" 60000
+if ($r.Code -ne 0) {
+  Write-Host "--    cerebro (no llego a Ollama en ${ollama}: salteado)"
+} else {
+  Ok "Ollama desde la VM: $(($r.Out | Where-Object { $_ -match '^\*' }) -join '')"
+  # Sin acentos: keyboardputstring solo manda ASCII.
+  $pedidos = @(
+    @("Quiero metalcore para romper las paredes, dame los mejores temas de As I Lay Dying", 'As I Lay Dying'),
+    @("Hoy esta lloviendo, dame temas tristes", '^  01 '),
+    @("Poneme Terror Rises de los Screams of Windows Son", 'Terror Rises'),
+    @("dame grindcore", '^  01 ')
+  )
+  foreach ($p in $pedidos) {
+    $r = Guest-Run "C:\bicho\bicho-cli.exe pedir --db C:\bicho\bicho.db --host $ollama --modelo $model $($p[0])" 300000
+    $txt = $r.Out -join "`n"
+    if ($r.Code -eq 0 -and $txt -match "(?m)$($p[1])" -and $txt -notmatch 'sin LLM') {
+      Ok "pedir: $($p[0]) $($r.Out[-1])"
+    } else { Fail "pedir: $($p[0])" $r.Out }
+  }
+
+  # En la ventana: los 4 pedidos por el teclado, y quedan en un chat guardado.
+  # El ini entero de nuevo: agregar otra sección [llm] al final no sirve (vale la primera).
+  Guest-Kill
+  Guest-Run ("(echo [general]& echo folder = C:\bicho\muestra& echo [reproductor]& echo usar = winamp& " +
+    "echo winamp = $winamp& echo [llm]& echo modo = local& echo host = $ollama& echo modelo = $model& " +
+    "echo [carpetas]& echo raices = C:\bicho\muestra)> C:\bicho\bicho.ini") 30000 | Out-Null
+  # La ventana sigue en el último chat (el de la prueba de play): se cuenta desde ahí.
+  $n = 0
+  $r = Guest-Run "C:\bicho\bicho-cli.exe chats --db C:\bicho\bicho.db" 30000
+  if ($r.Code -eq 0 -and $r.Out.Count -gt 0 -and $r.Out[0] -match ' (\d+) mensajes') { $n = [int]$Matches[1] }
+  & $vbm guestcontrol $Vm @auth start --exe "C:\bicho\bicho.exe" 2>&1 | Out-Null
+  $up = $false
+  for ($i = 0; $i -lt 15 -and -not $up; $i++) {
+    Start-Sleep -Seconds 2
+    $up = ((Guest-Run "tasklist /FI `"IMAGENAME eq bicho.exe`" /NH" 30000).Out -join "`n") -match 'bicho\.exe'
+  }
+  if (-not $up) {
+    Fail "bicho.exe no abrió para probar el cerebro"
+  } else {
+    Start-Sleep -Seconds 3
+    foreach ($p in $pedidos) {
+      Vbm controlvm $Vm keyboardputstring $p[0] | Out-Null
+      Vbm controlvm $Vm keyboardputscancode 1c 9c | Out-Null
+      $n += 3  # pedido, respuesta y lista
+      $done = $false
+      for ($i = 0; $i -lt 60 -and -not $done; $i++) {
+        Start-Sleep -Seconds 3
+        $r = Guest-Run "C:\bicho\bicho-cli.exe chats --db C:\bicho\bicho.db" 30000
+        $done = ($r.Out -join "`n") -match " $n mensajes"
+      }
+      if ($done) { Ok "ventana: $($p[0])" } else { Fail "ventana: $($p[0]) (esperaba $n mensajes)" $r.Out }
+    }
+    $png = Shot "bicho_cerebro"
+    $r = Guest-Run "C:\bicho\bicho-cli.exe chats -v --db C:\bicho\bicho.db" 30000
+    $txt = $r.Out -join "`n"
+    if ($txt -match 'Quiero metalcore' -and $txt -notmatch 'No encontr\S+ nada parecido') { Ok "chat guardado: $png"; $r.Out | ForEach-Object { Write-Host "      $_" } }
+    else { Fail "chat guardado ($png)" $r.Out }
+  }
+  Guest-Kill
+  Guest-Run "taskkill /IM winamp.exe /F >nul 2>&1" 20000 | Out-Null
+}
+
 Write-Host ""
 if ($script:fails) { Write-Host "$($script:fails) fallas" -ForegroundColor Red; exit 1 }
 Write-Host "todo ok"

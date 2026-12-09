@@ -59,6 +59,7 @@ add_library(bicho_core STATIC
   src/core/strutil.cpp
   src/core/ini.cpp
   src/core/config.cpp
+  src/core/json.cpp
 )
 target_include_directories(bicho_core PUBLIC src third_party)
 
@@ -171,9 +172,17 @@ if(WIN32)
 endif()
 target_link_libraries(bicho_play PUBLIC bicho_scan)
 
+# --- El cerebro: cliente de LLM, pedido → lista, y chats guardados ----------------
+add_library(bicho_llm STATIC
+  src/llm/client.cpp
+  src/llm/brain.cpp
+  src/llm/chats.cpp
+)
+target_link_libraries(bicho_llm PUBLIC bicho_play bicho_net)
+
 # --- Programas ---------------------------------------------------------------
 add_executable(bicho WIN32 src/app/main_gui.cpp ${GUI_RC})
-target_link_libraries(bicho PRIVATE bicho_core bicho_scan bicho_play)
+target_link_libraries(bicho PRIVATE bicho_core bicho_scan bicho_play bicho_llm)
 
 add_executable(bicho-cli src/app/main_cli.cpp)
-target_link_libraries(bicho-cli PRIVATE bicho_core bicho_scan bicho_play bicho_net)
+target_link_libraries(bicho-cli PRIVATE bicho_core bicho_scan bicho_play bicho_llm)

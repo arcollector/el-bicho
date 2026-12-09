@@ -16,7 +16,14 @@
 #include "scan/search.h"
 #include "play/dj.h"
 #include "play/monitor.h"
+#include "llm/brain.h"
+#include "llm/chats.h"
+#include "llm/client.h"
+#include "os/thread.h"
 #include "ui/ui.h"
+
+#include <atomic>
+#include <memory>
 
 namespace {
 
@@ -51,15 +58,34 @@ double now_ms() {
 
 class App : public WindowHandler {
  public:
-  bool init() {
+  // El hilo del cerebro lee el índice: hay que cortarlo antes de que se destruya.
+  ~App() {
+    if (job_) {
+      job_->cancel = true;
+      job_->thread.join();
+    }
+    if (check_) check_->thread.join();
+  }
+
+  // demo: los chats de muestra del mock en memoria, sin tocar la base (render y pruebas).
+  bool init(bool demo) {
     if (!ui_.init()) return false;
-    demo_fill(data_, ui_);  // los chats siguen siendo de muestra hasta la fase 5
+    demo_ = demo;
     std::string dir = data_dir();
     cfg_.load(join_path(dir, "bicho.ini"));
     db_path_ = join_path(dir, "bicho.db");
+    if (demo_) {
+      demo_fill(data_, ui_);
+      for (ChatData& c : data_.chats) c.uid = ++uid_seq_;
+    } else {
+      ui_fields_init(data_, ui_);
+      chats_.open(db_path_);
+      load_chat_list();
+    }
     load_config_into_ui();
     show_index_stats();
     validate_settings();
+    if (!demo_) start_llm_check();
     load_library();
     data_.now = NowView();  // hasta que el reproductor diga qué suena
     monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
@@ -91,6 +117,8 @@ class App : public WindowHandler {
       case WinEvent::Wake:
         scan_progress();
         now_playing();
+        if (job_ && job_->done) finish_brain();
+        if (check_ && check_->done) finish_llm_check();
         break;
     }
   }
@@ -300,9 +328,13 @@ class App : public WindowHandler {
       state_.screen = Screen::Settings;
       set_focus(Z_NONE);
     } else if (z == Z_NEW_CHAT) {
-      ChatData chat;
-      chat.title = "chat nuevo";
-      data_.chats.insert(data_.chats.begin(), std::move(chat));
+      // Si el de arriba ya es uno nuevo sin usar, se abre ese.
+      if (data_.chats.empty() || data_.chats[0].id != 0 || !data_.chats[0].convo.msgs.empty()) {
+        ChatData chat;
+        chat.title = "chat nuevo";
+        chat.uid = ++uid_seq_;
+        data_.chats.insert(data_.chats.begin(), std::move(chat));
+      }
       open_chat(0);
     } else if (z >= Z_CHAT_0 && z < Z_SCAN) {
       open_chat(z - Z_CHAT_0);
@@ -314,6 +346,7 @@ class App : public WindowHandler {
       Conversation* c = convo();
       if (c && msg < (int)c->msgs.size()) {
         c->msgs[msg].mode = opt;
+        if (c->msgs[msg].db_id && !demo_) chats_.set_mode(c->msgs[msg].db_id, opt);
         std::string err;
         if (!c->msgs[msg].play.empty() && !play_tracks(c->msgs[msg].play, opt == 1, &err)) {
           Message b;
@@ -338,6 +371,7 @@ class App : public WindowHandler {
   void open_chat(int i) {
     state_.screen = Screen::Chat;
     state_.active_chat = i;
+    ensure_loaded(i);
     set_focus(Z_PROMPT);
   }
 
@@ -350,6 +384,8 @@ class App : public WindowHandler {
         click(Z_SCAN);
       } else if (what.rfind("abrir/", 0) == 0) {
         open_url(what.substr(6));  // carpeta: la abre el explorador de archivos
+      } else if (what.rfind("artista/", 0) == 0) {
+        play_artist(url_unescape(what.substr(8)));
       }
       return;
     }
@@ -369,6 +405,12 @@ class App : public WindowHandler {
     // "¿sacar D:\Flac_Under del índice? Enter / Esc"
     if (!data_.roots_confirm.empty() && (e.key == KEY_ENTER || e.key == KEY_ESC)) {
       confirm_remove_roots(e.key == KEY_ENTER);
+      return;
+    }
+    // Esc con el bicho pensando lo corta (si el prompt está vacío; si no, Esc borra lo escrito).
+    if (e.key == KEY_ESC && job_ && state_.screen == Screen::Chat &&
+        (state_.focus != Z_PROMPT || data_.prompt.text().empty())) {
+      job_->cancel = true;
       return;
     }
     // Esc corta el escaneo (el mock no tiene botón de cancelar).
@@ -490,17 +532,94 @@ class App : public WindowHandler {
     std::string t = data_.prompt.text();
     while (!t.empty() && (t.back() == ' ' || t.back() == '\n')) t.pop_back();
     if (t.empty()) return;
+    if (job_) return;  // pensando: el pedido queda escrito hasta que termine (o Esc)
     Conversation* c = convo();
     if (!c) return;
     ChatData& chat = data_.chats[state_.active_chat];
-    if (c->msgs.empty()) chat.title = t.size() > 40 ? t.substr(0, 40) : t;
+    if (c->msgs.empty()) chat.title = chat_title_from(t);
+
+    // Lo anterior del chat, para que entienda "¿y algo más tranqui?".
+    BrainRequest req;
+    req.text = t;
+    req.now_playing = now_desc_;
+    std::vector<LlmMsg> hist;
+    for (const Message& m : c->msgs)
+      if (m.kind == Message::User) hist.push_back({"user", m.src});
+      else if (m.kind == Message::Bicho && m.src != kThinking) hist.push_back({"assistant", m.src});
+    if (hist.size() > 6) hist.erase(hist.begin(), hist.end() - 6);
+    req.history = hist;
+
     Message u;
     u.kind = Message::User;
     u.src = t;
+    save_message(chat, u);
     c->add(u);
-    // Sin LLM todavía (fase 5): búsqueda directa en el índice y a sonar.
-    SearchResult r = searcher_.search(t);
-    DjAnswer a = dj_answer(lib_, r, t, "");
+    Message think;
+    think.kind = Message::Bicho;
+    think.src = kThinking;
+    c->add(think);
+    c->scroll_to_bottom();
+    history_.push_back(t);
+    hist_pos_ = -1;
+    data_.prompt.set_text("");
+
+    // El cerebro en otro hilo: el LLM tarda segundos y la ventana tiene que seguir viva.
+    job_.reset(new BrainJob);
+    job_->chat_uid = chat.uid;
+    job_->llm = llm_config(cfg_);
+    if (job_->llm.kind == LlmKind::Ollama && job_->llm.model.empty()) job_->llm.model = ollama_model_;
+    BrainJob* j = job_.get();
+    const Library* lib = &lib_;
+    const Searcher* se = &searcher_;
+    j->thread.start([j, lib, se, req] {
+      j->result = brain_answer(j->llm, *lib, *se, req, &j->cancel);
+      j->done = true;
+      window_wake();
+    });
+  }
+
+  // Llegó la respuesta del cerebro: se reemplaza el "pensando…" y suena la lista.
+  void finish_brain() {
+    job_->thread.join();
+    std::unique_ptr<BrainJob> j = std::move(job_);
+    if (j->llm.kind == LlmKind::Ollama && !j->llm.model.empty()) ollama_model_ = j->llm.model;
+    BrainResult& r = j->result;
+    ChatData* chat = nullptr;
+    for (ChatData& ch : data_.chats)
+      if (ch.uid == j->chat_uid) chat = &ch;
+    if (chat) {
+      Conversation& c = chat->convo;
+      for (int i = (int)c.msgs.size() - 1; i >= 0; --i)
+        if (c.msgs[i].kind == Message::Bicho && c.msgs[i].src == kThinking) {
+          c.remove(i);
+          break;
+        }
+      if (r.cancelled) {
+        Message b;
+        b.kind = Message::Bicho;
+        b.src = "{gris|cortado.}";
+        c.add(b);  // no se guarda
+      } else {
+        // El LLM falló y se contestó con la búsqueda directa: se avisa.
+        if (!r.llm_error.empty()) {
+          Message e;
+          e.kind = Message::Bicho;
+          e.src = "{error|No llego al LLM: " + md_escape(r.llm_error) + ".} Busqu\xC3\xA9 directo en tu colecci\xC3\xB3n; "
+                  "revis\xC3\xA1 [ajustes](bicho:ajustes).";
+          save_message(*chat, e);
+          c.add(e);
+        }
+        if (r.has_control) monitor_.command(r.control);
+        deliver(*chat, r.answer);
+      }
+      c.scroll_to_bottom();
+    }
+    if (reload_pending_) load_library();
+    window_invalidate();
+  }
+
+  // La respuesta y su lista en el chat (guardadas), y a sonar.
+  void deliver(ChatData& chat, const DjAnswer& a) {
     Message b;
     b.kind = Message::Bicho;
     b.src = a.text;
@@ -509,19 +628,111 @@ class App : public WindowHandler {
       if (play_tracks(a.play, false, &err)) b.src += " Ya suena en " + monitor_.player_name() + ".";
       else b.src += " " + player_error(err);
     }
-    c->add(b);
+    save_message(chat, b);
+    chat.convo.add(b);
     if (!a.lines.empty()) {
       Message tm;
       tm.kind = Message::Tracks;
       tm.tracks = a.lines;
       tm.play = a.play;
       tm.mode = 0;
-      c->add(tm);
+      save_message(chat, tm);
+      chat.convo.add(tm);
     }
+  }
+
+  // Clic en [Artista](bicho:artista/...): suena todo lo de ese artista, sin LLM.
+  void play_artist(const std::string& name) {
+    Conversation* c = convo();
+    if (!c || job_) return;
+    ChatData& chat = data_.chats[state_.active_chat];
+    Message u;
+    u.kind = Message::User;
+    u.src = name;
+    save_message(chat, u);
+    c->add(u);
+    deliver(chat, dj_answer(lib_, searcher_.search(name), name, ""));
     c->scroll_to_bottom();
-    history_.push_back(t);
-    hist_pos_ = -1;
-    data_.prompt.set_text("");
+    window_invalidate();
+  }
+
+  // --- Chats guardados ----------------------------------------------------------
+
+  void save_message(ChatData& chat, Message& m) {
+    if (demo_ || !chats_.is_open()) return;
+    if (!chat.id) chat.id = chats_.create(chat.title);
+    chats_.add(chat.id, m);
+  }
+
+  void load_chat_list() {
+    data_.chats.clear();
+    for (const ChatRow& r : chats_.list()) {
+      ChatData c;
+      c.id = r.id;
+      c.title = r.title;
+      c.uid = ++uid_seq_;
+      c.loaded = false;
+      data_.chats.push_back(std::move(c));
+    }
+    if (data_.chats.empty()) {
+      ChatData c;
+      c.title = "chat nuevo";
+      c.uid = ++uid_seq_;
+      data_.chats.push_back(std::move(c));
+    }
+    state_.active_chat = 0;
+    ensure_loaded(0);
+  }
+
+  void ensure_loaded(int i) {
+    if (i < 0 || i >= (int)data_.chats.size()) return;
+    ChatData& c = data_.chats[i];
+    if (c.loaded) return;
+    c.loaded = true;
+    for (Message& m : chats_.load(c.id)) c.convo.add(std::move(m));
+    c.convo.scroll_to_bottom();
+  }
+
+  // --- "No responde" del LLM en ajustes -----------------------------------------
+
+  void start_llm_check() {
+    if (check_) {
+      check_again_ = true;  // cambió algo mientras se probaba: se prueba de nuevo al terminar
+      return;
+    }
+    LlmConfig c = llm_config(cfg_);
+    llm_check_err_.clear();
+    ollama_model_.clear();
+    if (c.kind == LlmKind::None) return;
+    check_.reset(new LlmCheck);
+    LlmCheck* k = check_.get();
+    k->thread.start([k, c] {
+      std::vector<std::string> names;
+      if (!llm_models(c, names, &k->error)) k->ok = false;
+      else if (c.kind == LlmKind::Ollama) k->model = c.model.empty() ? ollama_pick_model(names) : c.model;
+      k->done = true;
+      window_wake();
+    });
+  }
+
+  void finish_llm_check() {
+    check_->thread.join();
+    std::unique_ptr<LlmCheck> k = std::move(check_);
+    llm_check_err_ = k->ok ? "" : short_error(k->error);
+    validate_settings();  // los errores de formato mandan
+    if (!k->model.empty()) ollama_model_ = k->model;
+    if (check_again_) {
+      check_again_ = false;
+      start_llm_check();
+    }
+    window_invalidate();
+  }
+
+  // El aviso de ajustes es corto: "no responde" o "no acepta la clave".
+  static std::string short_error(const std::string& e) {
+    if (e.find("clave") != std::string::npos) return "no acepta la clave";
+    if (e.find("no responde") != std::string::npos) return "no responde";
+    return e.size() > 40 ? e.substr(0, 40) + "\xE2\x80\xA6" : e;
   }
 
   // --- Configuración ------------------------------------------------------------
@@ -535,7 +746,7 @@ class App : public WindowHandler {
     data_.folder.set_text(cfg_.scan_mode == 0 ? join_roots(all_disk_roots()) : cfg_.folder);
     data_.player_path.set_text(cfg_.player_path[cfg_.player]);
     show_llm_value();
-    data_.llm_host.placeholder = cfg_.llm == LLM_LOCAL ? "http://localhost:11434" : "sk-...";
+    data_.llm_host.placeholder = cfg_.llm == LLM_LOCAL ? "http://localhost:11434" : "nvapi-... / sk-...";
     data_.roots.set_text(join_roots(cfg_.roots));
     data_.roots.placeholder = "se agregan solas al escanear";
   }
@@ -560,10 +771,14 @@ class App : public WindowHandler {
       case Z_FIELD_PLAYER:
         cfg_.player_path[cfg_.player] = trim(data_.player_path.text());
         break;
-      case Z_FIELD_LLM:
-        cfg_.llm_value() = trim(data_.llm_host.text());
+      case Z_FIELD_LLM: {
+        std::string v = trim(data_.llm_host.text());
+        bool changed = v != cfg_.llm_value();
+        cfg_.llm_value() = v;
         show_llm_value();
+        if (changed) start_llm_check();
         break;
+      }
       case Z_FIELD_ROOTS: {
         std::vector<std::string> now = parse_roots(data_.roots.text());
         pending_remove_.clear();
@@ -633,9 +848,10 @@ class App : public WindowHandler {
   void set_llm_mode(int opt) {
     if (state_.focus == Z_FIELD_LLM) cfg_.llm_value() = trim(data_.llm_host.text());
     cfg_.llm = data_.llm = opt;
-    data_.llm_host.placeholder = opt == LLM_LOCAL ? "http://localhost:11434" : "sk-...";
+    data_.llm_host.placeholder = opt == LLM_LOCAL ? "http://localhost:11434" : "nvapi-... / sk-...";
     show_llm_value();
     save_config();
+    start_llm_check();
   }
 
   void set_dark(bool dark) {
@@ -657,8 +873,9 @@ class App : public WindowHandler {
     if (cfg_.llm == LLM_LOCAL && !cfg_.llm_host.empty() && !starts_with(cfg_.llm_host, "http://") &&
         !starts_with(cfg_.llm_host, "https://"))
       l = "tiene que empezar con http://";
-    if (cfg_.llm == LLM_EXTERNAL && !cfg_.llm_key.empty() && !starts_with(cfg_.llm_key, "sk-"))
+    if (cfg_.llm == LLM_EXTERNAL && !cfg_.llm_key.empty() && llm_kind_from_key(cfg_.llm_key) == LlmKind::None)
       l = "no reconozco la clave";
+    if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de conexión
 
     std::string& r = data_.settings_err[SS_ROOTS];
     r.clear();
@@ -770,6 +987,12 @@ class App : public WindowHandler {
   // --- Reproductor ---------------------------------------------------------------
 
   void load_library() {
+    // El cerebro lee el índice desde su hilo: se recarga cuando termine.
+    if (job_) {
+      reload_pending_ = true;
+      return;
+    }
+    reload_pending_ = false;
     lib_.clear();
     if (file_info(db_path_).exists) {
       Db db;
@@ -808,11 +1031,15 @@ class App : public WindowHandler {
     NowView old = v;
     v.title.clear();
     v.time.clear();
+    now_desc_.clear();
     if (np.running && (!np.file.empty() || !np.title.empty())) {
       int t = np.file.empty() ? -1 : lib_.find_path(np.file);
       if (t >= 0) {
         const LibAlbum& al = lib_.albums[lib_.tracks[t].album];
         v.title = (al.artist.empty() ? std::string("?") : al.artist) + " \xE2\x80\x94 " + al.album;
+        // Para el LLM ("¿de dónde son estos?"): "Icon of Evil — Locust Worship (2011): Locust".
+        now_desc_ = track_artist(lib_, t) + " \xE2\x80\x94 " + al.album + (al.year ? " (" + std::to_string(al.year) + ")" : "") +
+                    ": " + lib_.tracks[t].title + (al.genre.empty() ? "" : " [" + al.genre + "]");
         if (np.file != shown_file_) {
           auto it = covers_.find(lib_.tracks[t].album);
           if (it == covers_.end())
@@ -824,6 +1051,7 @@ class App : public WindowHandler {
         // No está en el índice: lo que diga el reproductor, sin tapa.
         v.title = !np.title.empty() ? np.title : path_name(np.file);
         v.cover = Image();
+        now_desc_ = v.title + " (no est\xC3\xA1 en la colecci\xC3\xB3n)";
       }
       shown_file_ = np.file;
       if (np.pos_s >= 0) v.time = format_time(np.pos_s);
@@ -833,6 +1061,34 @@ class App : public WindowHandler {
     }
     if (v.title != old.title || v.time != old.time || v.cover.rgba != old.cover.rgba) window_invalidate();
   }
+
+  // El cerebro trabajando en otro hilo (uno a la vez).
+  struct BrainJob {
+    Thread thread;
+    std::atomic<bool> cancel{false};
+    std::atomic<bool> done{false};
+    LlmConfig llm;
+    BrainResult result;
+    int chat_uid = 0;  // a qué chat va la respuesta (aunque el usuario cambie de chat)
+  };
+  // La prueba de conexión del LLM para ajustes.
+  struct LlmCheck {
+    Thread thread;
+    std::atomic<bool> done{false};
+    bool ok = true;
+    std::string error, model;
+  };
+  static constexpr const char* kThinking = "{gris|pensando\xE2\x80\xA6 (Esc corta)}";
+  std::unique_ptr<BrainJob> job_;
+  std::unique_ptr<LlmCheck> check_;
+  bool check_again_ = false;
+  std::string llm_check_err_;
+  std::string ollama_model_;   // el que eligió la última prueba (evita preguntar en cada pedido)
+  std::string now_desc_;       // lo que suena, para el LLM
+  bool reload_pending_ = false;
+  ChatStore chats_;
+  bool demo_ = false;
+  int uid_seq_ = 0;
 
   Library lib_;
   Searcher searcher_;
@@ -865,10 +1121,14 @@ class App : public WindowHandler {
 };
 
 // bicho --escanear: arranca en la pantalla de escanear (lo usan las pruebas automáticas).
+// bicho --demo: los chats del mock en memoria (no lee ni guarda chats en la base).
 int run(int argc, char** argv) {
   App app;
-  if (!app.init()) return 3;
-  for (const std::string& a : utf8_args(argc, argv))
+  std::vector<std::string> args = utf8_args(argc, argv);
+  bool demo = false;
+  for (const std::string& a : args) demo = demo || a == "--demo";
+  if (!app.init(demo)) return 3;
+  for (const std::string& a : args)
     if (a == "--escanear") app.open_scan();
   return window_run(&app, 1000, 700, "El Bicho Musical");
 }

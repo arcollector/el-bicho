@@ -1,6 +1,7 @@
 #pragma once
 // La conversación de un chat: mensajes del usuario, respuestas del bicho y listas de temas.
 // Se puede seleccionar con el mouse de un mensaje a otro, copiar, y clickear links.
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,7 @@ struct Message {
   std::vector<std::string> tracks;  // Tracks: una línea por tema
   int mode = 0;                     // Tracks: 0 = reemplazar lista, 1 = encolar
   std::vector<MsgTrack> play;       // Tracks: los archivos (puede haber más que líneas mostradas)
+  int64_t db_id = 0;                // fila en messages (0 = no guardado)
 
   // Calculado por Conversation::layout.
   RichText rich;
@@ -45,6 +47,7 @@ class Conversation {
 
   void add(Message m);       // agrega y marca para recalcular (si estaba abajo, sigue abajo)
   void clear();
+  void remove(int i);        // saca un mensaje (el "pensando…" cuando llega la respuesta)
 
   // Recalcula el corte de línea si cambió el ancho o los mensajes.
   void layout(const Ui& ui, float width);

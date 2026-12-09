@@ -9,8 +9,16 @@ namespace {
 
 const char* kDash = " \xE2\x80\x94 ";  // " — "
 
-// Escapa lo que el markup interpreta (`*`, `` ` ``, `[`, `{`).
-std::string esc(const std::string& s) {
+std::string esc(const std::string& s) { return md_escape(s); }
+
+std::string artist_of(const Library& lib, int t) {
+  const LibTrack& tr = lib.tracks[t];
+  return tr.artist.empty() ? lib.albums[tr.album].artist : tr.artist;
+}
+
+}  // namespace
+
+std::string md_escape(const std::string& s) {
   std::string o;
   for (char c : s) {
     if (c == '*' || c == '`' || c == '[' || c == ']' || c == '{' || c == '}' || c == '\\') o += '\\';
@@ -19,12 +27,23 @@ std::string esc(const std::string& s) {
   return o;
 }
 
-std::string artist_of(const Library& lib, int t) {
-  const LibTrack& tr = lib.tracks[t];
-  return tr.artist.empty() ? lib.albums[tr.album].artist : tr.artist;
-}
+std::string track_artist(const Library& lib, int t) { return artist_of(lib, t); }
 
-}  // namespace
+void dj_fill(const Library& lib, const std::vector<int>& tracks, DjAnswer& a) {
+  a.lines.clear();
+  a.play.clear();
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    int t = tracks[i];
+    if ((int)i < kMaxListLines) a.lines.push_back(track_line(lib, t, (int)i + 1));
+    MsgTrack m;
+    m.path = lib.track_path(t);
+    m.title = artist_of(lib, t) + " - " + (lib.tracks[t].title.empty() ? lib.tracks[t].rel_path : lib.tracks[t].title);
+    m.duration_s = lib.tracks[t].duration_s;
+    a.play.push_back(m);
+  }
+  if ((int)tracks.size() > kMaxListLines)
+    a.lines.push_back("\xE2\x80\xA6 y " + thousands((int64_t)tracks.size() - kMaxListLines) + " m\xC3\xA1s");
+}
 
 std::string format_time(int s) {
   if (s < 0) s = 0;
@@ -53,20 +72,10 @@ DjAnswer dj_answer(const Library& lib, const SearchResult& r, const std::string&
   }
   if (r.kind == SearchResult::None || r.tracks.empty()) {
     a.text = "No encontr\xC3\xA9 nada parecido a `" + esc(query) + "` en tu colecci\xC3\xB3n. Prob\xC3\xA1 con "
-             "\"artista tema\" o \"artista disco\": el cerebro para pedidos m\xC3\xA1s raros llega en la fase 5.";
+             "\"artista tema\" o \"artista disco\".";
     return a;
   }
-  for (size_t i = 0; i < r.tracks.size(); ++i) {
-    int t = r.tracks[i];
-    if ((int)i < kMaxListLines) a.lines.push_back(track_line(lib, t, (int)i + 1));
-    MsgTrack m;
-    m.path = lib.track_path(t);
-    m.title = artist_of(lib, t) + " - " + (lib.tracks[t].title.empty() ? lib.tracks[t].rel_path : lib.tracks[t].title);
-    m.duration_s = lib.tracks[t].duration_s;
-    a.play.push_back(m);
-  }
-  if ((int)r.tracks.size() > kMaxListLines)
-    a.lines.push_back("\xE2\x80\xA6 y " + thousands((int64_t)r.tracks.size() - kMaxListLines) + " m\xC3\xA1s");
+  dj_fill(lib, r.tracks, a);
 
   std::string sounds = player.empty() ? "" : " Ya suena en " + player + ".";
   switch (r.kind) {

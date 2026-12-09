@@ -3,6 +3,7 @@
 # selección con el mouse, portapapeles en las dos direcciones (también textos grandes, por INCR).
 # Uso: ./build.sh test-x11   (deja capturas en out/x11_*.png)
 set -u
+export LC_ALL=C.UTF-8   # xdotool type necesita UTF-8 para los acentos
 OUT=out
 Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &
 XVFB=$!
@@ -37,7 +38,7 @@ chmod +x "$FAKE/audacious" "$FAKE/audtool"
 export PATH="$FAKE:$PATH"
 rm -rf /tmp/muestra && $OUT/linux/bicho-cli gen-muestra /tmp/muestra >/dev/null
 sleep 1
-$OUT/linux/bicho &
+$OUT/linux/bicho --demo &   # los chats del mock, en memoria
 APP=$!
 sleep 1.5
 WIN=$(xdotool search --class bicho | head -1)
@@ -132,7 +133,46 @@ check "qué suena" "$($OUT/linux/bicho-cli sonando --reproductor audacious | hea
 mv_to 824 24; xdotool click 1  # pausa: ventana de 1000, botón a 12 del borde derecho de la columna
 sleep 0.5
 check "pausa desde la barra" "$(cat $FAKE_AUD/st)" "paused"
+kill $APP; wait $APP 2>/dev/null
 
+# 9. Chats de verdad (sin --demo) y, si se llega a Ollama, con el LLM: el pedido se guarda en
+#    bicho.db y está al volver a abrir. Ollama del host: BICHO_OLLAMA o host.docker.internal.
+OLLAMA=${BICHO_OLLAMA:-http://host.docker.internal:11434}
+INI=$XDG_CONFIG_HOME/bicho/bicho.ini
+if $OUT/linux/bicho-cli modelos --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
+  sed -i "s|^host = .*|host = $OLLAMA|" "$INI"
+  grep -q "qwen3-4b:latest" /tmp/modelos.txt && sed -i "s|^host = .*|&\nmodelo = qwen3-4b:latest|" "$INI"
+  REQ="dame grindcore"
+  echo "--    con Ollama en $OLLAMA"
+else
+  REQ="nasum shift"
+  echo "--    sin Ollama: búsqueda directa"
+fi
+: > $FAKE_AUD/lista
+$OUT/linux/bicho &
+APP=$!
+sleep 1.5
+xdotool windowfocus --sync "$(xdotool search --class bicho | head -1)" 2>/dev/null || true
+xdotool type --delay 10 "$REQ"
+xdotool key Return
+sleep 0.5
+shot 7_pensando
+# El LLM puede tardar: hasta 90 s.
+for i in $(seq 1 90); do [ "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" = "3" ] && break; sleep 1; done
+check "pedido con el cerebro ($REQ)" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" "3"
+xdotool type --delay 10 "Poneme Terror Rises de los Screams of Windows Son"
+xdotool key Return
+for i in $(seq 1 90); do grep -q terror_rises $FAKE_AUD/lista && break; sleep 1; done
+check "tema puntual" "$(grep -c terror_rises $FAKE_AUD/lista)" "1"
+sleep 0.5
+shot 8_chat
+kill $APP; wait $APP 2>/dev/null
+check "chat guardado" "$($OUT/linux/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1)" "$REQ · 6 mensajes"
+$OUT/linux/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
+$OUT/linux/bicho &
+APP=$!
+sleep 1.5
+shot 9_reabierto
 kill $APP; wait $APP 2>/dev/null
 kill $XVFB
 rm -rf "$FAKE"

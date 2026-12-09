@@ -97,13 +97,21 @@ void demo_fill(AppData& d, const Ui& ui) {
 }
 
 // Campos con los valores del mock. Se llama aparte porque necesita los estilos de Ui.
-static void demo_fields(AppData& d, const Ui& ui) {
+void ui_fields_init(AppData& d, const Ui& ui) {
   field(d.prompt, ui.body_lg, "", true);
   d.prompt.placeholder = "pedile algo al bicho...";
-  field(d.folder, ui.mono_md, "C:\\Musica\\Grind");
-  field(d.player_path, ui.mono_sm, "C:\\Program Files\\Winamp\\winamp.exe");
-  field(d.llm_host, ui.mono_sm, "http://192.168.1.40:11434");
-  field(d.roots, ui.mono_sm, "C:\\Musica; D:\\Flac_Under");
+  field(d.folder, ui.mono_md, "");
+  field(d.player_path, ui.mono_sm, "");
+  field(d.llm_host, ui.mono_sm, "");
+  field(d.roots, ui.mono_sm, "");
+}
+
+static void demo_fields(AppData& d, const Ui& ui) {
+  ui_fields_init(d, ui);
+  d.folder.set_text("C:\\Musica\\Grind");
+  d.player_path.set_text("C:\\Program Files\\Winamp\\winamp.exe");
+  d.llm_host.set_text("http://192.168.1.40:11434");
+  d.roots.set_text("C:\\Musica; D:\\Flac_Under");
 
   // Lo que suena en el mock.
   d.now.title = "Icon of Evil — Locust Worship";

@@ -30,6 +30,14 @@ void Conversation::add(Message m) {
   if (stick) scroll = 1e9f;  // se ajusta en layout()
 }
 
+void Conversation::remove(int i) {
+  if (i < 0 || i >= (int)msgs.size()) return;
+  msgs.erase(msgs.begin() + i);
+  anchor = caret = ConvoPos{};
+  hover_msg = hover_link = -1;
+  dirty_ = true;
+}
+
 void Conversation::clear() {
   msgs.clear();
   anchor = caret = ConvoPos{};

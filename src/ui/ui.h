@@ -66,6 +66,9 @@ struct NowView {
 enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_COUNT };
 
 struct ChatData {
+  int64_t id = 0;        // fila en chats (0 = todavía no se guardó)
+  int uid = 0;           // identificador mientras la ventana está abierta
+  bool loaded = true;    // los mensajes se leen de la base al abrirlo
   std::string title;
   Conversation convo;
 };
@@ -128,3 +131,5 @@ class Ui {
 
 // Datos de muestra: el chat del mock, uno con formato y links, y uno con 300 mensajes.
 void demo_fill(AppData& d, const Ui& ui);
+// Estilos de los campos de texto (prompt y ajustes), sin contenido. demo_fill ya lo llama.
+void ui_fields_init(AppData& d, const Ui& ui);

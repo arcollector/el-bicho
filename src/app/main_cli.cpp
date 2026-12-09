@@ -25,11 +25,15 @@
 #include "scan/search.h"
 #include "play/dj.h"
 #include "play/player.h"
+#include "llm/brain.h"
+#include "llm/chats.h"
+#include "llm/client.h"
+#include "core/json.h"
 #include "stb/stb_image_write.h"
 #include "ui/markup.h"
 #include "ui/ui.h"
 
-#define BICHO_VERSION "0.4.0-fase4"
+#define BICHO_VERSION "0.5.0-fase5"
 
 namespace {
 
@@ -48,6 +52,9 @@ int usage() {
                "  bicho-cli play [--db bicho.db] [--reproductor winamp|audacious] [--ruta exe] [--encolar] pedido...\n"
                "  bicho-cli sonando [--reproductor ...] [--ruta exe]\n"
                "  bicho-cli tapa carpeta [salida.png]\n"
+               "  bicho-cli pedir [-v] [--db bicho.db] [--host http://... | --key nvapi-...] [--modelo m] pedido...\n"
+               "  bicho-cli modelos [--host http://... | --key ...]\n"
+               "  bicho-cli chats [-v] [--db bicho.db]\n"
                "  bicho-cli control play|pausa|parar|siguiente|anterior [--reproductor ...]\n");
   return 2;
 }
@@ -384,6 +391,53 @@ void selftest_scan() {
     r = se.search("cancion de cuna");
     c = find_cover(lib.album_dir(r.album), lib.track_path(lib.albums[r.album].tracks[0]), 28);
     expect(c.empty(), "tapa: sin tapa");
+
+    // Fase 5: lo que rodea al LLM.
+    Json j;
+    expect(Json::parse_loose("Claro! ```json\n{\"mode\": \"genre\", \"genres\": [\"Grindcore\",],}\n```", j) &&
+               j["mode"].str() == "genre" && j["genres"][0].str() == "Grindcore",
+           "JSON tolerante (texto alrededor y comas de más)");
+    expect(Json::parse("{\"a\":\"\\u00f1\\ud83e\\udd18\",\"n\":[1,2.5,-3e2],\"b\":true,\"z\":null}", j) &&
+               j["a"].str() == "\xC3\xB1\xF0\x9F\xA4\x98" && j["n"][1].num() == 2.5 && j["n"][2].num() == -300 &&
+               j["b"].boolean() && j["z"].is_null(),
+           "JSON: unicode, números", j.dump());
+    std::string dechunked;
+    expect(http_dechunk("4\r\nhola\r\n6\r\n chau!\r\n0\r\n\r\n", dechunked) && dechunked == "hola chau!", "HTTP chunked",
+           dechunked);
+    expect(llm_kind_from_key("nvapi-abc") == LlmKind::Nvidia && llm_kind_from_key("sk-ant-x") == LlmKind::Anthropic &&
+               llm_kind_from_key("sk-proj-x") == LlmKind::OpenAI && llm_kind_from_key("hola") == LlmKind::None,
+           "proveedor por la clave");
+    expect(ollama_pick_model({"bge-m3:latest", "qwen2.5-coder:7b", "gemma3-4b:latest", "qwen3-4b:latest"}) == "qwen3-4b:latest",
+           "modelo de Ollama por defecto");
+    std::string tt = chat_title_from("Quiero metalcore para romper las paredes, dame los mejores");
+    expect(tt == "quiero metalcore para romper las", "t\xC3\xADtulo del chat", tt);
+    std::string cl = brain_clean_links(
+        "Che, [As I Lay Dying](bicho:artista/as i lay dyin), [Slayer](bicho:artista/Slayer) y [x](https://malo.com)", se);
+    expect(cl == "Che, [As I Lay Dying](bicho:artista/As%20I%20Lay%20Dying), Slayer y x", "links del LLM: solo artistas del \xC3\xADndice",
+           cl);
+    LlmConfig none;
+    BrainRequest breq;
+    breq.text = "nasum shift";
+    BrainResult br = brain_answer(none, lib, se, breq);
+    expect(br.mode == "search" && br.answer.play.size() >= 3 && !br.used_llm, "cerebro sin LLM: b\xC3\xBAsqueda directa",
+           br.mode);
+
+    // Chats guardados en la misma base.
+    ChatStore st;
+    expect(st.open(db), "abrir chats");
+    int64_t chat = st.create("prueba");
+    Message mu, ml;
+    mu.kind = Message::User;
+    mu.src = "nasum shift";
+    ml.kind = Message::Tracks;
+    ml.tracks = br.answer.lines;
+    ml.play = br.answer.play;
+    expect(chat && st.add(chat, mu) && st.add(chat, ml) && ml.db_id && st.set_mode(ml.db_id, 1), "guardar mensajes");
+    std::vector<Message> back_msgs = st.load(chat);
+    expect(back_msgs.size() == 2 && back_msgs[0].src == "nasum shift" && back_msgs[1].kind == Message::Tracks &&
+               back_msgs[1].play.size() == br.answer.play.size() && back_msgs[1].play[0].path == br.answer.play[0].path && back_msgs[1].mode == 1,
+           "leer mensajes");
+    expect(!st.list().empty() && st.list()[0].title == "prueba" && st.remove(chat) && st.load(chat).empty(), "listar y borrar chats");
   }
   {
     Db d;
@@ -758,6 +812,109 @@ int cmd_search(std::vector<std::string> args, bool play) {
   return 0;
 }
 
+// Saca "--nombre valor" de los argumentos.
+std::string take_opt(std::vector<std::string>& args, const char* name) {
+  for (size_t i = 0; i + 1 < args.size(); ++i)
+    if (args[i] == name) {
+      std::string v = args[i + 1];
+      args.erase(args.begin() + i, args.begin() + i + 2);
+      return v;
+    }
+  return "";
+}
+bool take_flag(std::vector<std::string>& args, const char* name) {
+  for (size_t i = 0; i < args.size(); ++i)
+    if (args[i] == name) {
+      args.erase(args.begin() + i);
+      return true;
+    }
+  return false;
+}
+
+// El LLM: el de bicho.ini, o --host http://... / --key nvapi-..., y --modelo.
+LlmConfig cli_llm(std::vector<std::string>& args) {
+  Config cfg;
+  cfg.load(join_path(data_dir(), "bicho.ini"));
+  std::string host = take_opt(args, "--host"), key = take_opt(args, "--key"), model = take_opt(args, "--modelo");
+  if (!host.empty()) {
+    cfg.llm = LLM_LOCAL;
+    cfg.llm_host = host;
+  }
+  if (!key.empty()) {
+    cfg.llm = LLM_EXTERNAL;
+    cfg.llm_key = key;
+  }
+  std::string ca = take_opt(args, "--ca");
+  if (!ca.empty()) https_set_ca_file(ca);
+  return llm_config(cfg, model);
+}
+
+int cmd_models(std::vector<std::string> args) {
+  LlmConfig c = cli_llm(args);
+  std::vector<std::string> names;
+  std::string err;
+  if (!llm_models(c, names, &err)) {
+    std::printf("FALLA %s\n", err.c_str());
+    return 1;
+  }
+  std::string pick = c.kind == LlmKind::Ollama ? ollama_pick_model(names) : c.model;
+  for (const std::string& n : names) std::printf("%s %s\n", n == pick ? "*" : " ", n.c_str());
+  return 0;
+}
+
+// Un pedido entero por el cerebro, como en la ventana. -v muestra los pasos.
+int cmd_ask(std::vector<std::string> args) {
+  bool verbose = take_flag(args, "-v");
+  LlmConfig c = cli_llm(args);
+  std::string db_path = arg_db(args);
+  std::string query;
+  for (size_t i = 2; i < args.size(); ++i) query += (query.empty() ? "" : " ") + args[i];
+  if (query.empty()) return usage();
+  Db db;
+  if (!file_info(db_path).exists || !db.open(db_path)) {
+    std::fprintf(stderr, "no hay \xC3\xADndice en %s\n", db_path.c_str());
+    return 1;
+  }
+  Library lib;
+  lib.load(db);
+  Searcher se;
+  se.build(lib);
+  BrainRequest req;
+  req.text = query;
+  double t0 = now_ms();
+  BrainResult r = brain_answer(c, lib, se, req);
+  double ms = now_ms() - t0;
+  if (verbose) std::printf("%s---\n", r.log.c_str());
+  std::printf("%s\n", r.answer.text.c_str());
+  for (const std::string& l : r.answer.lines) std::printf("  %s\n", l.c_str());
+  if (!r.llm_error.empty()) std::printf("(sin LLM: %s)\n", r.llm_error.c_str());
+  std::printf("(%s, modo %s, %.1f s)\n", r.used_llm ? llm_kind_name(c.kind) : "b\xC3\xBAsqueda directa", r.mode.c_str(),
+              ms / 1000);
+  return 0;
+}
+
+// Los chats guardados: "título · N mensajes", el más reciente primero. Con -v, los mensajes.
+int cmd_chats(std::vector<std::string> args) {
+  bool verbose = take_flag(args, "-v");
+  std::string db_path = arg_db(args);
+  ChatStore st;
+  std::string err;
+  if (!file_info(db_path).exists || !st.open(db_path, &err)) {
+    std::fprintf(stderr, "no hay base en %s %s\n", db_path.c_str(), err.c_str());
+    return 1;
+  }
+  for (const ChatRow& r : st.list()) {
+    std::vector<Message> ms = st.load(r.id);
+    std::printf("%s \xC2\xB7 %d mensajes\n", r.title.c_str(), (int)ms.size());
+    if (!verbose) continue;
+    for (const Message& m : ms) {
+      if (m.kind == Message::Tracks) std::printf("    [lista de %d temas, %s]\n", (int)m.play.size(), m.mode ? "encolar" : "reemplazar");
+      else std::printf("    %s %s\n", m.kind == Message::User ? ">" : " ", m.src.c_str());
+    }
+  }
+  return 0;
+}
+
 // La tapa que usaría la barra para una carpeta (con el primer audio que haya, por los tags).
 int cmd_cover(const std::vector<std::string>& args) {
   if (args.size() < 3) return usage();
@@ -833,6 +990,9 @@ int main(int argc, char** argv) {
   if (args[1] == "play") return cmd_search(args, true);
   if (args[1] == "sonando") return cmd_now(args);
   if (args[1] == "tapa") return cmd_cover(args);
+  if (args[1] == "pedir") return cmd_ask(args);
+  if (args[1] == "modelos") return cmd_models(args);
+  if (args[1] == "chats") return cmd_chats(args);
   if (args[1] == "control") return cmd_control(args);
   return usage();
 }

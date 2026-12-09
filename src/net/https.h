@@ -1,21 +1,43 @@
 #pragma once
+#include <atomic>
 #include <string>
 #include <vector>
 
-// Resultado de un pedido HTTPS.
+// Resultado de un pedido HTTP(S).
 struct HttpsResult {
   bool ok = false;           // hubo respuesta HTTP (cualquier código)
   int status = 0;            // 200, 401, ...
-  std::string tls_version;   // "TLSv1.3"
+  std::string tls_version;   // "TLSv1.3" (vacío en http://)
   std::string cipher;        // suite negociada
   std::string error;         // explicación en castellano si algo falló
-  std::string body;          // cuerpo (recortado a `max_body`)
+  std::string body;          // cuerpo, ya sin "chunked" (recortado a `max_body`)
+  bool cancelled = false;
+  bool timed_out = false;
+};
+
+struct HttpOptions {
+  size_t max_body = 4096;
+  int timeout_ms = 15000;                     // para toda la respuesta, no por lectura
+  const std::atomic<bool>* cancel = nullptr;  // si pasa a true, se corta enseguida
 };
 
 // Certificados raíz: los embebidos en el binario, o un cacert.pem externo si `ca_file` no está vacío
 // (la opción ca_file= del ini, para actualizarlos sin recompilar).
 void https_set_ca_file(const std::string& ca_file);
 
-// Pedido HTTPS mínimo (fase 1: la prueba de conexión). El cliente completo, con POST y JSON, es de la fase 5.
-HttpsResult https_request(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
-                          const std::string& body, size_t max_body = 4096, int timeout_ms = 15000);
+// Pedido HTTP/1.1 con Connection: close. https:// siempre verifica el certificado; http:// es para
+// un LLM local o de la red (Ollama).
+HttpsResult http_request(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
+                         const std::string& body, const HttpOptions& opt);
+
+inline HttpsResult https_request(const std::string& method, const std::string& url,
+                                 const std::vector<std::string>& headers, const std::string& body,
+                                 size_t max_body = 4096, int timeout_ms = 15000) {
+  HttpOptions o;
+  o.max_body = max_body;
+  o.timeout_ms = timeout_ms;
+  return http_request(method, url, headers, body, o);
+}
+
+// Decodifica un cuerpo "Transfer-Encoding: chunked". Devuelve false si está cortado.
+bool http_dechunk(const std::string& in, std::string& out);

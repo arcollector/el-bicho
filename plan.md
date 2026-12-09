@@ -62,7 +62,6 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 **Pendiente de la fase 3:**
 - Los tests de `foldername` con **100 nombres reales** de tu colección (pasame un `dir /s /b /ad` de la carpeta de música). Hoy son ~12 nombres inventados.
 - El `.nfo` de *The Screams Of Widow's Son* de verdad: la muestra tiene uno parecido, armado a mano.
-- "No responde" del LLM en ajustes: necesita el cliente HTTP de la fase 5. Hoy solo se valida el formato (`http://...`, `sk-...`).
 - Probar el escaneo de un disco grande de verdad en XP (con miles de carpetas y archivos rotos de verdad).
 
 **Fase 4: hecha y probada en XP con Winamp 5.581; en Linux, con un Audacious de mentira.**
@@ -81,8 +80,29 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 **Pendiente de la fase 4:**
 - Probar con el Audacious de verdad en un Linux con escritorio.
 - Guardar la miniatura de la tapa en `bicho.db` (hoy solo en memoria: se lee la imagen la primera vez que suena cada disco).
-- Guardar en el mensaje cuál fue la última acción (reemplazar/encolar): necesita los chats guardados (fase 5).
 - Los temas de la lista como links `bicho:play/<id>` (clic en un tema = sonar ese tema).
+
+**Fase 5: hecha con Ollama (local); NVIDIA falta probarla con una clave de verdad.**
+- **Proveedor según la clave:** `nvapi-` → NVIDIA (`integrate.api.nvidia.com`, `meta/llama-3.3-70b-instruct`); `sk-ant-` → Anthropic; `sk-` → OpenAI. En modo local, Ollama en el host de ajustes (`http://localhost:11434`). Modelo opcional en `bicho.ini`: `[llm] modelo = qwen3-4b:latest`; si no, se elige solo (qwen3 > qwen > llama3 > gemma, sin los de embeddings, código o visión).
+- `net/https`: ahora también `http://` (Ollama), plazo total, cortar con Esc y `chunked`. `core/json`: parser con modo tolerante (saca el `{...}` del texto, comas de más).
+- **El cerebro (`llm/brain`)**, cambiado respecto del plan: el LLM **no lista temas de memoria** (los modelos chicos inventan).
+  - Atajo sin LLM: si la búsqueda directa da un tema o disco con puntaje ≥ 0,85, suena al toque ("Poneme Terror Rises…": 0 s).
+  - A: intención corta en JSON (`best_of`, `genre`, `mood`, `specific`, `about`, `control`, `chat`, artistas, géneros, tema, disco, parecidos, cantidad).
+  - B: se resuelve contra el índice.
+  - C: el LLM elige **por número** de una lista con tus títulos reales (los mejores de un artista, temas para un ánimo, o discos si no hay género que coincida).
+  - D: con Ollama, las respuestas a listas son frases armadas en código (redactar costaba varios segundos); el LLM redacta solo las preguntas y con los proveedores de internet. Los links `[Artista](bicho:artista/...)` se verifican contra el índice y el clic hace sonar ese artista.
+  - El mismo tema en dos carpetas (flac y mp3) sale una sola vez.
+  - Sin LLM configurado o si no contesta, la búsqueda directa y un aviso en la conversación.
+- **Chats guardados (`llm/chats`)** en `bicho.db` (`chats`, `messages` con la lista y el último modo reemplazar/encolar en `tracks_json`). Columna izquierda con el más reciente arriba, "+ nuevo chat" reusa uno vacío, se cargan al abrirlos. Título: las primeras palabras del pedido.
+- En la ventana: "pensando… (Esc corta)" mientras trabaja; en ajustes, "no responde" de verdad (prueba el host o la clave en segundo plano).
+- `bicho-cli pedir [-v] [--host|--key] [--modelo] pedido`, `modelos` y `chats [-v]`.
+- **Tiempos con qwen3-4b en una RX 5600 XT** (Linux, Ollama en el host): metalcore/AILD 8,7 s, lluvia 14,5 s, Terror Rises 0 s, grindcore 3,4 s. El qwen3.5 9B no entra en la placa y es demasiado lento.
+- Pruebas: `selftest` (JSON, chunked, clave → proveedor, elegir modelo, título, links, cerebro sin LLM, guardar y cargar chats). `test-x11` y `test-xp` mandan pedidos al Ollama del host desde la ventana y revisan que el chat quede guardado. `bicho --demo` abre con los chats del mock en memoria (capturas y goldens).
+
+**Pendiente de la fase 5:**
+- NVIDIA con una clave de verdad (cargarla en ajustes; Claude no la ve).
+- Que el LLM genere el título del chat ("as i lay dying / paredes"); hoy son las primeras palabras.
+- Renombrar y borrar chats desde la ventana (la base ya lo soporta).
 
 ---
 
@@ -568,12 +588,12 @@ Al LLM se le pasan los últimos mensajes del chat, para que entienda cosas como 
 **Paso D: contestar.** El LLM redacta la respuesta corta con personalidad ("Armé 5 clásicos sin intros lentas. No tenés The Powerless Rise, así que Parallels quedó afuera. Ya suena en Winamp.") y la lista de temas va aparte, en `tracks_json`. La respuesta puede usar el formato de la fase 2 (`**negrita**`, `` `mono` ``, `{acento|...}`) y links internos a las bandas y discos que nombra (`[Vader](bicho:artista/Vader)`), para seguir preguntando con un clic.
 
 **Tareas:**
-- [ ] `http.cpp` + `tls.cpp`: POST con la clave del usuario, timeout y reintento.
-- [ ] Prompts: **solo JSON** en el paso A, "ni idea" antes que inventar, español rioplatense con puteadas incluidas. En el paso D, se le explica el formato permitido y que solo puede linkear artistas y discos **que están en el índice** (el código verifica cada link y saca los que no existen, para que no aparezcan links a la nada).
-- [ ] Parser tolerante: sacar el primer `{...}` de la respuesta.
-- [ ] `chats.cpp`: crear, listar (el más reciente arriba) y cargar. "+ nuevo chat" abre uno vacío. El **título** se genera con las primeras palabras del pedido o con un pedido corto al LLM ("as i lay dying / paredes").
-- [ ] Errores visibles en la conversación, con el mismo estilo ("no llego a la API: revisá la clave en ajustes", "el reloj de la PC está mal, el certificado no valida").
-- [ ] Pruebas manuales fijas:
+- [x] `http.cpp` + `tls.cpp`: POST con la clave del usuario, timeout y reintento.
+- [x] Prompts: **solo JSON** en el paso A, "ni idea" antes que inventar, español rioplatense con puteadas incluidas. En el paso D, se le explica el formato permitido y que solo puede linkear artistas y discos **que están en el índice** (el código verifica cada link y saca los que no existen, para que no aparezcan links a la nada).
+- [x] Parser tolerante: sacar el primer `{...}` de la respuesta.
+- [x] `chats.cpp`: crear, listar (el más reciente arriba) y cargar. "+ nuevo chat" abre uno vacío. El **título** se genera con las primeras palabras del pedido o con un pedido corto al LLM ("as i lay dying / paredes").
+- [x] Errores visibles en la conversación, con el mismo estilo ("no llego a la API: revisá la clave en ajustes", "el reloj de la PC está mal, el certificado no valida").
+- [x] Pruebas manuales fijas:
   1. "Quiero metalcore para romper las paredes, dame los mejores temas de As I Lay Dying"
   2. "Hoy está lloviendo, dame temas tristes"
   3. "Poneme Terror Rises de los Screams of Windows Son"

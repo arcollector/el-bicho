@@ -15,10 +15,19 @@ struct SearchResult {
   float score = 0;           // 0..1
 };
 
+struct ArtistMatch {
+  std::string name;          // como se escribe en el índice; vacío = no está
+  float score = 0;
+  std::vector<int> tracks;   // todos sus temas, en orden de disco
+};
+
 class Searcher {
  public:
   void build(const Library& lib);
   SearchResult search(const std::string& query) const;
+  // Un artista por su nombre entero ("as i lay dyin" → As I Lay Dying). Para lo que nombra el LLM.
+  ArtistMatch find_artist(const std::string& name) const;
+  std::vector<std::string> artist_names() const;
 
  private:
   struct Artist {

@@ -142,6 +142,43 @@ void Searcher::build(const Library& lib) {
     for (int tri : trigrams(artists_[i].norm)) artist_tri_[tri].push_back((int)i);
 }
 
+std::vector<std::string> Searcher::artist_names() const {
+  std::vector<std::string> out;
+  for (const Artist& a : artists_) out.push_back(a.name);
+  return out;
+}
+
+ArtistMatch Searcher::find_artist(const std::string& name) const {
+  ArtistMatch best;
+  if (!lib_) return best;
+  std::string qn = norm_name(name);
+  std::vector<std::string> q = words_of(qn);
+  if (q.empty()) return best;
+  int best_i = -1;
+  for (int ai : candidates(artist_tri_, qn, 300, 1)) {
+    const Artist& a = artists_[ai];
+    float s;
+    if (a.norm == qn) {
+      s = 1;
+    } else {
+      // En las dos direcciones: "Killswitch" no es "Killswitch Engage", ni al revés.
+      std::vector<bool> u1(q.size(), false), u2(a.words.size(), false);
+      s = 0.5f * (cover(a.words, q, u1) + cover(q, a.words, u2));
+    }
+    if (s > best.score) {
+      best.score = s;
+      best_i = ai;
+    }
+  }
+  if (best_i < 0 || best.score < 0.8f) return ArtistMatch();
+  const Artist& a = artists_[best_i];
+  best.name = a.name;
+  for (int al : a.albums)
+    for (int t : lib_->albums[al].tracks) best.tracks.push_back(t);
+  for (int t : a.tracks) best.tracks.push_back(t);
+  return best;
+}
+
 SearchResult Searcher::search(const std::string& query) const {
   SearchResult best;
   if (!lib_ || lib_->empty()) return best;

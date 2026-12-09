@@ -17,6 +17,7 @@ struct Config {
   int llm = LLM_LOCAL;          // LlmMode
   std::string llm_host;         // local / red: http://192.168.1.40:11434
   std::string llm_key;          // externo: la clave
+  std::string llm_model;        // [llm] modelo = ... (opcional; solo a mano en el ini)
   std::vector<std::string> roots;
 
   // Lee el archivo. Si no existe deja los valores por defecto y devuelve true.

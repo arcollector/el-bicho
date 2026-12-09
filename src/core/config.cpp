@@ -83,6 +83,7 @@ bool Config::load(const std::string& path) {
   llm = ini_.get("llm", "modo") == "externo" ? LLM_EXTERNAL : LLM_LOCAL;
   llm_host = ini_.get("llm", "host");
   llm_key = ini_.get("llm", "key");
+  llm_model = trim(ini_.get("llm", "modelo"));
   roots = parse_roots(ini_.get("carpetas", "raices"));
   return true;
 }

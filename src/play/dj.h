@@ -16,6 +16,11 @@ struct DjAnswer {
 // `player` es el nombre del reproductor, para la respuesta ("Ya suena en Winamp").
 DjAnswer dj_answer(const Library& lib, const SearchResult& r, const std::string& query, const std::string& player);
 std::string track_line(const Library& lib, int track, int n);
+// Las líneas y los archivos de una lista de temas (sin tocar `text`).
+void dj_fill(const Library& lib, const std::vector<int>& tracks, DjAnswer& a);
+std::string track_artist(const Library& lib, int track);  // el del tema, o el del disco
+// Escapa lo que el markup interpreta (`*`, `` ` ``, `[`, `{`, `\`).
+std::string md_escape(const std::string& s);
 std::string format_time(int seconds);  // 3:41 → "03:41"; 1:02:03 → "1:02:03"
 
 constexpr int kMaxListLines = 40;  // más de esto se resume con "… y N más"
