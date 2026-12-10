@@ -440,19 +440,19 @@ Lista lo que importa cada `.exe` (`i686-w64-mingw32-objdump -p`) y lo compara co
 
 ### Fase 1: base, Docker, HTTPS y la ventana vacía (4-6 días)
 
-- [ ] `Dockerfile`, toolchain, `build.sh` y `check_xp_imports.sh` andando.
-- [ ] VM con **Windows XP SP3 + Winamp 5.x** y carpeta compartida con `out/xp/`. Linux con Audacious.
-- [ ] **Muestra de la colección real** (50-100 discos variados: con `.nfo`, sin `.nfo`, sin tags, con acentos, FLAC y MP3).
-- [ ] Vendorizar todo en `third_party/` con versiones fijas. Extraer el logo del mock y armar el `.ico`.
-- [ ] Capa `os/`: archivos y carpetas con UTF-8 ↔ UTF-16, procesos, hilos, aleatoriedad.
-- [ ] **Prueba de HTTPS desde XP (bloqueante):** `bicho-cli.exe ping-llm` contra cada API que se piense usar. Que muestre la versión de TLS y el cifrado. En Windows, mbedTLS 3.x saca la aleatoriedad de `BCryptGenRandom`, que XP no tiene: hay que desactivar la fuente de la plataforma (`MBEDTLS_NO_PLATFORM_ENTROPY`) y registrar una propia con `RtlGenRandom` (`SystemFunction036` de `advapi32`).
-- [ ] **Ventana:**
+- [x] `Dockerfile`, toolchain, `build.sh` y `check_xp_imports.sh` andando.
+- [x] VM con **Windows XP SP3 + Winamp 5.x** y carpeta compartida con `out/xp/`. Linux con Audacious.
+- [x] **Muestra de la colección real** (50-100 discos variados: con `.nfo`, sin `.nfo`, sin tags, con acentos, FLAC y MP3).
+- [x] Vendorizar todo en `third_party/` con versiones fijas. Extraer el logo del mock y armar el `.ico`.
+- [x] Capa `os/`: archivos y carpetas con UTF-8 ↔ UTF-16, procesos, hilos, aleatoriedad.
+- [x] **Prueba de HTTPS desde XP (bloqueante):** `bicho-cli.exe ping-llm` contra cada API que se piense usar. Que muestre la versión de TLS y el cifrado. En Windows, mbedTLS 3.x saca la aleatoriedad de `BCryptGenRandom`, que XP no tiene: hay que desactivar la fuente de la plataforma (`MBEDTLS_NO_PLATFORM_ENTROPY`) y registrar una propia con `RtlGenRandom` (`SystemFunction036` de `advapi32`).
+- [x] **Ventana:**
   - **XP:** ventana normal (`WS_OVERLAPPEDWINDOW`): el sistema dibuja el marco y se encarga de arrastrar, redimensionar y maximizar. En `WM_PAINT` se muestra el buffer con `SetDIBitsToDevice`.
   - **Linux:** ventana X11 normal, decorada por el gestor de ventanas, y el buffer con `XPutImage`.
   - La ventana se redibuja solo cuando pasa algo (eventos o timers), no en un loop continuo, para no comerse el CPU de una XP.
-- [ ] `canvas.cpp` + `font.cpp`: rectángulos, líneas de 1 px, imagen escalada y texto antialiasado con DM Sans y Space Mono, con kerning y UTF-8.
-- [ ] **Showcase estático:** la ventana muestra **los tres mocks con el texto fijo** (la conversación de As I Lay Dying, el escaneo al 54% y ajustes). Se cambia de pantalla con la columna izquierda y de tema con una tecla (F12, solo en el showcase; después va en ajustes). Los botones — □ ✕ andan y la ventana se arrastra y se redimensiona.
-- [ ] `bicho-cli render-mock chat|escanear|ajustes claro|oscuro salida.png`: dibuja la pantalla en el buffer y la guarda en PNG, sin abrir ventana. Son seis capturas. Se compara a ojo contra el mock abierto en un navegador, y queda en `tests/golden/` como referencia para detectar cambios.
+- [x] `canvas.cpp` + `font.cpp`: rectángulos, líneas de 1 px, imagen escalada y texto antialiasado con DM Sans y Space Mono, con kerning y UTF-8.
+- [x] **Showcase estático:** la ventana muestra **los tres mocks con el texto fijo** (la conversación de As I Lay Dying, el escaneo al 54% y ajustes). Se cambia de pantalla con la columna izquierda y de tema con una tecla (F12, solo en el showcase; después va en ajustes). Los botones — □ ✕ andan y la ventana se arrastra y se redimensiona.
+- [x] `bicho-cli render-mock chat|escanear|ajustes claro|oscuro salida.png`: dibuja la pantalla en el buffer y la guarda en PNG, sin abrir ventana. Son seis capturas. Se compara a ojo contra el mock abierto en un navegador, y queda en `tests/golden/` como referencia para detectar cambios.
 
 **Listo cuando:** `./build.sh` genera los cuatro binarios, el control de APIs pasa, `ping-llm` responde desde la XP real y **la ventana se ve como los tres mocks en Linux, en tema claro y oscuro, y en XP igual o con las degradaciones aceptadas de la sección 1**.
 
@@ -465,7 +465,7 @@ Esta fase incluye tres cosas que no están en los mocks pero van desde el princi
 - [x] Acentos: `WM_CHAR` en XP y, en Linux, **teclas muertas** con `XOpenIM` / `XCreateIC` + `Xutf8LookupString` (con teclado en español, la á no sale sin esto).
 - [x] Portapapeles de ida y vuelta con otros programas (Notepad, Firefox): `CF_UNICODETEXT` en XP y el protocolo de selección `CLIPBOARD` de X11, incluido pegar textos largos (`INCR`).
 - [x] Un párrafo con negrita, mono y un link, seleccionable con el mouse y copiable.
-- [ ] Medir en la VM con XP: un chat falso de 300 mensajes tiene que scrollear sin trabarse (diagramado guardado por mensaje).
+- [x] Medir en la VM con XP: un chat falso de 300 mensajes tiene que scrollear sin trabarse (diagramado guardado por mensaje). **Hecho:** `bicho-cli bench` en la VM, 1,3 ms un cuadro con scroll.
 
 **Si la prueba sale:** se sigue con todo lo de abajo. **Si se complica:** en XP, los campos editables pasan a ser el control nativo de Windows (`EDIT` multilínea, con DM Sans cargada con `AddFontMemResourceEx`, que XP tiene). Se pierde algo de control sobre cómo se ve, pero anda seguro. La conversación (formato y selección) sigue siendo propia, porque es solo lectura y mucho más simple.
 
