@@ -165,7 +165,6 @@ AlbumGuess parse_folder_name(const std::string& name0, const std::string& parent
       g.album = unscene(tok[0]);
       g.artist = parent_artist;
     }
-    if (g.artist == "VA" || g.artist == "Va" || g.artist == "va") g.artist = "Varios";
     return g;
   }
 

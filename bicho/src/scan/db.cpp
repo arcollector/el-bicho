@@ -119,6 +119,9 @@ bool Db::open(const std::string& path, std::string* err) {
        "genres TEXT, styles TEXT)");
   exec("CREATE INDEX IF NOT EXISTS discogs_artist ON discogs(artist_id)");
   exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)");
+  // "Varios" lo inventaba el escáner (carpetas "VA-..." y compilados): esos discos se vuelven a leer
+  // en el próximo escaneo, con lo que digan la carpeta y los tags.
+  exec("UPDATE albums SET folder_mtime = 0 WHERE artist = 'Varios'");
   fill_track_artists();
   return true;
 }

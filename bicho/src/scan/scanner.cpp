@@ -162,10 +162,11 @@ AlbumInfo read_album(const AlbumDir& dir, const std::string& root, std::vector<W
   std::string tag_aa = majority(t_albumartist), tag_artist = majority(t_artist, &artist_votes);
   std::string tag_album = majority(t_album), tag_genre = majority(t_genre), tag_label = majority(t_label);
   std::string tag_year = majority(t_year);
-  // Muchos artistas distintos y sin "album artist": es un compilado.
+  // Muchos artistas distintos y sin "album artist": es un compilado, no hay un artista del disco
+  // (no se inventa uno: queda lo que digan la carpeta o el .nfo, o nada).
   int with_artist = 0;
   for (const std::string& s : t_artist) with_artist += !s.empty();
-  if (tag_aa.empty() && with_artist >= 4 && artist_votes * 2 < with_artist) tag_artist = "Varios";
+  if (tag_aa.empty() && with_artist >= 4 && artist_votes * 2 < with_artist) tag_artist.clear();
 
   a.artist = pick({nfo.guess.artist, fg.artist, tag_aa, tag_artist}, {tag_aa, tag_artist, nfo.guess.artist});
   a.album = pick({nfo.guess.album, fg.album, tag_album}, {tag_album, nfo.guess.album});

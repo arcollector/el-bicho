@@ -236,7 +236,7 @@ void selftest_scan() {
                 "The Screams Of Widows Son | Perverse Violence | 2024 | WEB | ENTiTLE");
   expect_folder("Artist-Album-(CAT123)-WEB-FLAC-2024-GRP", "", "Artist | Album | 2024 | WEB | GRP");
   expect_folder("Icon_Of_Evil-Locust_Worship-2CD-2011-GRP", "", "Icon Of Evil | Locust Worship | 2011 | CD | GRP");
-  expect_folder("VA-Grind_Your_Mind-2010-XXX", "", "Varios | Grind Your Mind | 2010 |  | XXX");
+  expect_folder("VA-Grind_Your_Mind-2010-XXX", "", "VA | Grind Your Mind | 2010 |  | XXX");
   expect_folder("Shift (2004)", "Nasum", "Nasum | Shift | 2004 |  | ");
   expect_folder("Nasum - Shift (2004)", "Grind", "Nasum | Shift | 2004 |  | ");
   expect_folder("Nasum - 2004 - Shift", "", "Nasum | Shift | 2004 |  | ");

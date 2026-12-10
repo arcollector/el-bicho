@@ -73,7 +73,7 @@ struct Painter : Gui {
     }
 
     // Izquierda: la tapa como un CD que gira (44 con borde de 1, agujero de 10 en el medio),
-    // "Artista — Disco" y el tiempo, separados por 16.
+    // "Artista — Tema" (los tags del archivo; si es largo, carrusel) y el tiempo, separados por 16.
     const NowView& now = d.now;
     constexpr int kDisc = 44;
     float dcx = x + kDisc / 2.0f, dcy = y0 + (kBarH - 1) / 2.0f;

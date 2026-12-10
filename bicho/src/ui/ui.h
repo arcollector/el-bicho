@@ -80,7 +80,7 @@ struct ScanView {
 
 // Lo que suena, para la barra de reproducción.
 struct NowView {
-  std::string title;   // "Artista — Disco"; vacío = nada sonando
+  std::string title;   // "Artista — Tema", como dicen los tags; vacío = nada sonando
   std::string time;    // "02:14"
   Image cover;         // 42x42 (se dibuja como CD), o vacía si el disco no tiene tapa
   bool playing = false;  // el CD gira solo mientras suena

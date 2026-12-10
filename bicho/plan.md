@@ -206,7 +206,7 @@ La **barra de reproducción** y la columna izquierda son las mismas en todas las
 
 **Barra de reproducción:**
 - Fondo `#2E3132`, texto `#F0F1F3`, 64 px de alto (63 de contenido y una línea de 1 px abajo), 16 a los costados, todo centrado en vertical. El contenido va centrado con el mismo ancho máximo (672 px) que la conversación.
-- A la izquierda: la **tapa como un CD** de 44 px (círculo con borde de 1 px en el color de las líneas y un agujero de 10 px en el medio), "Artista — Disco" en `body-sm` (recortado con "…") y el tiempo en `mono-sm` al 75% de opacidad, separados por 16.
+- A la izquierda: la **tapa como un CD** de 44 px (círculo con borde de 1 px en el color de las líneas y un agujero de 10 px en el medio), "Artista — Tema" en `body-sm`, tal cual dicen los tags del archivo (si no entra, se desplaza como un carrusel) y el tiempo en `mono-sm` al 75% de opacidad, separados por 16.
 - **El CD gira** mientras suena (una vuelta cada 6 s, como el `animate-spin` del mock) y se queda quieto, donde quedó, en pausa o parado. El timer de la ventana pasa a 40 ms solo mientras suena; un cuadro entero cuesta ~1,3 ms en la VM de XP.
 - A la derecha: **anterior**, **play**, **pausa** y **siguiente** (íconos de 15 px con peso 600, como los dibuja el navegador con `text-title-md`), que al pasar el mouse bajan al 75% de opacidad.
 - **De dónde sale la tapa:** primero `folder.jpg`, `cover.jpg` o `front.jpg` en la carpeta del disco, después la imagen embebida en los tags (TagLib). Si no hay ninguna, el CD usa una tapa de mentira (degradé oscuro).
@@ -300,7 +300,7 @@ Los dos temas van **desde la fase 1**. Los colores salen de los tokens del mock 
 | `title-lg` | DM Sans 18 / 24, bold (700) | títulos de pantalla ("leyendo tu hdd de mierda...") |
 | `body-lg` | DM Sans 16 / interlineado 24 | pedidos, línea para escribir |
 | `body-md` | DM Sans 14 / 21 | respuestas del bicho |
-| `body-sm` | DM Sans 12 / 18 | lista de chats, "Artista — Disco" de la barra de reproducción |
+| `body-sm` | DM Sans 12 / 18 | lista de chats, "Artista — Tema" de la barra de reproducción |
 | `mono-sm` | Space Mono 11 / 16 | tiempo de la barra de reproducción, listas de temas, "chats", "el bicho", modos (escanear, ajustes, reemplazar/encolar), progreso, registro |
 | `mono-md` | Space Mono 13 / 18 | el `>` de la línea para escribir, campo `folder:` |
 

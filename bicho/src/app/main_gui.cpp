@@ -1479,7 +1479,7 @@ class App : public WindowHandler {
     return "{error|No pude abrir " + monitor_.player_name() + ": " + e + ".} Revis\xC3\xA1 la ruta en [ajustes](bicho:ajustes).";
   }
 
-  // El monitor avisó que cambió algo: se arma "Artista — Disco", el tiempo y la tapa.
+  // El monitor avisó que cambió algo: se arma "Artista — Tema" (los tags), el tiempo y la tapa.
   void now_playing() {
     NowPlaying np = monitor_.now();
     NowView& v = data_.now;
@@ -1492,7 +1492,11 @@ class App : public WindowHandler {
       int t = np.file.empty() ? -1 : lib_.find_path(np.file);
       if (t >= 0) {
         const LibAlbum& al = lib_.albums[lib_.tracks[t].album];
-        v.title = (al.artist.empty() ? std::string("?") : al.artist) + " \xE2\x80\x94 " + al.album;
+        // Lo que dicen los tags del archivo: artista y título del tema.
+        const LibTrack& tr = lib_.tracks[t];
+        std::string artist = track_artist(lib_, t);
+        v.title = (artist.empty() ? std::string("?") : artist) + " \xE2\x80\x94 " +
+                  (tr.title.empty() ? path_name(tr.rel_path) : tr.title);
         // Para el LLM ("¿de dónde son estos?"): "Icon of Evil — Locust Worship (2011): Locust".
         now_desc_ = now_playing_desc(lib_, t);
         now_track_ = t;
