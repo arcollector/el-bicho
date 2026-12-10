@@ -59,6 +59,7 @@ TextEdit* AppData::field(int zone) {
     case Z_FIELD_ROOTS: return &roots;
     case Z_FIELD_NVKEY: return &nvidia_key;
     case Z_FIELD_NVADD: return &nvidia_add;
+    case Z_FIELD_CHAT: return &chat_title;
   }
   return nullptr;
 }

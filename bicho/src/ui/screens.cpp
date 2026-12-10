@@ -130,6 +130,50 @@ struct Painter : Gui {
     if (!now.time.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, now.time, th.bar_fg, 0.75f);
   }
 
+  // Un chat de la columna. Con el mouse encima: fijar, renombrar y borrar a la derecha. Fijado: un
+  // alfiler. Renombrando: el campo. Borrando: "¿borrar? sí  no".
+  void chat_row(int i, int x, float y, int w) {
+    constexpr uint32_t ICON_PIN = 0xF10D, ICON_EDIT = 0xF097, ICON_DELETE = 0xE92E;
+    constexpr int kSlot = 14 + XS;
+    const ChatData& c = d.chats[i];
+    int act = Z_CHAT_ACT + CHAT_ACTIONS * i;
+    bool active = st.screen == Screen::Chat && st.active_chat == i;
+    const TextStyle& s = active ? ui.body_sm_medium : ui.body_sm;
+    ui.add_zone(Rect{x, (int)y, w, 26}, Z_CHAT_0 + i);
+    if (d.renaming == i) {
+      field(Z_FIELD_CHAT, (float)x, y + XS, (float)w);
+      return;
+    }
+    if (d.confirm_delete == i) {
+      float tx = x + text(s, (float)x, y + XS, "\xC2\xBF" "borrar?", th.text);
+      tx += SM;
+      int z_yes = act + CHAT_DELETE_YES, z_no = act + CHAT_DELETE_NO;
+      float yw = text(ui.body_sm_bold, tx, y + XS, "s\xC3\xAD", th.error, st.hover == z_yes ? 0.75f : 1.0f);
+      ui.add_zone(Rect{(int)tx - 2, (int)y, (int)yw + 4, 26}, z_yes);
+      tx += yw + SM;
+      float nw = text(s, tx, y + XS, "no", st.hover == z_no ? th.text : th.text2);
+      ui.add_zone(Rect{(int)tx - 2, (int)y, (int)nw + 4, 26}, z_no);
+      return;
+    }
+    bool hot = st.hover == Z_CHAT_0 + i || (st.hover >= act && st.hover < act + CHAT_ACTIONS);
+    int icons = hot ? 3 : c.pinned ? 1 : 0;
+    int text_w = w - icons * kSlot;
+    text(s, (float)x, y + XS, ellipsize(s, c.title, (float)text_w), (active || hot) ? th.text : th.text2);
+    float iy = y + (26 - 14) / 2.0f;
+    if (!hot) {
+      if (c.pinned) icon(ICON_PIN, ui.icon_14, (float)(x + w - 14), iy, th.text2);
+      return;
+    }
+    const uint32_t cps[3] = {ICON_PIN, ICON_EDIT, ICON_DELETE};
+    for (int a = 0; a < 3; ++a) {
+      int ix = x + w - (3 - a) * kSlot + XS;
+      int z = act + a;
+      Color col = st.hover == z ? th.text : (a == CHAT_PIN && c.pinned) ? th.accent : th.text2;
+      icon(cps[a], ui.icon_14, (float)ix, iy, col);
+      ui.add_zone(Rect{ix - 2, (int)y, 14 + 4, 26}, z);
+    }
+  }
+
   void sidebar() {
     int H = cv.height();
     int y0 = kBarH;
@@ -157,11 +201,7 @@ struct Painter : Gui {
     y += 1 + XS + XS;
     int max_chats = Z_SCAN - Z_CHAT_0;
     for (int i = 0; i < (int)d.chats.size() && i < max_chats && y + 26 <= list_bottom; ++i) {
-      bool active = st.screen == Screen::Chat && st.active_chat == i;
-      bool h = st.hover == Z_CHAT_0 + i;
-      const TextStyle& s = active ? ui.body_sm_medium : ui.body_sm;
-      text(s, x, y + XS, ellipsize(s, d.chats[i].title, w), (active || h) ? th.text : th.text2);
-      ui.add_zone(Rect{x, (int)y, w, 26}, Z_CHAT_0 + i);
+      chat_row(i, x, y, w);
       y += 26 + XS;
     }
 

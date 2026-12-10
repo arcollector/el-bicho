@@ -29,6 +29,7 @@ ICONS = {
     "expand_more": 0xE5CF,
     "pause": 0xE034,
     "play_arrow": 0xE037,
+    "push_pin": 0xF10D,
     "refresh": 0xE5D5,
     "remove": 0xE15B,
     "skip_next": 0xE044,

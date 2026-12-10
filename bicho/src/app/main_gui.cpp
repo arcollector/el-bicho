@@ -422,6 +422,13 @@ class App : public WindowHandler {
   }
 
   void click(int z) {
+    // "¿borrar? sí / no": cualquier otro clic lo deja como estaba.
+    if (data_.confirm_delete >= 0 && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) data_.confirm_delete = -1;
+    if (z >= Z_CHAT_ACT && z < Z_MSG_ACT) {
+      chat_action((z - Z_CHAT_ACT) / CHAT_ACTIONS, (z - Z_CHAT_ACT) % CHAT_ACTIONS);
+      window_invalidate();
+      return;
+    }
     if (z == Z_VOL_ICON && data_.now.volume >= 0) {
       // Silenciar, y la vuelta al volumen de antes.
       if (data_.now.volume > 0) {
@@ -462,14 +469,16 @@ class App : public WindowHandler {
       state_.screen = Screen::Settings;
       set_focus(Z_NONE);
     } else if (z == Z_NEW_CHAT) {
-      // Si el de arriba ya es uno nuevo sin usar, se abre ese.
-      if (data_.chats.empty() || data_.chats[0].id != 0 || !data_.chats[0].convo.msgs.empty()) {
+      // Va debajo de los fijados. Si ahí ya hay uno nuevo sin usar, se abre ese.
+      int at = 0;
+      while (at < (int)data_.chats.size() && data_.chats[at].pinned) ++at;
+      if (at >= (int)data_.chats.size() || data_.chats[at].id != 0 || !data_.chats[at].convo.msgs.empty()) {
         ChatData chat;
         chat.title = "chat nuevo";
         chat.uid = ++uid_seq_;
-        data_.chats.insert(data_.chats.begin(), std::move(chat));
+        data_.chats.insert(data_.chats.begin() + at, std::move(chat));
       }
-      open_chat(0);
+      open_chat(at);
     } else if (z >= Z_CHAT_0 && z < Z_SCAN) {
       open_chat(z - Z_CHAT_0);
     } else if (z >= Z_PLAY && z <= Z_NEXT) {
@@ -506,6 +515,79 @@ class App : public WindowHandler {
       }
     }
     window_invalidate();
+  }
+
+  // Fijar, renombrar o borrar un chat de la columna.
+  void chat_action(int i, int a) {
+    if (i < 0 || i >= (int)data_.chats.size()) return;
+    int active_uid = state_.active_chat >= 0 && state_.active_chat < (int)data_.chats.size()
+                         ? data_.chats[state_.active_chat].uid : 0;
+    auto reselect = [&] {
+      for (int k = 0; k < (int)data_.chats.size(); ++k)
+        if (data_.chats[k].uid == active_uid) state_.active_chat = k;
+    };
+    if (a != CHAT_RENAME && state_.focus == Z_FIELD_CHAT) set_focus(Z_NONE);
+    switch (a) {
+      case CHAT_PIN: {
+        // Fijado: arriba de todo. Suelto: debajo de los fijados.
+        ChatData c = std::move(data_.chats[i]);
+        data_.chats.erase(data_.chats.begin() + i);
+        c.pinned = !c.pinned;
+        if (c.id && !demo_) chats_.set_pinned(c.id, c.pinned);
+        size_t at = 0;
+        if (!c.pinned)
+          while (at < data_.chats.size() && data_.chats[at].pinned) ++at;
+        data_.chats.insert(data_.chats.begin() + at, std::move(c));
+        reselect();
+        break;
+      }
+      case CHAT_RENAME:
+        data_.renaming = i;
+        data_.chat_title.set_text(data_.chats[i].title);
+        data_.chat_title.select_all();
+        state_.focus = Z_NONE;  // para que set_focus no guarde nada del campo anterior con este
+        set_focus(Z_FIELD_CHAT);
+        break;
+      case CHAT_DELETE:
+        data_.confirm_delete = i;
+        break;
+      case CHAT_DELETE_NO:
+        data_.confirm_delete = -1;
+        break;
+      case CHAT_DELETE_YES: {
+        data_.confirm_delete = -1;
+        ChatData& c = data_.chats[i];
+        if (job_ && job_->chat_uid == c.uid) job_->cancel = true;  // la respuesta que venía ya no tiene dónde ir
+        if (c.uid == edit_chat_uid_) cancel_edit();
+        if (c.id && !demo_) chats_.remove(c.id);
+        bool was_active = c.uid == active_uid;
+        data_.chats.erase(data_.chats.begin() + i);
+        if (data_.chats.empty()) {
+          ChatData n;
+          n.title = "chat nuevo";
+          n.uid = ++uid_seq_;
+          data_.chats.push_back(std::move(n));
+        }
+        if (was_active) {
+          state_.active_chat = std::min(i, (int)data_.chats.size() - 1);
+          ensure_loaded(state_.active_chat);
+        } else {
+          reselect();
+        }
+        break;
+      }
+    }
+  }
+
+  // Termina de renombrar: con Enter o al salir del campo se guarda; con Esc no.
+  void finish_rename(bool save) {
+    int i = data_.renaming;
+    data_.renaming = -1;
+    if (!save || i < 0 || i >= (int)data_.chats.size()) return;
+    std::string t = trim(data_.chat_title.text());
+    if (t.empty() || t == data_.chats[i].title) return;
+    data_.chats[i].title = t;
+    if (data_.chats[i].id && !demo_) chats_.rename(data_.chats[i].id, t);
   }
 
   void open_chat(int i) {
@@ -557,6 +639,12 @@ class App : public WindowHandler {
       if (e.key == KEY_ESC) return;
     }
 
+    // "¿borrar? sí / no" en un chat: Enter borra, Esc no.
+    if (data_.confirm_delete >= 0 && (e.key == KEY_ENTER || e.key == KEY_ESC)) {
+      chat_action(data_.confirm_delete, e.key == KEY_ENTER ? CHAT_DELETE_YES : CHAT_DELETE_NO);
+      window_invalidate();
+      return;
+    }
     // "¿sacar D:\Flac_Under del índice? Enter / Esc"
     if (!data_.roots_confirm.empty() && (e.key == KEY_ENTER || e.key == KEY_ESC)) {
       confirm_remove_roots(e.key == KEY_ENTER);
@@ -633,6 +721,8 @@ class App : public WindowHandler {
           start_scan();
         } else if (state_.focus == Z_FIELD_NVADD) {
           add_nvidia_model();  // el campo queda con el foco, para agregar otro
+        } else if (state_.focus == Z_FIELD_CHAT) {
+          set_focus(Z_PROMPT);  // al salir del campo se guarda el nombre
         } else {
           set_focus(Z_NONE);
         }
@@ -641,6 +731,9 @@ class App : public WindowHandler {
         if (state_.focus == Z_PROMPT) {
           f->set_text("");
           hist_pos_ = -1;
+        } else if (state_.focus == Z_FIELD_CHAT) {
+          finish_rename(false);
+          set_focus(Z_PROMPT);
         } else {
           set_focus(Z_NONE);
         }
@@ -931,6 +1024,7 @@ class App : public WindowHandler {
       ChatData c;
       c.id = r.id;
       c.title = r.title;
+      c.pinned = r.pinned;
       c.uid = ++uid_seq_;
       c.loaded = false;
       data_.chats.push_back(std::move(c));
@@ -1164,6 +1258,9 @@ class App : public WindowHandler {
 
   void commit_field(int zone) {
     switch (zone) {
+      case Z_FIELD_CHAT:
+        finish_rename(true);
+        return;
       case Z_FIELD_FOLDER:
         if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
         break;

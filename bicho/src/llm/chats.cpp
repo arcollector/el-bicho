@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS chats(
   id INTEGER PRIMARY KEY,
   title TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  pinned INTEGER NOT NULL DEFAULT 0   -- fijado arriba de la lista
 );
 CREATE TABLE IF NOT EXISTS messages(
   id INTEGER PRIMARY KEY,
@@ -105,15 +106,33 @@ bool ChatStore::open(const std::string& db_path, std::string* err) {
       return false;
     }
   }
+  bool has_pinned = false;
+  {
+    Q q(db_.raw(), "PRAGMA table_info(chats)");
+    while (q && q.step_row()) has_pinned = has_pinned || q.col_text(1) == "pinned";
+  }
+  if (!has_pinned && !db_.exec("ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")) {
+    if (err) *err = db_.error();
+    return false;
+  }
   return true;
 }
 
 std::vector<ChatRow> ChatStore::list() {
   std::vector<ChatRow> out;
   if (!db_.is_open()) return out;
-  Q q(db_.raw(), "SELECT id, title, updated_at FROM chats ORDER BY updated_at DESC, id DESC");
-  while (q && q.step_row()) out.push_back({q.col_i64(0), q.col_text(1), q.col_i64(2)});
+  Q q(db_.raw(), "SELECT id, title, updated_at, pinned FROM chats ORDER BY pinned DESC, updated_at DESC, id DESC");
+  while (q && q.step_row()) out.push_back({q.col_i64(0), q.col_text(1), q.col_i64(2), q.col_i64(3) != 0});
   return out;
+}
+
+bool ChatStore::set_pinned(int64_t chat, bool pinned) {
+  if (!db_.is_open()) return false;
+  Q q(db_.raw(), "UPDATE chats SET pinned = ? WHERE id = ?");
+  if (!q) return false;
+  q.i64(1, pinned ? 1 : 0);
+  q.i64(2, chat);
+  return q.run();
 }
 
 int64_t ChatStore::create(const std::string& title) {

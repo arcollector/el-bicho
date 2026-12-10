@@ -12,6 +12,7 @@ struct ChatRow {
   int64_t id = 0;
   std::string title;
   int64_t updated_at = 0;
+  bool pinned = false;
 };
 
 class ChatStore {
@@ -19,7 +20,8 @@ class ChatStore {
   bool open(const std::string& db_path, std::string* err = nullptr);
   bool is_open() const { return db_.is_open(); }
 
-  std::vector<ChatRow> list();                 // el más reciente primero
+  std::vector<ChatRow> list();                 // los fijados primero; después, el más reciente primero
+  bool set_pinned(int64_t chat, bool pinned);
   int64_t create(const std::string& title);    // 0 si falla
   bool rename(int64_t chat, const std::string& title);
   bool remove(int64_t chat);

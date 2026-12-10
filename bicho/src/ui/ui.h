@@ -42,15 +42,20 @@ enum ZoneId {
   Z_FIELD_ROOTS,
   Z_FIELD_NVKEY,
   Z_FIELD_NVADD,   // "+ escribir nombre del modelo y enter..."
-  Z_FIELD_LAST = Z_FIELD_NVADD,
+  Z_FIELD_CHAT,    // el nombre de un chat, mientras se lo renombra en la columna
+  Z_FIELD_LAST = Z_FIELD_CHAT,
   Z_MODES = 400,         // Z_MODES + 10 * grupo + opción
   Z_NV_DEL = 500,        // Z_NV_DEL + i: la × del modelo i de NVIDIA
   Z_MODEL_OPT = 600,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
   Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
+  Z_CHAT_ACT = 900000,   // Z_CHAT_ACT + CHAT_ACTIONS * chat + acción (fijar / renombrar / borrar / sí, borrar)
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
 };
 
 enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_THEME };
+
+// Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
+enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_ACTIONS };
 
 inline bool is_field_zone(int z) { return z >= Z_PROMPT && z <= Z_FIELD_LAST; }
 
@@ -122,6 +127,7 @@ struct ChatData {
   int64_t id = 0;        // fila en chats (0 = todavía no se guardó)
   int uid = 0;           // identificador mientras la ventana está abierta
   bool loaded = true;    // los mensajes se leen de la base al abrirlo
+  bool pinned = false;   // fijado arriba de la lista
   std::string title;
   Conversation convo;
 };
@@ -130,7 +136,9 @@ struct ChatData {
 // muestra (demo.cpp); más adelante sale de la base de datos y del LLM.
 struct AppData {
   std::vector<ChatData> chats;
-  TextEdit prompt, folder, player_path, ollama_url, roots, nvidia_key, nvidia_add;
+  TextEdit prompt, folder, player_path, ollama_url, roots, nvidia_key, nvidia_add, chat_title;
+  int renaming = -1;        // el chat que se está renombrando en la columna (-1: ninguno)
+  int confirm_delete = -1;  // el chat que pide "¿borrar? sí / no"
   std::string prompt_note;  // arriba a la derecha del prompt: "editando el pedido · esc cancela"
   int scan_mode = 1, player = 0, source = 0;
   std::vector<std::string> nvidia_models;  // la lista de ajustes, con su ×
