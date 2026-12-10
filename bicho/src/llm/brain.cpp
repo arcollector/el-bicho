@@ -27,7 +27,7 @@ constexpr float kSureScore = 0.85f;    // sin LLM, la búsqueda directa solo val
 // y contesta en el idioma del usuario.
 const char* kTools = R"J([
 {"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre, rel_path); albums(id, artist, album, year, genre, label, source, format, nfo_text [the .nfo text that came with the files], track_count, rel_path [the folder]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about it, may be empty]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
-{"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Items: song:<tracks.id> or album:<albums.id> (the whole album).","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"}}},"required":["items"]}}},
+{"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id> (the whole album)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
 {"type":"function","function":{"name":"correct_band","description":"Save a correction the user makes about one of their bands: its genres and/or the country it is from. It stays like that.","parameters":{"type":"object","properties":{"artist":{"type":"string"},"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}},"required":["artist"]}}}
@@ -118,7 +118,7 @@ struct Tools {
   std::string call(const std::string& name, const Json& args) {
     if (std::find(used.begin(), used.end(), name) == used.end()) used.push_back(name);
     if (name == "sql") return sql(args["query"].str());
-    if (name == "play") return play(args["items"]);
+    if (name == "play") return play(args["items"], args["query"].str());
     if (name == "player") return player(args["command"].str());
     if (name == "wikipedia") return wikipedia(args["query"].str(), args["lang"].str());
     if (name == "correct_band")
@@ -217,29 +217,72 @@ struct Tools {
 
   // Una consulta del LLM a bicho.db, de solo lectura: una sola sentencia, que no escriba, con tiempo
   // y filas limitadas. Lo que devuelve es texto: las columnas y las filas.
-  std::string sql(const std::string& q) {
-    if (trim(q).empty()) return "Write the query.";
-    sqlite3* h = nullptr;
+  // bicho.db de solo lectura, con las consultas cortadas a los 5 s. Devuelve el error, o "" si abrió.
+  struct Clock {
+    std::chrono::steady_clock::time_point end;
+  };
+  std::string open_db(sqlite3** h, Clock* clk) {
+    *h = nullptr;
     if (req.db_path.empty() ||
-        sqlite3_open_v2(req.db_path.c_str(), &h, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nullptr) != SQLITE_OK) {
-      if (h) sqlite3_close(h);
+        sqlite3_open_v2(req.db_path.c_str(), h, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nullptr) != SQLITE_OK) {
+      if (*h) sqlite3_close(*h);
+      *h = nullptr;
       return "The database can't be opened now.";
     }
-    sqlite3_busy_timeout(h, 3000);
-    sqlite3_exec(h, "PRAGMA query_only=1", nullptr, nullptr, nullptr);
-    // Una consulta que no termina se corta a los 5 s.
-    struct Clock { std::chrono::steady_clock::time_point end; } clk{std::chrono::steady_clock::now() + std::chrono::seconds(5)};
-    sqlite3_progress_handler(h, 10000, [](void* p) { return std::chrono::steady_clock::now() > ((Clock*)p)->end ? 1 : 0; }, &clk);
-    sqlite3_stmt* st = nullptr;
+    sqlite3_busy_timeout(*h, 3000);
+    sqlite3_exec(*h, "PRAGMA query_only=1", nullptr, nullptr, nullptr);
+    clk->end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    sqlite3_progress_handler(*h, 10000, [](void* p) { return std::chrono::steady_clock::now() > ((Clock*)p)->end ? 1 : 0; }, clk);
+    return "";
+  }
+
+  // Prepara una sola sentencia de lectura. Devuelve el error, o "" con `st` listo.
+  static std::string prepare(sqlite3* h, const std::string& q, sqlite3_stmt** st) {
     const char* tail = nullptr;
-    std::string out;
-    if (sqlite3_prepare_v2(h, q.c_str(), (int)q.size(), &st, &tail) != SQLITE_OK || !st) {
-      out = std::string("SQL error: ") + sqlite3_errmsg(h);
-    } else if (tail && !trim(tail).empty() && trim(tail) != ";") {
-      out = "Only one statement at a time.";
-    } else if (!sqlite3_stmt_readonly(st)) {
-      out = "Only SELECT: the database is read-only for you.";
-    } else {
+    *st = nullptr;
+    std::string err;
+    if (sqlite3_prepare_v2(h, q.c_str(), (int)q.size(), st, &tail) != SQLITE_OK || !*st)
+      err = std::string("SQL error: ") + sqlite3_errmsg(h);
+    else if (tail && !trim(tail).empty() && trim(tail) != ";")
+      err = "Only one statement at a time.";
+    else if (!sqlite3_stmt_readonly(*st))
+      err = "Only SELECT: the database is read-only for you.";
+    if (!err.empty() && *st) {
+      sqlite3_finalize(*st);
+      *st = nullptr;
+    }
+    return err;
+  }
+
+  // Los tracks.id de la primera columna de una consulta, en orden. Devuelve el error, o "".
+  std::string query_ids(const std::string& q, std::vector<int64_t>& ids) {
+    if (trim(q).empty()) return "Write the query.";
+    sqlite3* h;
+    Clock clk;
+    std::string err = open_db(&h, &clk);
+    if (!err.empty()) return err;
+    sqlite3_stmt* st = nullptr;
+    err = prepare(h, q, &st);
+    if (err.empty()) {
+      int rc;
+      while ((rc = sqlite3_step(st)) == SQLITE_ROW && ids.size() < 20000)
+        if (sqlite3_column_type(st, 0) == SQLITE_INTEGER) ids.push_back(sqlite3_column_int64(st, 0));
+      if (rc != SQLITE_ROW && rc != SQLITE_DONE) err = std::string("SQL error: ") + sqlite3_errmsg(h);
+      sqlite3_finalize(st);
+    }
+    sqlite3_close(h);
+    return err;
+  }
+
+  std::string sql(const std::string& q) {
+    if (trim(q).empty()) return "Write the query.";
+    sqlite3* h;
+    Clock clk;
+    std::string out = open_db(&h, &clk);
+    if (!out.empty()) return out;
+    sqlite3_stmt* st = nullptr;
+    out = prepare(h, q, &st);
+    if (out.empty()) {
       const int kMaxRows = 200;
       const size_t kMaxChars = 16000;
       int cols = sqlite3_column_count(st), rows = 0;
@@ -265,7 +308,7 @@ struct Tools {
         ++rows;
       }
       if (rc != SQLITE_ROW && rc != SQLITE_DONE) out += std::string("SQL error: ") + sqlite3_errmsg(h) + "\n";
-      if (more) out += "(more rows than shown: narrow the query or add LIMIT)";
+      if (more) out += "(more rows than shown: narrow the query, or give it to play as query to play them)";
       else out += "(" + std::to_string(rows) + (rows == 1 ? " row)" : " rows)");
       // El LIMIT lo pone el modelo: se le dice cuánto dejó afuera, para que se lo diga al usuario.
       if (!more && rc == SQLITE_DONE) {
@@ -280,7 +323,7 @@ struct Tools {
     return out;
   }
 
-  std::string play(const Json& items) {
+  std::string play(const Json& items, const std::string& query) {
     std::vector<int> tracks;
     std::set<int> seen_t;
     std::set<std::string> seen_k;  // el mismo tema en dos carpetas (flac y mp3) suena una vez
@@ -296,6 +339,16 @@ struct Tools {
       std::string k = tr.title.empty() ? tr.rel_path : norm_name(track_artist(lib, t)) + "|" + norm_name(tr.title);
       if (seen_k.insert(k).second) tracks.push_back(t);
     };
+    size_t from_query = 0;
+    if (!trim(query).empty()) {
+      std::vector<int64_t> ids;
+      std::string err = query_ids(query, ids);
+      if (!err.empty()) return "Nothing was played: " + err;
+      from_query = ids.size();
+      for (int64_t id : ids)
+        if (lib.track_index(id) >= 0) add(lib.track_index(id));
+      if (ids.empty()) return "Nothing was played: the query gave no rows.";
+    }
     for (size_t i = 0; i < items.size(); ++i) {
       std::string it = items[i].str();
       int64_t n;
@@ -307,7 +360,10 @@ struct Tools {
         bad.push_back(it);
       }
     }
-    if (tracks.empty()) return "Nothing was played: " + (bad.empty() ? std::string("no items") : "unknown item " + bad[0]) + ".";
+    if (tracks.empty())
+      return "Nothing was played: " +
+             (from_query ? std::string("the query's first column is not tracks.id")
+                         : bad.empty() ? std::string("no items") : "unknown item " + bad[0]) + ".";
     playing = tracks;
     played = true;
     std::string out = "Now playing " + std::to_string(tracks.size()) + (tracks.size() == 1 ? " song" : " songs") + ":";
