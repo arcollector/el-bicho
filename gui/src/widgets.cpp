@@ -1,0 +1,120 @@
+#include "gui/widgets.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+
+int Zones::hit(int x, int y) const {
+  for (auto it = list_.rbegin(); it != list_.rend(); ++it)
+    if (it->r.contains(x, y)) return it->id;
+  return 0;
+}
+
+const Zone* Zones::find(int id) const {
+  for (auto it = list_.rbegin(); it != list_.rend(); ++it)
+    if (it->id == id) return &*it;
+  return nullptr;
+}
+
+void Zones::clip(size_t from, const Rect& view) {
+  for (size_t i = from; i < list_.size();) {
+    Rect& r = list_[i].r;
+    int t = std::max(r.y, view.y), b = std::min(r.bottom(), view.bottom());
+    if (b <= t) {
+      list_.erase(list_.begin() + i);
+      continue;
+    }
+    r = Rect{r.x, t, r.w, b - t};
+    ++i;
+  }
+}
+
+float Gui::text(const TextStyle& s, float x, float top, std::string_view t, Color c, float op) {
+  return draw_text(cv, s, x, std::round(baseline_for(s, top)), t, ink(c, op));
+}
+
+float Gui::tracked(const TextStyle& s, float x, float top, std::string_view t, float spacing, Color c) {
+  float tx = x;
+  for (char ch : t) {
+    char up[2] = {(char)std::toupper((unsigned char)ch), 0};
+    tx += text(s, tx, top, up, c) + spacing;
+  }
+  return tx - x;
+}
+
+void Gui::icon_centered(uint32_t cp, const TextStyle& s, const Rect& box, Color c, float op) {
+  // Los íconos son simétricos dentro de su em: centrar el dibujo da lo mismo que centrar la caja.
+  const Glyph& g = s.font->glyph(cp, s.size, 0);
+  if (g.bmp.empty()) return;
+  int gx = box.x + (box.w - g.w + 1) / 2, gy = box.y + (box.h - g.h + 1) / 2;
+  cv.blend_mask(gx, gy, g.bmp.data(), g.w, g.h, g.w, c, op);
+}
+
+void Gui::icon(uint32_t cp, const TextStyle& s, float x, float y, Color c, float op) {
+  int e = (int)std::round(s.size);
+  icon_centered(cp, s, Rect{(int)std::round(x), (int)std::round(y), e, e}, c, op);
+}
+
+float Gui::modes(const TextStyle& s, float x, float baseline, const std::vector<std::string>& items, int active,
+                 bool align_right, int zone_base) {
+  constexpr float kGap = 16;
+  float slash = text_width(s, "/");
+  std::vector<float> w;
+  float total = 0;
+  for (size_t i = 0; i < items.size(); ++i) {
+    w.push_back(text_width(s, items[i]));
+    total += w.back() + (i + 1 < items.size() ? kGap + slash + kGap : 0);
+  }
+  float cx = align_right ? x - total : x;
+  Ink line{th.line, 1.0f, th.text_lut};
+  for (size_t i = 0; i < items.size(); ++i) {
+    bool on = (int)i == active;
+    bool hot = hover == zone_base + (int)i;
+    Color c = on ? th.accent : hot ? th.text : th.text2;
+    draw_text(cv, s, cx, baseline, items[i], Ink{c, 1.0f, th.text_lut});
+    // Subrayado 4 px debajo de la línea base, de 1 px.
+    if (on) cv.fill_rect(Rect{(int)std::round(cx), (int)baseline + 4, (int)std::round(w[i]), 1}, th.accent);
+    // La zona: el alto de la línea más un poco, para que sea fácil de clickear.
+    zones.add(Rect{(int)std::floor(cx) - 2, (int)baseline - 13, (int)std::ceil(w[i]) + 4, 20}, zone_base + (int)i);
+    cx += w[i];
+    if (i + 1 < items.size()) {
+      cx += kGap;
+      draw_text(cv, s, cx, baseline, "/", line);
+      cx += slash + kGap;
+    }
+  }
+  return total;
+}
+
+void Gui::field(TextEdit& f, int zone, float x, float top, float w, bool focused, bool caret_on) {
+  f.set_width(w);
+  f.draw(cv, x, top, th, focused, caret_on);
+  zones.add(Rect{(int)x, (int)top, (int)std::ceil(w), (int)std::ceil(f.height())}, zone);
+}
+
+float Gui::action(const TextStyle& label, const TextStyle& icons, float right, float top, std::string_view t,
+                  uint32_t lead, uint32_t trail, int zone, const Color* color) {
+  bool hot = zone != 0 && hover == zone;
+  float e = std::round(icons.size), gap = 6;
+  float iy = top + std::round((label.line_height - e) / 2);  // el ícono, centrado en la línea
+  float cx = right;
+  if (trail) {
+    cx -= e;
+    icon(trail, icons, cx, iy, th.text2);
+    cx -= gap;
+  }
+  cx -= text_width(label, t);
+  text(label, cx, top, t, color ? *color : hot ? th.accent : th.text);
+  if (lead) {
+    cx -= gap + e;
+    icon(lead, icons, cx, iy, th.accent);
+  }
+  if (zone) zones.add(Rect{(int)cx - 2, (int)top - 2, (int)(right - cx) + 4, 20}, zone);
+  return right - cx;
+}
+
+void Gui::progress(float x, float y, float w, float h, float p) {
+  cv.fill_rect(Rect{(int)x, (int)y, (int)w, (int)h}, th.hover);
+  p = std::min(1.0f, std::max(0.0f, p));
+  if (p > 0) cv.fill_rect(Rect{(int)x, (int)y, std::max(1, (int)std::round(w * p)), (int)h}, th.accent);
+}

@@ -1,0 +1,39 @@
+# gui: los widgets, en su propia librería (gui.dll / libgui.so).
+# Lienzo, fuentes, texto, imágenes, el campo de texto y los widgets. No sabe nada del bicho: sirve
+# para otros programas. Se compila desde la raíz del monorepo o sola (cmake -S gui).
+cmake_minimum_required(VERSION 3.16)
+project(gui C CXX)
+
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 17)
+  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+  set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+add_library(gui SHARED
+  src/stb_impl.cpp
+  src/canvas.cpp
+  src/font.cpp
+  src/text.cpp
+  src/image.cpp
+  src/rich_text.cpp
+  src/textedit.cpp
+  src/widgets.cpp
+)
+# include/gui/*.h es lo que ven los programas. stb va también: la librería exporta sus funciones
+# (leer imágenes, escribir PNG).
+target_include_directories(gui PUBLIC include third_party)
+target_compile_options(gui PRIVATE -Wall -Wextra -Wno-unused-parameter)
+# Lleva su propia libstdc++ adentro (como los .exe) y exporta solo lo suyo.
+if(WIN32)
+  set_target_properties(gui PROPERTIES PREFIX "")  # "gui.dll", no "libgui.dll"
+  target_link_options(gui PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--exclude-libs,ALL)
+else()
+  target_link_options(gui PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL)
+endif()
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+  target_link_options(gui PRIVATE -s)
+endif()

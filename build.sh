@@ -1,6 +1,6 @@
 #!/bin/sh
 # ./build.sh [xp|linux|linux32|linux64|dist-linux|all|assets|xp-exports|shell]   (por defecto: all)
-# Compila dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux (desarrollo);
+# Compila el monorepo (gui/ y bicho/) dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux (desarrollo);
 # dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz.
 set -e
 cd "$(dirname "$0")"
@@ -17,7 +17,7 @@ run() {
 
 XP='cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/xp &&
-    sh tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/sqlite3.dll'
+    sh bicho/tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll'
 LINUX='cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/linux'
 
@@ -27,10 +27,10 @@ linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32
   docker run --rm -v "$(pwd)":/src -w /src quay.io/pypa/manylinux2014_$1 sh -c "
     cmake -S . -B out/linux$2 -DCMAKE_BUILD_TYPE=Release -Wno-deprecated >/dev/null &&
     cmake --build out/linux$2 -j8 &&
-    sh tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so &&
+    sh bicho/tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so &&
     out/linux$2/bicho-cli selftest | tail -1 &&
     rm -rf /tmp/p && mkdir -p /tmp/p/bicho out/dist &&
-    cp out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so /tmp/p/bicho/ &&
+    cp out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so /tmp/p/bicho/ &&
     tar -C /tmp/p -czf out/dist/bicho-linux$2.tar.gz bicho && echo out/dist/bicho-linux$2.tar.gz"
 }
 
@@ -41,18 +41,18 @@ case "$TARGET" in
   linux32) linux_old i686 32 ;;
   dist-linux) linux_old x86_64 64 && linux_old i686 32 ;;
   all)    run "$XP && $LINUX" ;;
-  assets) run "python3 tools/prep_assets.py" ;;
+  assets) run "python3 bicho/tools/prep_assets.py" ;;
   xp-exports)
-    # Listas de funciones que exportan las DLLs de XP (ver tools/xp_dlls/README.md).
-    run 'mkdir -p tools/xp_exports && for f in tools/xp_dlls/*.dll tools/xp_dlls/*.DLL; do
+    # Listas de funciones que exportan las DLLs de XP (ver bicho/tools/xp_dlls/README.md).
+    run 'mkdir -p bicho/tools/xp_exports && for f in bicho/tools/xp_dlls/*.dll bicho/tools/xp_dlls/*.DLL; do
            [ -f "$f" ] || continue
            n=$(basename "$f" | tr A-Z a-z); n=${n%.dll}
-           i686-w64-mingw32-objdump -p "$f" | awk "/\[Ordinal\/Name Pointer\] Table/{t=1;next} t && /^\t\[/{print \$NF} t && /^$/{t=0}" | sort -u > tools/xp_exports/$n.txt
-           echo "$n: $(wc -l < tools/xp_exports/$n.txt) funciones"
+           i686-w64-mingw32-objdump -p "$f" | awk "/\[Ordinal\/Name Pointer\] Table/{t=1;next} t && /^\t\[/{print \$NF} t && /^$/{t=0}" | sort -u > bicho/tools/xp_exports/$n.txt
+           echo "$n: $(wc -l < bicho/tools/xp_exports/$n.txt) funciones"
          done' ;;
-  test-x11) run "LANG=C.UTF-8 sh tools/test_x11.sh" ;;
+  test-x11) run "LANG=C.UTF-8 sh bicho/tools/test_x11.sh" ;;
   # Corre en el host, no en Docker: maneja la VM de VirtualBox con XP (ver tools/test_xp.ps1).
-  test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/test_xp.ps1 ;;
+  test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File bicho/tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
   shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
   *) echo "uso: $0 [xp|linux|linux32|linux64|dist-linux|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;

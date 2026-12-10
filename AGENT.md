@@ -1,5 +1,16 @@
 # Para los agentes que trabajan en este repo
 
+Es un monorepo: cada carpeta de la raíz es un proyecto.
+
+| Carpeta | Qué es |
+|---|---|
+| `gui/` | Los widgets: lienzo, fuentes, texto, imágenes, campo de texto, botones, pestañas, barra de progreso, zonas clickeables. Es una librería compartida (`gui.dll` / `libgui.so`) y no sabe nada del bicho. Los colores le llegan en un `Theme`, las fuentes en `TextStyle` y los íconos como códigos de carácter. La idea es reusarla en otros programas. Headers en `gui/include/gui/`. |
+| `bicho/` | El Bicho Musical: el programa, sus assets, tests, herramientas y `plan.md` (el plan y las decisiones). |
+
+En la raíz quedan las cosas de todos: `CMakeLists.txt` (compila los dos proyectos), `build.sh`, `docker/` (la imagen de compilación) y `cmake/` (el toolchain de XP).
+
+`gui/` nunca incluye nada de `bicho/`. El bicho usa `gui` como cualquier otro programa.
+
 ## Commits
 
 - Autor: Claude.
@@ -19,12 +30,14 @@
 
 ## Compilar y probar
 
-En Docker (imagen `bicho-build`). Antes de compilar hay que cerrar `bicho.exe`, si está abierto (`taskkill /F /IM bicho.exe`): si no, no se puede escribir el `.exe`.
+En Docker (imagen `bicho-build`), desde la raíz. Antes de compilar hay que cerrar `bicho.exe`, si está abierto (`taskkill /F /IM bicho.exe`): si no, no se puede escribir el `.exe`.
 
 ```
 MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/src" -w /src bicho-build sh -c "cmake --build out/linux; cmake --build out/xp"
-sh tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/sqlite3.dll
+sh bicho/tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll
 HOME=/tmp out/linux/bicho-cli selftest      # la última línea tiene que ser "ok"
 ```
 
-El plan y las decisiones están en `plan.md`.
+O `./build.sh` (ver las opciones adentro). `gui` también se compila sola: `cmake -S gui -B out/gui`.
+
+Todo lo compilado queda junto en `out/xp` y `out/linux` (los intermedios de cada proyecto, en `_gui` y `_bicho`). Los .exe van con dos DLL al lado: `gui.dll` y `sqlite3.dll`; en Linux, `libgui.so` y `libsqlite3.so`.

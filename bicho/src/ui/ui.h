@@ -1,0 +1,187 @@
+#pragma once
+#include <string>
+#include <vector>
+
+#include "gui/canvas.h"
+#include "ui/conversation.h"
+#include "gui/font.h"
+#include "gui/text.h"
+#include "gui/textedit.h"
+#include "gui/theme.h"
+#include "gui/widgets.h"
+#include "ui/palette.h"
+
+enum class Screen { Chat, Scan, Settings };
+
+// Zonas clickeables del último cuadro dibujado.
+enum ZoneId {
+  Z_NONE = 0,
+  Z_NEW_CHAT,
+  Z_CHAT_0,        // Z_CHAT_0 + i: chat i de la columna (hasta Z_SCAN)
+  Z_SCAN = 100,
+  Z_SETTINGS,
+  Z_PLAY,
+  Z_PAUSE,
+  Z_PREV,          // ⏮ en la barra de reproducción
+  Z_NEXT,          // ⏭
+  Z_LINK,          // texto clickeable genérico
+  Z_SCAN_STATUS,   // "escaneando… 54%" en la barra de reproducción
+  Z_OLLAMA_CHECK,  // "✓ conectado ⟳" en ajustes: probar de nuevo
+  Z_MODEL_PICK,    // "qwen3 4B ⌄" al lado del prompt
+  Z_MODEL_MENU,    // el menú desplegado (fondo: los clics no pasan a lo de abajo)
+  Z_SETTINGS_VIEW, // el contenido de ajustes (rueda)
+  Z_SCAN_GO,       // "✓ escaneado ⟳" a la derecha del folder: escanear (de nuevo)
+  Z_TAG_GO,        // "etiquetar ⟳" en la sección de las bandas: arrancar el etiquetado
+  Z_CONVO = 300,   // la conversación (selección, links, rueda)
+  Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
+  Z_FIELD_FOLDER,
+  Z_FIELD_PLAYER,
+  Z_FIELD_OLLAMA,
+  Z_FIELD_ROOTS,
+  Z_FIELD_NVKEY,
+  Z_FIELD_NVADD,   // "+ escribir nombre del modelo y enter..."
+  Z_FIELD_LAST = Z_FIELD_NVADD,
+  Z_MODES = 400,         // Z_MODES + 10 * grupo + opción
+  Z_NV_DEL = 500,        // Z_NV_DEL + i: la × del modelo i de NVIDIA
+  Z_MODEL_OPT = 600,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
+  Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
+  Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
+};
+
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_THEME };
+
+inline bool is_field_zone(int z) { return z >= Z_PROMPT && z <= Z_FIELD_LAST; }
+
+// Lo que muestra la pantalla de escanear (lo arma la ventana a partir del escáner).
+struct ScanLine {
+  enum Kind { Ok, Err, Busy } kind = Ok;
+  std::string text;
+};
+struct ScanView {
+  bool scanning = false;        // a la derecha del folder: "escaneando…", o "✓ escaneado ⟳" / "escanear ⟳"
+  bool indexed = false;         // hay algo en el índice
+  // Sección 1: los archivos.
+  std::string title = "archivos";  // "escaneando archivos"
+  float progress = 0;           // 0..1
+  std::string counters;         // "1.842 / 3.412 carpetas · 28.410 temas · 612 .nfo"
+  bool counters_error = false;  // el texto de arriba es un error (color Error)
+  std::string percent;          // "54%"
+  std::string current;          // archivo que se está leyendo
+  std::vector<ScanLine> log;
+  std::string bar;              // "escaneando… 54%" en la barra de reproducción; vacío si no escanea
+  // Sección 2: la info de las bandas (Discogs y el LLM, al terminar el escaneo). Vacía = no se muestra.
+  std::string band_title;       // "buscando info de las bandas"
+  float band_progress = 0;
+  std::string band_percent, band_counters, band_current;  // "54%", "1.204 / 2.230 bandas · wikidata", "... Nasum"
+  bool band_error = false;      // band_counters es un error
+  // A la derecha del título, sin nada corriendo: "etiquetar ⟳" si falta alguna, "✓ etiquetado" si no.
+  bool band_busy = false, band_pending = false;
+};
+
+// Lo que suena, para la barra de reproducción.
+struct NowView {
+  std::string title;   // "Artista — Disco"; vacío = nada sonando
+  std::string time;    // "02:14"
+  Image cover;         // 42x42 (se dibuja como CD), o vacía si el disco no tiene tapa
+  bool playing = false;  // el CD gira solo mientras suena
+  float angle = 0;       // giro del CD, en radianes
+};
+
+enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_COUNT };
+
+// El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA) como un <optgroup>.
+struct ModelItem {
+  std::string choice;      // "ollama:qwen3-4b:latest"; vacío = renglón informativo (no se elige)
+  std::string name, size;  // "qwen3", "4B"
+};
+struct ModelGroup {
+  std::string title;       // "ollama"
+  std::vector<ModelItem> items;
+};
+struct ModelPicker {
+  std::vector<ModelGroup> groups;
+  std::string choice;      // el elegido
+  std::string label;       // lo que dice el botón: "qwen3 4B"
+  std::string warn;        // sobre el prompt si el modelo es chico: "modelo chico: …"
+  bool open = false;
+  int hot = -1;            // opción resaltada (índice plano entre todas las opciones)
+  float scroll = 0;        // si el menú no entra arriba del prompt
+  bool follow = false;     // en el próximo cuadro, scroll hasta que se vea la opción resaltada
+  int count() const;
+  const ModelItem* item(int flat) const;
+};
+
+// Estado de la prueba de conexión con Ollama, para "✓ conectado ⟳".
+enum class Probe { None, Checking, Ok, Error };
+
+struct ChatData {
+  int64_t id = 0;        // fila en chats (0 = todavía no se guardó)
+  int uid = 0;           // identificador mientras la ventana está abierta
+  bool loaded = true;    // los mensajes se leen de la base al abrirlo
+  std::string title;
+  Conversation convo;
+};
+
+// Lo que el usuario ve y edita: chats, campos y opciones. En la fase 2 se llena con datos de
+// muestra (demo.cpp); más adelante sale de la base de datos y del LLM.
+struct AppData {
+  std::vector<ChatData> chats;
+  TextEdit prompt, folder, player_path, ollama_url, roots, nvidia_key, nvidia_add;
+  std::string prompt_note;  // arriba a la derecha del prompt: "editando el pedido · esc cancela"
+  int scan_mode = 1, player = 0, source = 0;
+  std::vector<std::string> nvidia_models;  // la lista de ajustes, con su ×
+  std::string server;                      // "server:" de la fuente (jellyfin...: todavía no)
+  Probe ollama = Probe::None;
+  ModelPicker models;
+  float settings_scroll = 0;               // ajustes no entra en 800x600
+  ScanView scan;
+  NowView now;
+  std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes
+  std::string roots_confirm;           // "¿sacar D:lac_under del índice? enter / esc"
+
+  TextEdit* field(int zone);
+};
+
+// Estado de la ventana que afecta cómo se dibuja.
+struct UiState {
+  Screen screen = Screen::Chat;
+  bool dark = false;
+  int hover = Z_NONE;     // zona bajo el mouse
+  int active_chat = 0;
+  int focus = Z_PROMPT;   // campo con el teclado, o Z_CONVO, o Z_NONE
+  bool caret_on = true;   // parpadeo
+};
+
+// Fuentes, estilos, imágenes y zonas. Se crea una vez por ventana.
+class Ui {
+ public:
+  bool init();
+
+  const Theme& theme(const UiState& s) const { return s.dark ? theme_dark() : theme_light(); }
+
+  // Dibuja la ventana entera en `cv` según `s` y recalcula las zonas.
+  void draw(Canvas& cv, const UiState& s, AppData& data);
+
+  // Zona en (x, y) del último cuadro, o Z_NONE.
+  int hit(int x, int y) const { return zones_.hit(x, y); }
+  const Zone* zone(int id) const { return zones_.find(id); }
+  const std::vector<Zone>& zones() const { return zones_.all(); }
+
+
+  // DM Sans: una instancia por token, con el tamaño óptico de ese tamaño (como el navegador).
+  Font dm_12, dm_12_medium, dm_12_bold, dm_14, dm_14_bold, dm_16, dm_16_bold, dm_18_bold, mono, mono_bold, icons, icons_600, icons_700;
+  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_md,
+      icon_14, icon_12, icon_15,
+      icon_15_semibold,  // botones de la barra (text-title-md: peso 600)
+      icon_14_bold;      // "+" de "nuevo chat" (font-bold)
+  Image cover42;  // tapa de mentira (demo y discos sin tapa)
+
+  // Usado por las pantallas mientras dibujan.
+  void add_zone(const Rect& r, int id) { zones_.add(r, id); }
+  Zones zones_;
+};
+
+// Datos de muestra: el chat del mock, uno con formato y links, y uno con 300 mensajes.
+void demo_fill(AppData& d, const Ui& ui);
+// Estilos de los campos de texto (prompt y ajustes), sin contenido. demo_fill ya lo llama.
+void ui_fields_init(AppData& d, const Ui& ui);

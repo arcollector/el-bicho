@@ -1,0 +1,59 @@
+#pragma once
+// El cerebro: el pedido del usuario → respuesta del bicho, temas que suenan y órdenes al reproductor.
+// El LLM recibe el pedido, lo anterior del chat y herramientas (buscar en la colección, ver un disco,
+// poner temas, manejar el reproductor) y decide solo qué usar: el programa ejecuta y le devuelve los
+// resultados hasta que contesta. Nunca ve la colección entera, y solo suena lo que existe en el índice.
+// Si no hay LLM o falla, se usa la búsqueda directa de la fase 4.
+#include <atomic>
+#include <string>
+#include <vector>
+
+#include "llm/client.h"
+#include "play/dj.h"
+#include "play/player.h"
+#include "scan/library.h"
+#include "scan/search.h"
+
+struct BrainRequest {
+  std::string text;                     // el pedido
+  std::vector<LlmMsg> history;          // lo anterior del chat, del más viejo al más nuevo: "user", "assistant" y "played" (los archivos de la lista que puso, uno por línea, después de su respuesta)
+  std::string now_playing;              // "Icon of Evil — Locust Worship (2011): Locust", o vacío
+  int now_track = -1;                   // el tema que suena en la biblioteca (-1: nada o no está)
+  std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda
+};
+
+// "Icon of Evil — Locust Worship (2011): Locust [Death Metal]": lo que suena, para el LLM.
+std::string now_playing_desc(const Library& lib, int track);
+
+// El .nfo para el LLM: sin dibujos, sin la lista de temas ni los datos técnicos (bitrate, tamaño...).
+std::string nfo_for_llm(const std::string& nfo, size_t max_bytes = 1200);
+
+struct BrainResult {
+  DjAnswer answer;            // text (markup) y la lista de temas
+  std::string mode;           // las herramientas que usó ("search+play"), "chat" sin ninguna, o "search" sin LLM
+  bool used_llm = false;
+  std::string llm_error;      // el LLM falló y se contestó con la búsqueda directa
+  bool cancelled = false;
+  bool library_changed = false;  // corrigió una banda (correct_band): hay que recargar el índice
+  bool has_control = false;
+  PlayerCmd control = PlayerCmd::Play;
+  std::string log;            // cada vuelta con el LLM y cada herramienta, con tiempos (bicho-cli pedir -v)
+  // Sumado de todas las llamadas al LLM del pedido (para "5 tok/s · 824 tokens" debajo de la respuesta).
+  int tokens_in = 0, tokens_out = 0;
+  double gen_ms = 0;
+};
+
+BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se, const BrainRequest& req,
+                         const std::atomic<bool>* cancel = nullptr);
+
+// Wikipedia (herramienta "wikipedia" del chat): una búsqueda trae, en un solo pedido, el comienzo
+// de los artículos que mejor coinciden. La URL y la lectura van aparte para probarlas sin internet.
+std::string wiki_url(const std::string& query, const std::string& lang);
+std::string wiki_parse(const std::string& json, size_t max_chars = 1500);
+
+// Saca los links que no van: [X](bicho:artista/Y) con Y fuera del índice, y cualquier otro link.
+std::string brain_clean_links(const std::string& markup, const Searcher& se);
+
+// URL de un artista para los links (espacios y paréntesis van como %XX) y la vuelta.
+std::string artist_url(const std::string& name);
+std::string url_unescape(const std::string& s);
