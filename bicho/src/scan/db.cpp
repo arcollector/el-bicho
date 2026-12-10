@@ -122,6 +122,8 @@ bool Db::open(const std::string& path, std::string* err) {
   // "Varios" lo inventaba el escáner (carpetas "VA-..." y compilados): esos discos se vuelven a leer
   // en el próximo escaneo, con lo que digan la carpeta y los tags.
   exec("UPDATE albums SET folder_mtime = 0 WHERE artist = 'Varios'");
+  if (meta("scan_v") != std::to_string(kScanVersion) && exec("UPDATE albums SET folder_mtime = 0"))
+    set_meta("scan_v", std::to_string(kScanVersion));
   fill_track_artists();
   return true;
 }

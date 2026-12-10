@@ -1,6 +1,7 @@
 #include "scan/tags.h"
 
 #include <fileref.h>
+#include <tfile.h>
 #include <tag.h>
 #include <tpropertymap.h>
 
@@ -29,7 +30,58 @@ std::string first(const TagLib::PropertyMap& p, const char* key) {
   return s8(it->second.front());
 }
 
+// El bloque Lyrics3v2 del final del archivo (sin el tamaño ni "LYRICS200"), o vacío si no hay.
+std::string lyrics3_block(TagLib::File* f) {
+  if (!f || !f->isOpen()) return "";
+  long len = (long)f->length();
+  if (len < 128 + 15 + 11) return "";
+  f->seek(len - 128 - 15);
+  TagLib::ByteVector end = f->readBlock(15 + 3);
+  if (end.size() != 18 || end.mid(6, 9) != "LYRICS200" || end.mid(15, 3) != "TAG") return "";
+  long size = 0;
+  for (int i = 0; i < 6; ++i) {
+    char c = end[i];
+    if (c < '0' || c > '9') return "";
+    size = size * 10 + (c - '0');
+  }
+  if (size < 11 || size > (1 << 20) || size > len - 128 - 15) return "";
+  f->seek(len - 128 - 15 - size);
+  TagLib::ByteVector b = f->readBlock((size_t)size);
+  if ((long)b.size() != size || !b.startsWith("LYRICSBEGIN")) return "";
+  return std::string(b.data(), b.size());
+}
+
 }  // namespace
+
+void apply_lyrics3(const std::string& block, FileTags& t) {
+  if (block.compare(0, 11, "LYRICSBEGIN") != 0) return;
+  size_t p = 11;
+  while (p + 8 <= block.size()) {
+    std::string id = block.substr(p, 3);
+    size_t n = 0;
+    for (size_t i = p + 3; i < p + 8; ++i) {
+      if (block[i] < '0' || block[i] > '9') return;
+      n = n * 10 + (size_t)(block[i] - '0');
+    }
+    p += 8;
+    if (p + n > block.size()) return;
+    // Latin-1 → UTF-8.
+    std::string v;
+    for (size_t i = p; i < p + n; ++i) {
+      unsigned char c = (unsigned char)block[i];
+      if (c < 0x80) v += (char)c;
+      else {
+        v += (char)(0xC0 | (c >> 6));
+        v += (char)(0x80 | (c & 0x3F));
+      }
+    }
+    v = trim(v);
+    p += n;
+    std::string* dst = id == "ETT" ? &t.title : id == "EAR" ? &t.artist : id == "EAL" ? &t.album : nullptr;
+    if (!dst || v.empty()) continue;
+    if (dst->empty() || lower_ascii(v).compare(0, dst->size(), lower_ascii(*dst)) == 0) *dst = v;
+  }
+}
 
 std::string audio_format(const std::string& name) {
   size_t dot = name.rfind('.');
@@ -72,6 +124,7 @@ FileTags read_tags(const std::string& path) {
       t.disc = leading_int(first(p, "DISCNUMBER"));
       if (t.year < 1900 || t.year > 2099) t.year = 0;
     }
+    apply_lyrics3(lyrics3_block(f.file()), t);
   } catch (...) {
     t = FileTags();
   }

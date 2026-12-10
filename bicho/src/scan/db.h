@@ -91,6 +91,10 @@ class Db {
   //   2: el género del tag y del .nfo es solo una pista; el subgénero que el LLM conoce manda.
   //   3: Discogs en lugar de Wikidata.
   static constexpr int kTagVersion = 4;
+  // Versión de lo que lee el escáner (meta "scan_v"): al subirla, el próximo escaneo vuelve a leer
+  // todos los discos.
+  //   2: los títulos largos del bloque Lyrics3v2 de los mp3 viejos.
+  static constexpr int kScanVersion = 2;
 
   // Fase 7. Las bandas sin etiquetar (y sin corregir a mano) que tienen discos.
   std::vector<ArtistToTag> artists_to_tag();

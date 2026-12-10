@@ -27,6 +27,7 @@
 #include "scan/sample.h"
 #include "scan/scanner.h"
 #include "scan/search.h"
+#include "scan/tags.h"
 #include "play/dj.h"
 #include "play/player.h"
 #include "llm/brain.h"
@@ -214,6 +215,17 @@ std::vector<AlbumInfo> load_albums(const std::string& db_path) {
 
 void selftest_scan() {
   // Texto.
+  {
+    // Lyrics3v2: el título extendido reemplaza al ID3v1 cortado en 30 letras; el artista distinto, no.
+    FileTags lt;
+    lt.title = "Concerto For Sonic Circles (Mi";
+    lt.artist = "Lost Treasures";
+    apply_lyrics3("LYRICSBEGININD0000200ETT00047Concerto For Sonic Circles (Mixed By Dj Tiesto)EAR00003Otr"
+                  "EAL00004Caf\xE9", lt);
+    expect(lt.title == "Concerto For Sonic Circles (Mixed By Dj Tiesto)", "lyrics3 título", lt.title);
+    expect(lt.artist == "Lost Treasures", "lyrics3 artista distinto", lt.artist);
+    expect(lt.album == "Caf\xC3\xA9", "lyrics3 latin-1", lt.album);
+  }
   expect(norm_name("The Screams Of Widow's Son") == "screams of widows son", "norm_name the/apóstrofo",
          norm_name("The Screams Of Widow's Son"));
   expect(norm_name("Mot\xC3\xB6rhead") == "motorhead", "norm_name acentos", norm_name("Mot\xC3\xB6rhead"));
@@ -463,7 +475,7 @@ void selftest_scan() {
            derr + " " + std::to_string(dp.masters) + " discos, " + std::to_string(dp.matched) + " coincidencias");
     d.exec("DELETE FROM discogs");
     d.exec("UPDATE artists SET dg_at = NULL");
-    d.exec("DELETE FROM meta");
+    d.exec("DELETE FROM meta WHERE key = 'discogs_dump'");
     remove_file(gzp);
   }
   {
