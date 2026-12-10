@@ -76,18 +76,16 @@ add_dependencies(bicho_core bicho_version)
 if(WIN32)
   enable_language(RC)
   set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${PROJECT_SOURCE_DIR} -I${CMAKE_CURRENT_BINARY_DIR}")
-  target_sources(bicho_core PRIVATE src/os/win32/window_win32.cpp src/os/win32/fs_win32.cpp src/os/win32/process_win32.cpp)
+  target_sources(bicho_core PRIVATE src/os/win32/fs_win32.cpp src/os/win32/process_win32.cpp)
   target_link_libraries(bicho_core PUBLIC gdi32 user32 shell32)
   set(GUI_RC src/app/bicho.rc)
   # El .rc incluye el ícono: si cambia el .ico hay que recompilarlo.
   set_source_files_properties(src/app/bicho.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/gen/bicho.ico;${VERSION_RC_H}")
 else()
-  find_package(X11 REQUIRED)
-  target_sources(bicho_core PRIVATE src/os/posix/window_x11.cpp src/os/posix/fs_posix.cpp src/os/posix/process_posix.cpp)
-  target_link_libraries(bicho_core PUBLIC X11::X11)
+  target_sources(bicho_core PRIVATE src/os/posix/fs_posix.cpp src/os/posix/process_posix.cpp)
   set(GUI_RC "")
-  # libstdc++ estático: el binario corre en distros con otra versión de g++.
-  # --as-needed: bicho-cli no pide libX11 aunque bicho_core la traiga (anda en servidores sin X).
+  # libstdc++ estático: el binario corre en distros con otra versión de g++. libX11 no se enlaza:
+  # la carga gui al abrir la ventana.
   add_link_options(-static-libstdc++ -static-libgcc -Wl,--as-needed)
 endif()
 

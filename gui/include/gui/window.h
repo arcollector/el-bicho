@@ -6,7 +6,8 @@
 #include "gui/keys.h"
 
 // Ventana con el marco nativo del sistema (título, minimizar, maximizar, cerrar); adentro dibuja el programa.
-// Una implementación por sistema: win32/window_win32.cpp (XP) y posix/window_x11.cpp (Linux).
+// Una implementación por sistema: window_win32.cpp (XP en adelante) y window_x11.cpp (Linux). En Linux
+// libX11 se carga recién al abrir la ventana: un programa que no abre ninguna anda sin escritorio.
 
 struct WinEvent {
   enum Type {
@@ -39,8 +40,16 @@ class WindowHandler {
   virtual const Canvas& on_paint(int w, int h) = 0;
 };
 
-// Abre la ventana y procesa eventos hasta que se cierre. Devuelve el código de salida.
-int window_run(WindowHandler* handler, int w, int h, const char* title_utf8);
+struct WindowSpec {
+  int w = 800, h = 600;        // el área de adentro (el marco del sistema va aparte)
+  int min_w = 0, min_h = 0;    // tamaño mínimo del área de adentro
+  std::string title;           // UTF-8
+  std::string app_id = "gui";  // clase de la ventana: WM_CLASS en X11, la clase de Win32
+};
+
+// Abre la ventana y procesa eventos hasta que se cierre. Devuelve el código de salida; en Linux, 1
+// si no hay pantalla o no está libX11 (`error` dice cuál).
+int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* error = nullptr);
 
 void window_invalidate();       // pedir que se redibuje
 void window_close();
@@ -61,5 +70,3 @@ void clipboard_request();
 // Abre un link externo en el navegador.
 void open_url(const std::string& url);
 
-// Tamaño mínimo del área de adentro (el mock no entra en menos). El marco del sistema va aparte.
-constexpr int kWindowMinW = 760, kWindowMinH = 484;

@@ -39,7 +39,6 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 
 ## gui
 
-- [ ] **La ventana adentro de la librería** (hoy en `bicho/src/os/`): separarla en su propia librería, o que cargue libX11 recién al abrir una ventana, así los programas de consola siguen andando en Linux sin pantalla.
 - [ ] **Widgets para un IDE:** barra de menú, barras de scroll, divisores entre paneles, lista con selección, editor de código.
 - [ ] **Windows 3.1 (16 bits)** para el IDE con IA (mínimo: Windows 3.11 para Trabajo en Grupo):
   - [ ] Reescribir en un C++ que compile con Open Watcom 2.0, MinGW y gcc: sin STL pesada, sin excepciones ni RTTI.

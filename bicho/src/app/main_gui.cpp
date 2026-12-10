@@ -12,7 +12,7 @@
 #include "core/version.h"
 #include "core/strutil.h"
 #include "os/fs.h"
-#include "os/window.h"
+#include "gui/window.h"
 #include "scan/db.h"
 #include "scan/scanner.h"
 #include "scan/cover.h"
@@ -1655,7 +1655,18 @@ int run(int argc, char** argv) {
   if (!app.init(demo)) return 3;
   for (const std::string& a : args)
     if (a == "--escanear") app.open_scan();
-  return window_run(&app, 1000, 700, "El Bicho Musical");
+  // El mock no entra en menos de 760x484.
+  WindowSpec spec;
+  spec.w = 1000;
+  spec.h = 700;
+  spec.min_w = 760;
+  spec.min_h = 484;
+  spec.title = "El Bicho Musical";
+  spec.app_id = "bicho";
+  std::string err;
+  int rc = window_run(&app, spec, &err);
+  if (!err.empty()) std::fprintf(stderr, "bicho: %s\n", err.c_str());
+  return rc;
 }
 
 }  // namespace

@@ -139,15 +139,15 @@ d1=$(disc); sleep 0.4; d2=$(disc)
 check "el CD gira mientras suena" "$([ "$d1" != "$d2" ] && echo si || echo no)" "si"
 # Barra (ventana de 1000): ⏮ ▶ ⏸ ⏭ de 23 de ancho, separados por 4, el último pegado al borde derecho de
 # la columna de 672 (x = 836); centrados en y = 32.
-mv_to 797 32; xdotool click 1  # pausa
+mv_to 632 32; xdotool click 1  # pausa
 sleep 0.5
 check "pausa desde la barra" "$(cat $FAKE_AUD/st)" "paused"
 sleep 1.2  # el monitor pregunta una vez por segundo
 d1=$(disc); sleep 0.4; d2=$(disc)
 check "el CD se queda quieto en pausa" "$([ "$d1" = "$d2" ] && echo si || echo no)" "si"
-mv_to 824 32; xdotool click 1  # siguiente
+mv_to 659 32; xdotool click 1  # siguiente
 sleep 0.3
-mv_to 743 32; xdotool click 1  # anterior
+mv_to 578 32; xdotool click 1  # anterior
 sleep 0.5
 check "siguiente y anterior" "$(tr '\n' ' ' < $FAKE_AUD/saltos 2>/dev/null)" "playlist-advance playlist-reverse "
 kill $APP; wait $APP 2>/dev/null

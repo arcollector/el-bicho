@@ -1,5 +1,5 @@
 # gui: los widgets, en su propia librería (gui.dll / libgui.so).
-# Lienzo, fuentes, texto, imágenes, el campo de texto y los widgets. No sabe nada del bicho: sirve
+# Lienzo, fuentes, texto, imágenes, el campo de texto, los widgets y la ventana. No sabe nada del bicho: sirve
 # para otros programas. Se compila desde la raíz del monorepo o sola (cmake -S gui).
 cmake_minimum_required(VERSION 3.16)
 project(gui C CXX)
@@ -23,6 +23,17 @@ add_library(gui SHARED
   src/textedit.cpp
   src/widgets.cpp
 )
+# La ventana: Win32 en Windows; X11 en Linux, cargada con dlopen al abrir la ventana (libgui.so no
+# pide libX11: solo hacen falta sus headers para compilar).
+if(WIN32)
+  target_sources(gui PRIVATE src/window_win32.cpp)
+  target_link_libraries(gui PRIVATE gdi32 user32 shell32)
+else()
+  find_package(X11 REQUIRED)
+  target_sources(gui PRIVATE src/window_x11.cpp)
+  target_include_directories(gui PRIVATE ${X11_INCLUDE_DIR})
+  target_link_libraries(gui PRIVATE ${CMAKE_DL_LIBS})
+endif()
 # include/gui/*.h es lo que ven los programas. stb va también: la librería exporta sus funciones
 # (leer imágenes, escribir PNG).
 target_include_directories(gui PUBLIC include third_party)

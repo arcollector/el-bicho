@@ -1,9 +1,9 @@
 # gui
 
-Librería de widgets propia, sin dependencias del sistema de ventanas. Dibuja todo sobre un lienzo de píxeles: texto con fuentes TrueType, campos de texto editables, botones, pestañas y barras de progreso. Salió de El Bicho Musical ([`../bicho`](../bicho)) para reusarla en otros programas.
+Librería de widgets propia. Dibuja todo sobre un lienzo de píxeles: texto con fuentes TrueType, campos de texto editables, botones, pestañas y barras de progreso. Trae también la ventana (Win32 y X11). Salió de El Bicho Musical ([`../bicho`](../bicho)) para reusarla en otros programas.
 
-- Windows XP o más nuevo: `gui.dll`. Solo importa de `kernel32` y `msvcrt`.
-- Linux: `libgui.so`. Lleva su propia libstdc++ adentro, así que no depende de la versión de g++ instalada.
+- Windows XP o más nuevo: `gui.dll`. Importa de `kernel32`, `msvcrt`, `user32`, `gdi32` y `shell32`.
+- Linux: `libgui.so`. Lleva su propia libstdc++ adentro, así que no depende de la versión de g++ instalada. No pide libX11: la carga recién al abrir una ventana, así un programa de consola que usa la librería para dibujar a imagen anda en una máquina sin pantalla.
 
 ## Qué trae
 
@@ -18,6 +18,7 @@ Librería de widgets propia, sin dependencias del sistema de ventanas. Dibuja to
 | `keys.h` | Teclas y modificadores que la ventana le pasa al campo de texto. |
 | `theme.h` | Roles de color (`Theme`): fondo, texto, acento, error, selección... Los valores los pone el programa. |
 | `widgets.h` | Los widgets y las zonas clickeables (ver abajo). |
+| `window.h` | La ventana con el marco del sistema: eventos de mouse y teclado, timer, cursor, portapapeles, abrir links. `window_run(handler, spec)` la abre y vuelve al cerrarse. |
 
 ## Cómo se usa
 
@@ -62,7 +63,6 @@ Widgets de `Gui` (en `widgets.h`):
 
 ## Lo que no está (todavía)
 
-- **La ventana.** Abrir la ventana, los eventos, el portapapeles y el cursor siguen en el bicho (`bicho/src/os/window.h`, con versiones Win32 y X11). En Linux, meterla acá haría que `libgui.so` pida libX11, y los programas de consola que usan la librería para dibujar a imagen dejarían de andar en máquinas sin pantalla. Para traerla hay que hacer una librería aparte para la ventana, o cargar libX11 recién al abrir una ventana.
 - **Widgets que pide un IDE:** barra de menú, barras de scroll, divisores entre paneles, lista con selección y editor de código.
 - **Windows 3.1 (16 bits).** La idea es usar este framework para un IDE con IA que corra en Windows 3.1 de verdad. El mínimo sería Windows 3.11 para Trabajo en Grupo, en modo 386 mejorado, por el TCP/IP de Microsoft. Para eso hay que reescribirlo:
   - Compilador: Open Watcom 2.0, modelo de memoria "large", que no entiende C++17. El código tiene que ser un C++ austero que compile igual con Open Watcom, MinGW y gcc: sin STL pesada, sin excepciones ni RTTI, con su propio string y arrays.

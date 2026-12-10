@@ -4,6 +4,7 @@
 #include <X11/Xutil.h>
 #include <X11/cursorfont.h>
 #include <X11/keysym.h>
+#include <dlfcn.h>
 #include <spawn.h>
 #include <sys/select.h>
 #include <sys/wait.h>
@@ -17,9 +18,125 @@
 #include <string>
 #include <vector>
 
-#include "os/window.h"
+#include "gui/window.h"
 
 extern char** environ;
+
+// libX11 no se enlaza: se carga con dlopen al abrir la ventana, así libgui.so y los programas de
+// consola que la usan andan en un Linux sin escritorio. Cada función de X que se usa está en la
+// tabla; los #define de abajo hacen que el resto del archivo llame por la tabla sin cambiar nada.
+#define GUI_X11_FUNCS(F) \
+  F(XAllocSizeHints) \
+  F(XChangeProperty) \
+  F(XCloseDisplay) \
+  F(XCloseIM) \
+  F(XConvertSelection) \
+  F(XCreateFontCursor) \
+  F(XCreateGC) \
+  F(XCreateIC) \
+  F(XCreateImage) \
+  F(XCreateSimpleWindow) \
+  F(XDefineCursor) \
+  F(XDestroyIC) \
+  F(XDestroyWindow) \
+  F(XExtendedMaxRequestSize) \
+  F(XFilterEvent) \
+  F(XFlush) \
+  F(XFree) \
+  F(XFreeGC) \
+  F(XGetICValues) \
+  F(XGetSelectionOwner) \
+  F(XGetWindowProperty) \
+  F(XInternAtom) \
+  F(XLookupString) \
+  F(XMapWindow) \
+  F(XMaxRequestSize) \
+  F(XNextEvent) \
+  F(XOpenDisplay) \
+  F(XOpenIM) \
+  F(XPending) \
+  F(XPutImage) \
+  F(XSelectInput) \
+  F(XSendEvent) \
+  F(XSetClassHint) \
+  F(XSetICFocus) \
+  F(XSetLocaleModifiers) \
+  F(XSetSelectionOwner) \
+  F(XSetWMNormalHints) \
+  F(XSetWMProtocols) \
+  F(XStoreName) \
+  F(XUnsetICFocus) \
+  F(Xutf8LookupString)
+
+namespace {
+struct X11Lib {
+#define F(n) decltype(&::n) n = nullptr;
+  GUI_X11_FUNCS(F)
+#undef F
+} g_x;
+
+bool load_x11(std::string* error) {
+  static bool loaded = false;
+  if (loaded) return true;
+  void* h = dlopen("libX11.so.6", RTLD_NOW | RTLD_GLOBAL);
+  if (!h) {
+    if (error) *error = "no encuentro libX11.so.6 (hace falta un escritorio con X11)";
+    return false;
+  }
+#define F(n)                                              \
+  g_x.n = reinterpret_cast<decltype(&::n)>(dlsym(h, #n)); \
+  if (!g_x.n) {                                           \
+    if (error) *error = "a libX11 le falta " #n;          \
+    return false;                                         \
+  }
+  GUI_X11_FUNCS(F)
+#undef F
+  loaded = true;
+  return true;
+}
+}  // namespace
+
+#define XAllocSizeHints g_x.XAllocSizeHints
+#define XChangeProperty g_x.XChangeProperty
+#define XCloseDisplay g_x.XCloseDisplay
+#define XCloseIM g_x.XCloseIM
+#define XConvertSelection g_x.XConvertSelection
+#define XCreateFontCursor g_x.XCreateFontCursor
+#define XCreateGC g_x.XCreateGC
+#define XCreateIC g_x.XCreateIC
+#define XCreateImage g_x.XCreateImage
+#define XCreateSimpleWindow g_x.XCreateSimpleWindow
+#define XDefineCursor g_x.XDefineCursor
+#define XDestroyIC g_x.XDestroyIC
+#define XDestroyWindow g_x.XDestroyWindow
+#define XExtendedMaxRequestSize g_x.XExtendedMaxRequestSize
+#define XFilterEvent g_x.XFilterEvent
+#define XFlush g_x.XFlush
+#define XFree g_x.XFree
+#define XFreeGC g_x.XFreeGC
+#define XGetICValues g_x.XGetICValues
+#define XGetSelectionOwner g_x.XGetSelectionOwner
+#define XGetWindowProperty g_x.XGetWindowProperty
+#define XInternAtom g_x.XInternAtom
+#define XLookupString g_x.XLookupString
+#define XMapWindow g_x.XMapWindow
+#define XMaxRequestSize g_x.XMaxRequestSize
+#define XNextEvent g_x.XNextEvent
+#define XOpenDisplay g_x.XOpenDisplay
+#define XOpenIM g_x.XOpenIM
+#define XPending g_x.XPending
+#define XPutImage g_x.XPutImage
+#define XSelectInput g_x.XSelectInput
+#define XSendEvent g_x.XSendEvent
+#define XSetClassHint g_x.XSetClassHint
+#define XSetICFocus g_x.XSetICFocus
+#define XSetLocaleModifiers g_x.XSetLocaleModifiers
+#define XSetSelectionOwner g_x.XSetSelectionOwner
+#define XSetWMNormalHints g_x.XSetWMNormalHints
+#define XSetWMProtocols g_x.XSetWMProtocols
+#define XStoreName g_x.XStoreName
+#define XUnsetICFocus g_x.XUnsetICFocus
+#define Xutf8LookupString g_x.Xutf8LookupString
 
 namespace {
 
@@ -382,14 +499,20 @@ void handle(XEvent& ev) {
 
 }  // namespace
 
-int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
+int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* error) {
+  if (!load_x11(error)) return 1;
   g_handler = handler;
+  int w = spec.w, h = spec.h;
+  const char* title_utf8 = spec.title.c_str();
   // Necesario para que XIM componga teclas muertas (á, ñ) según el teclado del usuario.
   std::setlocale(LC_CTYPE, "");
   XSetLocaleModifiers("");
 
   g_dpy = XOpenDisplay(nullptr);
-  if (!g_dpy) return 1;
+  if (!g_dpy) {
+    if (error) *error = "no hay pantalla (DISPLAY)";
+    return 1;
+  }
   int scr = DefaultScreen(g_dpy);
   if (DefaultDepth(g_dpy, scr) < 24) return 2;
 
@@ -423,13 +546,15 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   XChangeProperty(g_dpy, g_win, net_name, UTF8_STRING, 8, PropModeReplace, (const unsigned char*)title_utf8,
                   (int)std::strlen(title_utf8));
   XStoreName(g_dpy, g_win, title_utf8);
-  XClassHint ch{(char*)"bicho", (char*)"Bicho"};
+  std::string res_class = spec.app_id;
+  if (!res_class.empty() && res_class[0] >= 'a' && res_class[0] <= 'z') res_class[0] = (char)(res_class[0] - 32);
+  XClassHint ch{(char*)spec.app_id.c_str(), (char*)res_class.c_str()};
   XSetClassHint(g_dpy, g_win, &ch);
 
   XSizeHints* sz = XAllocSizeHints();
   sz->flags = PMinSize;
-  sz->min_width = kWindowMinW;
-  sz->min_height = kWindowMinH;
+  sz->min_width = spec.min_w;
+  sz->min_height = spec.min_h;
   XSetWMNormalHints(g_dpy, g_win, sz);
   XFree(sz);
 

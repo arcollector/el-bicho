@@ -427,7 +427,7 @@ docker run --rm -v "$PWD":/src -u "$(id -u):$(id -g)" bicho-build sh -c '
   cmake --build out/linux'
 ```
 
-- **Binario de Linux:** libstdc++ estático y libX11 dinámica (está en cualquier escritorio Linux). Si tiene que correr en distros viejas, se compila con una imagen base más vieja.
+- **Binario de Linux:** libstdc++ estático; libX11 se carga al abrir la ventana (está en cualquier escritorio Linux). Si tiene que correr en distros viejas, se compila con una imagen base más vieja.
 - **Release:** `-O2 -s`, sin información de depuración.
 
 ### Control de APIs de XP (`check_xp_imports.sh`)
@@ -670,7 +670,7 @@ Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden; As I Lay Dying → met
 - [x] **Monorepo:** `gui/` (la librería) y `bicho/` (el programa), cada uno con su CMake; el de la raíz compila los dos. `gui/` compila aparte como `gui.dll` (XP) / `libgui.so` (Linux): lienzo, fuentes, texto, imágenes, texto con formato, el campo de texto, las teclas y los widgets (`gui/widgets.h`: zonas clickeables, texto, íconos, opciones "a / b", campo, botón "✓ texto ⟳", barra de progreso). No sabe nada del bicho: colores en un `Theme`, fuentes en `TextStyle`, íconos como códigos de carácter.
 - [x] Las pantallas del bicho (`src/ui/`) los usan. Las 8 imágenes de referencia dan igual, píxel a píxel.
 - [x] La DLL lleva su libstdc++ adentro y exporta solo lo suyo; importa solo de kernel32 y msvcrt (anda en XP).
-- [ ] La ventana (`os/window.h`, Win32 y X11) todavía no está en la librería: en Linux, `bicho-cli` no pide libX11, y la librería sí la pediría. Para moverla hay que separar la ventana en su propia librería o cargar libX11 recién al abrir una ventana.
+- [x] La ventana (`gui/window.h`, Win32 y X11) está en la librería. En Linux, libX11 se carga con `dlopen` al abrir la ventana: ni `libgui.so`, ni `bicho`, ni `bicho-cli` la piden. Sin pantalla, `bicho` dice "no hay pantalla" y sale.
 - [ ] El framework es para reusar en otro proyecto (un IDE con IA para Windows 3.1, 16 bits). Para eso hay que reescribirlo en un C++ que compile con Open Watcom: sin STL pesada, sin excepciones, con su propio string y arrays.
 
 ### Fase 8: usarlo un mes

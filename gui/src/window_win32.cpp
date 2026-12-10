@@ -5,14 +5,16 @@
 
 #include <string>
 
-#include "os/window.h"
-#include "os/win32/utf16.h"
+#include "gui/window.h"
+#include "utf16.h"
 
 #ifndef WM_MOUSEWHEEL
 #define WM_MOUSEWHEEL 0x020A
 #endif
 
 namespace {
+
+int g_min_w = 0, g_min_h = 0;
 
 HWND g_hwnd = nullptr;
 WindowHandler* g_handler = nullptr;
@@ -82,7 +84,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       break;
 
     case WM_GETMINMAXINFO: {
-      RECT r{0, 0, kWindowMinW, kWindowMinH};
+      RECT r{0, 0, g_min_w, g_min_h};
       AdjustWindowRectEx(&r, kStyle, FALSE, kExStyle);
       MINMAXINFO* mm = reinterpret_cast<MINMAXINFO*>(lp);
       mm->ptMinTrackSize.x = r.right - r.left;
@@ -238,8 +240,12 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
-int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
+int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* error) {
   g_handler = handler;
+  g_min_w = spec.min_w;
+  g_min_h = spec.min_h;
+  int w = spec.w, h = spec.h;
+  std::wstring cls = widen(spec.app_id);
   HINSTANCE inst = GetModuleHandleW(nullptr);
 
   WNDCLASSEXW wc{};
@@ -249,7 +255,7 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   wc.hCursor = nullptr;  // lo pone WM_SETCURSOR
   wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
   wc.hIconSm = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, 16, 16, 0);
-  wc.lpszClassName = L"BichoMusical";
+  wc.lpszClassName = cls.c_str();
   RegisterClassExW(&wc);
 
   // w x h es el área de adentro: el marco del sistema se suma alrededor.
@@ -266,10 +272,13 @@ int window_run(WindowHandler* handler, int w, int h, const char* title_utf8) {
   int x = work.left + (ww - ow) / 2;
   int y = work.top + (wh - oh) / 2;
 
-  std::wstring title = widen(title_utf8);
+  std::wstring title = widen(spec.title);
   g_hwnd = CreateWindowExW(kExStyle, wc.lpszClassName, title.c_str(), kStyle, x, y, ow, oh, nullptr, nullptr,
                            inst, nullptr);
-  if (!g_hwnd) return 1;
+  if (!g_hwnd) {
+    if (error) *error = "no se pudo crear la ventana";
+    return 1;
+  }
   if (g_dark) window_set_dark(true);
   ShowWindow(g_hwnd, SW_SHOW);
   UpdateWindow(g_hwnd);
