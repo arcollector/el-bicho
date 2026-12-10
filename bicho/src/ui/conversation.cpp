@@ -196,7 +196,7 @@ void Conversation::layout(const Ui& ui, float width) {
     m.foot_y = -1;
     bool last_of_answer = m.kind != Message::User && (i + 1 == msgs.size() || msgs[i + 1].kind == Message::User);
     if (last_of_answer && (!m.meta.empty() || m.time != 0)) {
-      m.foot_y = m.h + (m.kind == Message::Tracks ? MD : XS);
+      m.foot_y = m.h + (m.kind == Message::Tracks ? MD : SM);
       m.h = m.foot_y + 16;
       // Segunda línea: cuánto tardó, tok/s y tokens.
       if (m.total_ms > 0 || !tok_rate(m.tokens, m.gen_ms).empty()) m.h += kFootLine2 + 16;
@@ -380,12 +380,18 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       // se oscurecen con el mouse).
       float fy = top + m.foot_y;
       float fx = x;
+      // Los íconos van centrados con el medio de las cifras del texto (no con la caja de la línea: así
+      // quedan a la altura de lo que se lee).
+      float bl = std::round(baseline_for(ui.mono_sm, fy));
+      const Glyph& digit = ui.mono_sm.font->glyph('0', ui.mono_sm.size, 0);
+      float mid = digit.y0 / 2.0f;  // del medio de un "0" a la línea base (negativo: arriba)
+      auto icon_y = [&](float baseline, const Glyph& g) { return (int)std::round(baseline + mid - g.h / 2.0f); };
       for (int a = 0; a < FOOT_ACTIONS; ++a) {
         int zone = act_base + FOOT_ACTIONS * k + a;
         Rect box{(int)std::round(fx), (int)std::round(fy), kFootIcon, kFootIcon};
         const Glyph& g = ui.icon_14.font->glyph(kFootIcons[a], ui.icon_14.size, 0);
         if (!g.bmp.empty())
-          cv.blend_mask(box.x + (box.w - g.w + 1) / 2, box.y + (box.h - g.h + 1) / 2, g.bmp.data(), g.w, g.h, g.w,
+          cv.blend_mask(box.x + (box.w - g.w + 1) / 2, icon_y(bl, g), g.bmp.data(), g.w, g.h, g.w,
                         hover_zone == zone ? th.text : th.text2, 1.0f);
         Rect hit = Rect{box.x - 2, box.y - 2, box.w + 4, box.h + 4}.intersect(view);
         if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, zone);
@@ -394,7 +400,6 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       fx += kFootGap - kFootIconGap;
       std::string f = m.meta;
       if (m.time) f += (f.empty() ? "" : " \xC2\xB7 ") + time_ago(m.time, now);
-      float bl = std::round(baseline_for(ui.mono_sm, fy));
       Ink ink{th.text2, 1.0f, th.text_lut};
       float text_x = fx;
       draw_text(cv, ui.mono_sm, fx, bl, f, ink);
@@ -415,7 +420,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
         if (s) fx += kFootStatGap;
         const Glyph& g = ui.icon_12.font->glyph(stats[s].first, ui.icon_12.size, 0);
         if (!g.bmp.empty())
-          cv.blend_mask((int)std::round(fx) + (12 - g.w + 1) / 2, (int)std::round(fy) + (16 - g.h + 1) / 2,
+          cv.blend_mask((int)std::round(fx) + (12 - g.w + 1) / 2, icon_y(bl, g),
                         g.bmp.data(), g.w, g.h, g.w, th.text2, 1.0f);
         fx += 12 + XS;
         fx += draw_text(cv, ui.mono_sm, fx, bl, stats[s].second, ink);
