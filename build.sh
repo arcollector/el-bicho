@@ -28,7 +28,7 @@ linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32
     cmake -S . -B out/linux$2 -DCMAKE_BUILD_TYPE=Release -Wno-deprecated >/dev/null &&
     cmake --build out/linux$2 -j8 &&
     sh bicho/tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so &&
-    out/linux$2/bicho-cli selftest | tail -1 &&
+    { out/linux$2/bicho-cli selftest > /tmp/st.txt; r=\$?; tail -1 /tmp/st.txt; [ \$r = 0 ]; } &&
     rm -rf /tmp/p && mkdir -p /tmp/p/bicho out/dist &&
     cp out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so /tmp/p/bicho/ &&
     tar -C /tmp/p -czf out/dist/bicho-linux$2.tar.gz bicho && echo out/dist/bicho-linux$2.tar.gz"

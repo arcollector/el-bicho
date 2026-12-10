@@ -3,7 +3,7 @@
 Librería de widgets propia. Dibuja todo sobre un lienzo de píxeles: texto con fuentes TrueType, campos de texto editables, botones, pestañas y barras de progreso. Trae también la ventana (Win32 y X11). Salió de El Bicho Musical ([`../bicho`](../bicho)) para reusarla en otros programas.
 
 - Windows XP o más nuevo: `gui.dll`. Importa de `kernel32`, `msvcrt`, `user32`, `gdi32` y `shell32`.
-- Linux: `libgui.so`. Lleva su propia libstdc++ adentro, así que no depende de la versión de g++ instalada. No pide libX11: la carga recién al abrir una ventana, así un programa de consola que usa la librería para dibujar a imagen anda en una máquina sin pantalla.
+- Linux: `libgui.so`. Usa la libstdc++ del sistema, la misma que el programa (con una copia en cada uno, el g++ de CentOS 7 rompe al liberar textos). No pide libX11: la carga recién al abrir una ventana, así un programa de consola que usa la librería para dibujar a imagen anda en una máquina sin pantalla.
 
 ## Qué trae
 

@@ -48,7 +48,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - Los links `bicho:artista/...` y `bicho:play/...`: solo andan `https://`, `bicho:ajustes` y `bicho:abrir/<carpeta>`. Los otros necesitan el índice (fase 3) y el reproductor (fase 4).
 
 **Fase 3: hecha y probada en XP real; faltan los nombres reales de tu colección.**
-- Dependencias nuevas, compiladas adentro: **SQLite 3.55.0** y **TagLib 2.3.2** (bajo MPL 1.1; ver `LICENCIAS.txt`). SQLite 3.55 usa `GetTickCount64` y `SRWLOCK`, que son de Vista: `src/scan/sqlite_xp.h` los reemplaza (un candado con `InterlockedCompareExchange` en el lugar del `SRWLOCK`). El control de funciones de XP pasa. SQLite va afuera del ejecutable: `sqlite3.dll` (XP) y `libsqlite3.so` (Linux, se busca en la carpeta del programa con `$ORIGIN`) se distribuyen al lado de `bicho`/`bicho-cli`; TagLib, mbedTLS y la libstdc++ siguen adentro.
+- Dependencias nuevas, compiladas adentro: **SQLite 3.55.0** y **TagLib 2.3.2** (bajo MPL 1.1; ver `LICENCIAS.txt`). SQLite 3.55 usa `GetTickCount64` y `SRWLOCK`, que son de Vista: `src/scan/sqlite_xp.h` los reemplaza (un candado con `InterlockedCompareExchange` en el lugar del `SRWLOCK`). El control de funciones de XP pasa. SQLite va afuera del ejecutable: `sqlite3.dll` (XP) y `libsqlite3.so` (Linux, se busca en la carpeta del programa con `$ORIGIN`) se distribuyen al lado de `bicho`/`bicho-cli`; TagLib y mbedTLS siguen adentro (la libstdc++ también, en XP; en Linux es la del sistema).
 - Capa del sistema nueva: `os/fs.h` (carpetas, archivos y rutas en UTF-8, con la API "W" en Windows y rutas de más de 260 caracteres), `os/thread.h` (`CreateThread` + `CRITICAL_SECTION` / pthreads) y `window_wake()` para que el hilo del escáner despierte la ventana (`PostMessage` / un pipe en X11).
 - `bicho.ini` (`core/config`): al lado del `.exe` si se puede escribir ahí (portable, lo normal en XP); si no, `%APPDATA%\bicho` o `~/.config/bicho`. Conserva comentarios y claves que el programa no conoce. `bicho.db` va en la misma carpeta.
 - El escáner (`src/scan/`): `walk` (primera pasada, junta CD1/CD2, saltea carpetas del sistema y symlinks), `foldername` (escena y nombres a mano), `nfo` (cp437/1252/UTF-8, campos y tracklist), `tags` (TagLib, archivo roto = error y sigue), `db` (esquema, incremental por `mtime`, transacciones de a 200 discos) y `scanner` (hilo aparte, dos pasadas, Esc corta). Cada campo sale de la primera fuente que lo tenga (`.nfo`, carpeta, tags), pero si un tag dice lo mismo con otra escritura ("AS I LAY DYING", "As_I_Lay_Dying") se usa la del tag.
@@ -427,7 +427,7 @@ docker run --rm -v "$PWD":/src -u "$(id -u):$(id -g)" bicho-build sh -c '
   cmake --build out/linux'
 ```
 
-- **Binario de Linux:** libstdc++ estático; libX11 se carga al abrir la ventana (está en cualquier escritorio Linux). Si tiene que correr en distros viejas, se compila con una imagen base más vieja.
+- **Binario de Linux:** la libstdc++ del sistema (compilado en CentOS 7, pide como mucho GLIBCXX 3.4.19: la tiene cualquier Linux desde 2014); libX11 se carga al abrir la ventana (está en cualquier escritorio Linux). Si tiene que correr en distros viejas, se compila con una imagen base más vieja.
 - **Release:** `-O2 -s`, sin información de depuración.
 
 ### Control de APIs de XP (`check_xp_imports.sh`)

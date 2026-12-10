@@ -43,7 +43,9 @@ if(WIN32)
   set_target_properties(gui PROPERTIES PREFIX "")  # "gui.dll", no "libgui.dll"
   target_link_options(gui PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--exclude-libs,ALL)
 else()
-  target_link_options(gui PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL)
+  # En Linux, la libstdc++ del sistema (una sola copia para la librería y el programa). Con una copia
+  # en cada uno, el g++ de CentOS 7 (formato viejo de std::string) rompe al liberar un texto vacío
+  # creado del otro lado ("free(): invalid pointer").
 endif()
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   target_link_options(gui PRIVATE -s)

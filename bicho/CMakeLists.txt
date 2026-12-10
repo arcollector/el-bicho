@@ -84,9 +84,10 @@ if(WIN32)
 else()
   target_sources(bicho_core PRIVATE src/os/posix/fs_posix.cpp src/os/posix/process_posix.cpp)
   set(GUI_RC "")
-  # libstdc++ estático: el binario corre en distros con otra versión de g++. libX11 no se enlaza:
-  # la carga gui al abrir la ventana.
-  add_link_options(-static-libstdc++ -static-libgcc -Wl,--as-needed)
+  # La libstdc++ del sistema, la misma que usa libgui.so (con una copia en cada uno se rompe). Los
+  # paquetes para entregar se compilan en CentOS 7: lo que piden lo tiene cualquier Linux desde 2014.
+  # libX11 no se enlaza: la carga gui al abrir la ventana.
+  add_link_options(-Wl,--as-needed)
 endif()
 
 # --- HTTPS: mbedTLS 3.6 LTS compilado adentro ---------------------------------

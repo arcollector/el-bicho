@@ -8,7 +8,6 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli probar` con cada modelo antes de recomendar uno.
 - [ ] **Panel de la banda:** clic en el link de una banda → se abre un panel desde la derecha con su info: géneros, país y nota del etiquetado; el comienzo del artículo de Wikipedia (se pide una vez y se guarda); tus discos (clic = suena); los discos de Discogs que no tenés; botones "poner todo" y "corregir datos".
 - [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
-- [ ] **Paquetes de Linux para entregar** (`./build.sh dist-linux`): ahora llevan `libgui.so` y no piden libX11 (se carga al abrir la ventana); probar que arranquen en un Linux viejo (glibc 2.17) y que `bicho-cli` ande sin escritorio.
 - [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual.
 - [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
 - [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
@@ -21,6 +20,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Nada de "Varios": la barra muestra artista y tema como dicen los tags; se leen los títulos largos de Lyrics3v2.
 - [x] Barra: carrusel para títulos largos y control de volumen.
 - [x] La ventana en `gui`; en Linux libX11 se carga al abrir la ventana.
+- [x] Paquetes de Linux (`./build.sh dist-linux`): con la libstdc++ del sistema (con una copia propia en `libgui.so` y otra en el programa, `bicho-cli` reventaba). Probados en Debian limpio de 64 y 32 bits: `bicho-cli` anda sin escritorio, `bicho` avisa que falta libX11, y con Xvfb abre la ventana.
 
 ## bicho: detalles viejos del plan
 
