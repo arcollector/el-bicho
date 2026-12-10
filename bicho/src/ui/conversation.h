@@ -27,6 +27,7 @@ struct Message {
   int64_t time = 0;                 // cuándo (segundos Unix); 0 = sin hora
   int tokens = 0;                   // tokens que generó el LLM (0 = no hubo LLM o no los informó)
   double gen_ms = 0;                // cuánto tardó en generarlos: tokens / gen_ms = tok/s
+  double total_ms = 0;              // cuánto tardó la respuesta entera, del Enter a la respuesta (0 = no se sabe)
   std::string steps;                // Bicho: las herramientas que usó y lo que devolvieron (JSON, brain_steps_json)
 
   // Calculado por Conversation::layout.
@@ -42,6 +43,8 @@ struct Message {
 std::string time_ago(int64_t t, int64_t now);
 // "48 tok/s", "4,8 tok/s"; vacío si no hay datos.
 std::string tok_rate(int tokens, double gen_ms);
+// "15 s en responder", "1 min 12 s en responder"; vacío si no hay datos.
+std::string answer_time(double total_ms);
 
 // Los íconos del pie de cada respuesta: copiar la respuesta, editar el pedido y rehacerlo, borrar los dos.
 enum FootAction { FOOT_COPY, FOOT_EDIT, FOOT_DELETE, FOOT_ACTIONS };

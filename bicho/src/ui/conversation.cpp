@@ -26,10 +26,21 @@ std::string plural(int64_t n, const char* one, const char* many) {
 
 // Íconos del pie de cada respuesta (Material Symbols, assets/gen/icons.ttf).
 constexpr uint32_t kFootIcons[FOOT_ACTIONS] = {0xE14D /* content_copy */, 0xF097 /* edit */, 0xE92E /* delete */};
-constexpr uint32_t ICON_SPEED = 0xE9E4, ICON_TOLL = 0xE8E0;
+constexpr uint32_t ICON_SPEED = 0xE9E4, ICON_TOLL = 0xE8E0, ICON_TIMER = 0xE425;
 constexpr int kFootIcon = 16, kFootIconGap = 8, kFootGap = 16, kFootStatGap = 12;
+constexpr int kFootLine2 = 2;  // entre las dos líneas del pie
 
 }  // namespace
+
+std::string answer_time(double total_ms) {
+  if (total_ms <= 0) return "";
+  long s = std::lround(total_ms / 1000.0);
+  if (s < 1) s = 1;
+  char buf[48];
+  if (s < 60) std::snprintf(buf, sizeof buf, "%ld s en responder", s);
+  else std::snprintf(buf, sizeof buf, "%ld min %ld s en responder", s / 60, s % 60);
+  return buf;
+}
 
 std::string tok_rate(int tokens, double gen_ms) {
   if (tokens <= 0 || gen_ms <= 0) return "";
@@ -187,6 +198,8 @@ void Conversation::layout(const Ui& ui, float width) {
     if (last_of_answer && (!m.meta.empty() || m.time != 0)) {
       m.foot_y = m.h + (m.kind == Message::Tracks ? MD : XS);
       m.h = m.foot_y + 16;
+      // Segunda línea: cuánto tardó, tok/s y tokens.
+      if (m.total_ms > 0 || !tok_rate(m.tokens, m.gen_ms).empty()) m.h += kFootLine2 + 16;
     }
     if (i > 0) y += gap_between(msgs[i - 1], m);
     m.y = y;
@@ -362,8 +375,9 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       g.modes(ui.mono_sm, x, bl, {kModes[0], kModes[1]}, m.mode, false, zone_base + 2 * k);
     }
     if (m.foot_y >= 0) {
-      // Copiar · editar el pedido · borrar, después "ollama · qwen3 4B · hace un instante" y, si hubo LLM,
-      // "⏲ 48 tok/s  ◎ 824 tokens". Todo en una línea de 16, en gris (los íconos se oscurecen con el mouse).
+      // Copiar · editar el pedido · borrar, después "ollama · qwen3 4B · hace un instante"; abajo, alineado
+      // con el modelo, "⏱ 15 s en responder  ⏲ 48 tok/s  ◎ 824 tokens". Líneas de 16, en gris (los íconos
+      // se oscurecen con el mouse).
       float fy = top + m.foot_y;
       float fx = x;
       for (int a = 0; a < FOOT_ACTIONS; ++a) {
@@ -382,22 +396,29 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       if (m.time) f += (f.empty() ? "" : " \xC2\xB7 ") + time_ago(m.time, now);
       float bl = std::round(baseline_for(ui.mono_sm, fy));
       Ink ink{th.text2, 1.0f, th.text_lut};
-      fx += draw_text(cv, ui.mono_sm, fx, bl, f, ink);
+      float text_x = fx;
+      draw_text(cv, ui.mono_sm, fx, bl, f, ink);
       std::string rate = tok_rate(m.tokens, m.gen_ms);
+      std::vector<std::pair<uint32_t, std::string>> stats;
+      std::string took = answer_time(m.total_ms);
+      if (!took.empty()) stats.push_back({ICON_TIMER, took});
       if (!rate.empty()) {
-        std::string count = std::to_string(m.tokens) + " tokens";
-        float need = 2 * (kFootStatGap + 12 + XS) + text_width(ui.mono_sm, rate) + text_width(ui.mono_sm, count);
-        if (fx + need <= x + width_) {  // si no entra, solo modelo y hora
-          for (int s = 0; s < 2; ++s) {
-            fx += kFootStatGap;
-            const Glyph& g = ui.icon_12.font->glyph(s ? ICON_TOLL : ICON_SPEED, ui.icon_12.size, 0);
-            if (!g.bmp.empty())
-              cv.blend_mask((int)std::round(fx) + (12 - g.w + 1) / 2, (int)std::round(fy) + (16 - g.h + 1) / 2,
-                            g.bmp.data(), g.w, g.h, g.w, th.text2, 1.0f);
-            fx += 12 + XS;
-            fx += draw_text(cv, ui.mono_sm, fx, bl, s ? count : rate, ink);
-          }
-        }
+        stats.push_back({ICON_SPEED, rate});
+        stats.push_back({ICON_TOLL, std::to_string(m.tokens) + " tokens"});
+      }
+      fx = text_x;
+      fy += 16 + kFootLine2;
+      bl = std::round(baseline_for(ui.mono_sm, fy));
+      for (size_t s = 0; s < stats.size(); ++s) {
+        float need = 12 + XS + text_width(ui.mono_sm, stats[s].second);
+        if (s && fx + kFootStatGap + need > x + width_) break;  // lo que no entra, no va
+        if (s) fx += kFootStatGap;
+        const Glyph& g = ui.icon_12.font->glyph(stats[s].first, ui.icon_12.size, 0);
+        if (!g.bmp.empty())
+          cv.blend_mask((int)std::round(fx) + (12 - g.w + 1) / 2, (int)std::round(fy) + (16 - g.h + 1) / 2,
+                        g.bmp.data(), g.w, g.h, g.w, th.text2, 1.0f);
+        fx += 12 + XS;
+        fx += draw_text(cv, ui.mono_sm, fx, bl, stats[s].second, ink);
       }
     }
   }

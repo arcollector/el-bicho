@@ -34,6 +34,7 @@ ICONS = {
     "skip_next": 0xE044,
     "skip_previous": 0xE045,
     "speed": 0xE9E4,
+    "timer": 0xE425,
     "toll": 0xE8E0,
     "volume_off": 0xE04F,
     "volume_up": 0xE050,

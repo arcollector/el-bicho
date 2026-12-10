@@ -799,6 +799,7 @@ class App : public WindowHandler {
     job_->chat_uid = chat.uid;
     job_->text = t;
     job_->llm = current_llm();
+    job_->started_ms = now_ms();
     BrainJob* j = job_.get();
     const Library* lib = &lib_;
     const Searcher* se = &searcher_;
@@ -853,7 +854,7 @@ class App : public WindowHandler {
           c.add(e);
         }
         if (r.has_control) monitor_.command(r.control);
-        deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps));
+        deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps), now_ms() - j->started_ms);
       }
       c.scroll_to_bottom();
     }
@@ -865,7 +866,7 @@ class App : public WindowHandler {
   // La respuesta y su lista en el chat (guardadas), y a sonar. La última parte lleva el modelo y la hora.
   // `tokens` / `gen_ms`: lo que generó el LLM (para "48 tok/s · 824 tokens").
   void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta, int tokens = 0, double gen_ms = 0,
-               const std::string& steps = "") {
+               const std::string& steps = "", double total_ms = 0) {
     int64_t now = (int64_t)std::time(nullptr);
     Message b;
     b.kind = Message::Bicho;
@@ -881,6 +882,7 @@ class App : public WindowHandler {
       b.meta = meta;
       b.tokens = tokens;
       b.gen_ms = gen_ms;
+      b.total_ms = total_ms;
     }
     save_message(chat, b);
     chat.convo.add(b);
@@ -894,6 +896,7 @@ class App : public WindowHandler {
       tm.meta = meta;
       tm.tokens = tokens;
       tm.gen_ms = gen_ms;
+      tm.total_ms = total_ms;
       save_message(chat, tm);
       chat.convo.add(tm);
     }
@@ -1584,6 +1587,7 @@ class App : public WindowHandler {
     BrainResult result;
     int chat_uid = 0;  // a qué chat va la respuesta (aunque el usuario cambie de chat)
     std::string text;  // el pedido (para BICHO_LOG)
+    double started_ms = 0;  // cuándo se apretó Enter (para "15 s en responder")
   };
   // La prueba de conexión de los dos proveedores (ajustes y selector de modelo).
   struct LlmCheck {
