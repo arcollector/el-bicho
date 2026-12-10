@@ -30,13 +30,14 @@ const char* kTools = R"J([
 {"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id> (the whole album)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
-{"type":"function","function":{"name":"correct_band","description":"Save a correction the user makes about one of their bands: its genres and/or the country it is from. It stays like that.","parameters":{"type":"object","properties":{"artist":{"type":"string"},"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}},"required":["artist"]}}}
+{"type":"function","function":{"name":"correct_band","description":"Save what the user says about one of their bands: its genres and/or the country it is from. The user decides how their collection is labeled: save it as they say, without arguing, and it stays like that.","parameters":{"type":"object","properties":{"artist":{"type":"string"},"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}},"required":["artist"]}}}
 ])J";
 
 const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music player. The user's music collection is in a database you query with sql; play makes it sound.
 
 - When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
+- When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them.
 - Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artista/Band) and [Album](bicho:disco/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
 
@@ -580,7 +581,12 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     }
     msgs.push_back(h);
   }
-  msgs.push_back({"user", req.text});
+  // "esta banda" es la del panel que el usuario tiene abierto: va junto al pedido (si va arriba de
+  // todo, le gana lo que se habló antes en el chat).
+  if (!req.looking_at.empty())
+    msgs.push_back({"user", req.text + "\n\n(I'm looking at the panel of " + req.looking_at + ".)"});
+  else
+    msgs.push_back({"user", req.text});
 
   Tools run{lib, se, req, res, {}, false, {}, cancel};
   LlmOptions o;

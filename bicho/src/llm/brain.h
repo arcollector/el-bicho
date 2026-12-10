@@ -19,6 +19,7 @@ struct BrainRequest {
   std::vector<LlmMsg> history;          // lo anterior del chat, del más viejo al más nuevo: cada pedido ("user"), sus pasos (BrainResult::steps) y la respuesta ("assistant")
   std::string now_playing;              // "Icon of Evil — Locust Worship (2011): Locust", o vacío
   int now_track = -1;                   // el tema que suena en la biblioteca (-1: nada o no está)
+  std::string looking_at;               // el panel abierto: "the band Avril Lavigne", "the album Meteora (album:20) by Linkin Park"
   std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda
 };
 

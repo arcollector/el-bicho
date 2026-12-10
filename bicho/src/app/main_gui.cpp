@@ -888,6 +888,9 @@ class App : public WindowHandler {
     req.now_playing = now_desc_;
     req.now_track = now_track_;
     req.db_path = db_path_;
+    if (data_.band.open) req.looking_at = "the band " + data_.band.name;
+    else if (data_.album.open)
+      req.looking_at = "the album " + data_.album.title + " (album:" + std::to_string(data_.album.id) + ") by " + data_.album.artist;
     // Cada respuesta va con sus pasos: las herramientas que usó y lo que devolvieron.
     std::vector<LlmMsg> hist;
     for (const Message& m : c->msgs)
@@ -982,7 +985,17 @@ class App : public WindowHandler {
       c.scroll_to_bottom();
     }
     tagger_.hold(false);
-    if (reload_pending_ || r.library_changed) load_library();
+    if (reload_pending_ || r.library_changed) {
+      load_library();
+      // Una corrección: el panel abierto muestra lo nuevo (en el mismo lugar).
+      if (data_.band.open) {
+        float sc = data_.band.scroll;
+        Image photo = data_.band.photo_src;
+        open_band(data_.band.name);
+        if (data_.band.photo_src.empty()) data_.band.photo_src = photo;
+        data_.band.scroll = sc;
+      }
+    }
     window_invalidate();
   }
 
@@ -1064,7 +1077,7 @@ class App : public WindowHandler {
 
   // Clic en el link de una banda: se abre su panel con lo que hay en la base; Wikipedia se busca aparte
   // (una vez: después queda guardada).
-  void open_band(const std::string& name) {
+  void open_band(std::string name) {  // por valor: puede venir de data_.band.name, que se vacía acá
     BandPanel& b = data_.band;
     b = BandPanel();
     b.open = true;
@@ -1078,6 +1091,7 @@ class App : public WindowHandler {
     }
     if (have) {
       b.name = info.name;
+      b.locked = info.locked;
       b.genres = info.genres;
       b.country = info.country;
       b.notes = info.notes;

@@ -150,6 +150,7 @@ struct ChatData {
 struct BandPanel {
   bool open = false;
   std::string name, genres, country, notes;  // genres: "grindcore; death metal"
+  bool locked = false;  // corregida por el usuario (el etiquetado no la toca)
   Image photo_src;  // la foto de Wikipedia, entera
   Image photo;      // achicada al ancho del panel (se rehace si cambia)
   enum Wiki { WikiNone, WikiLoading, WikiOk, WikiMissing, WikiError } wiki = WikiNone;

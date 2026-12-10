@@ -235,6 +235,10 @@ struct Painter : Gui {
     if (!b.country.empty()) facts += (facts.empty() ? "" : " \xC2\xB7 ") + b.country;
     if (facts.empty()) facts = "sin etiquetar todav\xC3\xAD" "a";
     y += para(facts, ui.mono_sm, InkRole::Text2, x, y, w);
+    if (b.locked) {
+      y += XS;
+      y += para("corregido por vos", ui.mono_sm, InkRole::Accent, x, y, w);
+    }
     if (!b.notes.empty()) {
       y += SM;
       y += para(b.notes, ui.body_sm, InkRole::Text2, x, y, w);
