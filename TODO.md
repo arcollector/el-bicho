@@ -21,7 +21,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 
 - [x] El modelo puede pasarle a play la consulta en vez de copiar los números de los temas: "dame todo el metal" bajó de 4 minutos a 40 segundos con Ultra.
 - [x] El pie de cada respuesta va en dos líneas: arriba modelo y hora; abajo "15 s en responder", tok/s y tokens.
-- [x] Chats: con el mouse encima aparecen fijar, renombrar y borrar. Los fijados van arriba con un alfiler; renombrar es en el mismo renglón (Enter guarda, Esc no); borrar pregunta "¿borrar? sí / no".
+- [x] Chats: con el mouse encima aparecen fijar, renombrar y borrar. Los fijados van arriba con un alfiler; renombrar es en el mismo renglón (Enter o un clic en cualquier otro lado guarda, Esc no); borrar pregunta "¿borrar? sí / no".
 - [x] Pie de las respuestas: los íconos centrados con el texto y más aire entre la respuesta y el pie.
 - [x] Pie de las respuestas como space-between: íconos a la izquierda; modelo, hora y los datos de abajo contra el borde derecho.
 ## Hecho (2026-12-10)

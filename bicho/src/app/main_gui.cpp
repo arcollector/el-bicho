@@ -294,6 +294,8 @@ class App : public WindowHandler {
       pressed_ = Z_NONE;
       return;
     }
+    // Renombrando un chat: un clic en cualquier otro lado lo guarda (como Enter).
+    if (state_.focus == Z_FIELD_CHAT && z != Z_FIELD_CHAT) set_focus(state_.screen == Screen::Chat ? Z_PROMPT : Z_NONE);
     int clicks = count_click(z, e.x, e.y);
     bool shift = e.mods & KMOD_SHIFT;
     pressed_ = z;
