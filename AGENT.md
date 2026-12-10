@@ -14,6 +14,7 @@ En la raíz quedan las cosas de todos: `CMakeLists.txt` (compila los dos proyect
 ## Commits
 
 - Se commitea al terminar cada cosa, aunque después vengan más cambios. Push solo si se pide.
+- Cada commit lleva su tag de git con el número de versión (la cantidad de commits): `git tag $(git rev-list --count HEAD)`.
 - Autor: Claude.
 
   ```
