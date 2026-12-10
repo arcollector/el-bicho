@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/config.h"
+#include "core/version.h"
 #include "core/strutil.h"
 #include "os/fs.h"
 #include "os/window.h"
@@ -77,6 +78,7 @@ class App : public WindowHandler {
   bool init(bool demo) {
     if (!ui_.init()) return false;
     demo_ = demo;
+    if (!demo_) data_.version = std::string("bicho ") + kBichoVersion;  // el demo no: las capturas no cambian
     std::string dir = data_dir();
     cfg_.load(join_path(dir, "bicho.ini"));
     db_path_ = join_path(dir, "bicho.db");
@@ -723,16 +725,13 @@ class App : public WindowHandler {
     req.now_playing = now_desc_;
     req.now_track = now_track_;
     req.db_path = db_path_;
-    // Las listas van como "played" (los archivos, uno por línea): el cerebro las muestra como la llamada a
-    // play que fueron. Si no, el LLM ve "ya suena" sin la llamada y la próxima vez solo lo dice.
+    // Cada respuesta va con sus pasos: las herramientas que usó y lo que devolvieron.
     std::vector<LlmMsg> hist;
     for (const Message& m : c->msgs)
       if (m.kind == Message::User) hist.push_back({"user", m.src});
-      else if (m.kind == Message::Bicho && m.src != kThinking) hist.push_back({"assistant", m.src});
-      else if (m.kind == Message::Tracks && !m.play.empty()) {
-        std::string paths;
-        for (const MsgTrack& t : m.play) paths += t.path + "\n";
-        hist.push_back({"played", paths});
+      else if (m.kind == Message::Bicho && m.src != kThinking) {
+        for (const LlmMsg& st : brain_steps_parse(m.steps)) hist.push_back(st);
+        hist.push_back({"assistant", m.src});
       }
     // Los últimos 3 pedidos con lo que se contestó.
     size_t from = hist.size();
@@ -811,7 +810,7 @@ class App : public WindowHandler {
           c.add(e);
         }
         if (r.has_control) monitor_.command(r.control);
-        deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms);
+        deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps));
       }
       c.scroll_to_bottom();
     }
@@ -822,7 +821,8 @@ class App : public WindowHandler {
 
   // La respuesta y su lista en el chat (guardadas), y a sonar. La última parte lleva el modelo y la hora.
   // `tokens` / `gen_ms`: lo que generó el LLM (para "48 tok/s · 824 tokens").
-  void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta, int tokens = 0, double gen_ms = 0) {
+  void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta, int tokens = 0, double gen_ms = 0,
+               const std::string& steps = "") {
     int64_t now = (int64_t)std::time(nullptr);
     Message b;
     b.kind = Message::Bicho;
@@ -833,6 +833,7 @@ class App : public WindowHandler {
       else b.src += " " + player_error(err);
     }
     b.time = now;
+    if (steps != "[]") b.steps = steps;
     if (a.lines.empty()) {
       b.meta = meta;
       b.tokens = tokens;

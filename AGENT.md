@@ -13,6 +13,7 @@ En la raíz quedan las cosas de todos: `CMakeLists.txt` (compila los dos proyect
 
 ## Commits
 
+- Se commitea al terminar cada cosa, aunque después vengan más cambios. Push solo si se pide.
 - Autor: Claude.
 
   ```
@@ -27,6 +28,10 @@ En la raíz quedan las cosas de todos: `CMakeLists.txt` (compila los dos proyect
 
 - `trash/` nunca va al repo. Ahí están la clave de NVIDIA (`trash/.env`), los volcados de Discogs, ISOs y otras cosas grandes. Lo mismo `out/` (los compilados y `bicho.db`).
 - Repo: `git@github.com:arcollector/el-bicho.git` (rama `main`).
+
+## Versiones
+
+Nada de X.Y.Z. La versión es el número de commits más cuándo se compiló: `22 (2026-12-10 14:07 UTC)`, con `+` después del número si se compiló con cambios sin commitear. La arma `bicho/cmake/version_run.cmake` en cada compilación. Se ve en `bicho-cli --version`, arriba a la derecha de ajustes y en las propiedades de `bicho.exe`.
 
 ## Compilar y probar
 

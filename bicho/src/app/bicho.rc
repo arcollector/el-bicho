@@ -1,2 +1,28 @@
-// Recursos de bicho.exe: ícono (id 1, lo carga la ventana).
+// Recursos de bicho.exe: ícono (id 1, lo carga la ventana) y la versión (propiedades del archivo).
+#include <winver.h>
+#include "version_rc.h"
+
 1 ICON "assets/gen/bicho.ico"
+
+1 VERSIONINFO
+FILEVERSION BICHO_BUILD,0,0,0
+PRODUCTVERSION BICHO_BUILD,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "0c0a04b0"
+    BEGIN
+      VALUE "ProductName", "El Bicho Musical"
+      VALUE "FileDescription", "El Bicho Musical"
+      VALUE "FileVersion", BICHO_VERSION_STR
+      VALUE "ProductVersion", BICHO_VERSION_STR
+      VALUE "OriginalFilename", "bicho.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0C0A, 1200
+  END
+END

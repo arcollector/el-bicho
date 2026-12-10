@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/config.h"
+#include "core/version.h"
 #include "core/strutil.h"
 #include "net/https.h"
 #include "os/fs.h"
@@ -37,7 +38,6 @@
 #include "ui/markup.h"
 #include "ui/ui.h"
 
-#define BICHO_VERSION "0.5.0-fase5"
 
 namespace {
 
@@ -57,6 +57,7 @@ int usage() {
                "  bicho-cli sonando [--reproductor ...] [--ruta exe]\n"
                "  bicho-cli tapa carpeta [salida.png]\n"
                "  bicho-cli pedir [-v] [--db bicho.db] [--host http://... | --key nvapi-...] [--modelo m] [--suena tema] pedido...\n"
+               "  bicho-cli probar [--db bicho.db] [--host ... | --key ...] [--modelo m] conversaciones.txt\n"
                "  bicho-cli modelos [--host http://... | --key ...]\n"
                "  bicho-cli chats [-v] [--db bicho.db]\n"
                "  bicho-cli discogs discogs_AAAAMMDD_masters.xml.gz [--db bicho.db]\n"
@@ -1182,6 +1183,59 @@ int cmd_ask(std::vector<std::string> args) {
   return 0;
 }
 
+// Conversaciones de prueba: cada línea es un pedido; una línea vacía empieza otra conversación; "#",
+// comentario. Cada pedido va con el chat anterior como en la ventana (pedidos, pasos y respuestas), y
+// se muestra el paso a paso para ver qué hizo el LLM.
+int cmd_try(std::vector<std::string> args) {
+  LlmConfig c = cli_llm(args);
+  std::string db_path = arg_db(args);
+  if (args.size() < 3) return usage();
+  std::string txt;
+  if (!read_file(args[2], txt, 1 << 20)) {
+    std::fprintf(stderr, "no puedo leer %s\n", args[2].c_str());
+    return 1;
+  }
+  Db db;
+  if (!file_info(db_path).exists || !db.open(db_path)) {
+    std::fprintf(stderr, "no hay \xC3\xADndice en %s\n", db_path.c_str());
+    return 1;
+  }
+  Library lib;
+  lib.load(db);
+  Searcher se;
+  se.build(lib);
+  std::vector<LlmMsg> hist;
+  int convo = 0;
+  bool fresh = true;
+  for (std::string line : split(txt, '\n')) {
+    line = trim(line);
+    if (line.empty()) {
+      hist.clear();
+      fresh = true;
+      continue;
+    }
+    if (line[0] == '#') continue;
+    if (fresh) std::printf("\n======== conversaci\xC3\xB3n %d\n", ++convo);
+    fresh = false;
+    BrainRequest req;
+    req.text = line;
+    req.db_path = db_path;
+    req.history = hist;
+    double t0 = now_ms();
+    BrainResult r = brain_answer(c, lib, se, req);
+    std::printf("\n>>> %s\n%s---\n%s\n", line.c_str(), r.log.c_str(), r.answer.text.c_str());
+    for (const std::string& l : r.answer.lines) std::printf("  %s\n", l.c_str());
+    if (!r.llm_error.empty()) std::printf("(sin LLM: %s)\n", r.llm_error.c_str());
+    std::printf("(%.1f s)\n", (now_ms() - t0) / 1000);
+    std::fflush(stdout);
+    hist.push_back({"user", line});
+    // Como en la ventana: los pasos pasan por el JSON que se guarda.
+    for (const LlmMsg& m : brain_steps_parse(brain_steps_json(r.steps))) hist.push_back(m);
+    hist.push_back({"assistant", r.answer.text});
+  }
+  return 0;
+}
+
 // Busca las bandas del índice en un volcado de masters de Discogs (todas: lo anterior se reemplaza).
 int cmd_discogs(std::vector<std::string> args) {
   std::string db_path = arg_db(args);
@@ -1374,7 +1428,7 @@ int cmd_gen_sample(const std::vector<std::string>& args) {
 int main(int argc, char** argv) {
   if (argc < 2) return usage();
   if (!std::strcmp(argv[1], "--version")) {
-    std::printf("bicho %s\n", BICHO_VERSION);
+    std::printf("bicho %s\n", kBichoVersion);
     return 0;
   }
   if (!std::strcmp(argv[1], "render-mock")) return render_mock(argc, argv);
@@ -1391,6 +1445,7 @@ int main(int argc, char** argv) {
   if (args[1] == "sonando") return cmd_now(args);
   if (args[1] == "tapa") return cmd_cover(args);
   if (args[1] == "pedir") return cmd_ask(args);
+  if (args[1] == "probar") return cmd_try(args);
   if (args[1] == "modelos") return cmd_models(args);
   if (args[1] == "chats") return cmd_chats(args);
   if (args[1] == "etiquetar") return cmd_tag(args);

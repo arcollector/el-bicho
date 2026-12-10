@@ -27,6 +27,7 @@ struct Message {
   int64_t time = 0;                 // cuándo (segundos Unix); 0 = sin hora
   int tokens = 0;                   // tokens que generó el LLM (0 = no hubo LLM o no los informó)
   double gen_ms = 0;                // cuánto tardó en generarlos: tokens / gen_ms = tok/s
+  std::string steps;                // Bicho: las herramientas que usó y lo que devolvieron (JSON, brain_steps_json)
 
   // Calculado por Conversation::layout.
   RichText rich;

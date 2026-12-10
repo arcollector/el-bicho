@@ -389,6 +389,10 @@ struct Painter : Gui {
     cv.push_clip(view);
 
     text(ui.title_lg, x, y, "ajustes", th.text);
+    if (!d.version.empty()) {
+      float vw = text_width(ui.mono_sm, d.version);
+      text(ui.mono_sm, x + w - vw, y + 6, d.version, th.text2);
+    }
     y += 24 + SECTION;
 
     // Título de sección a la izquierda, modos a la derecha y, en el medio, el aviso en color Error.

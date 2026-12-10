@@ -1,7 +1,7 @@
 #pragma once
 // El cerebro: el pedido del usuario → respuesta del bicho, temas que suenan y órdenes al reproductor.
-// El LLM recibe el pedido, lo anterior del chat y herramientas (buscar en la colección, ver un disco,
-// poner temas, manejar el reproductor) y decide solo qué usar: el programa ejecuta y le devuelve los
+// El LLM recibe el pedido, lo anterior del chat y herramientas (consultar bicho.db con SQL, poner temas,
+// manejar el reproductor, Wikipedia) y decide solo qué usar: el programa ejecuta y le devuelve los
 // resultados hasta que contesta. Nunca ve la colección entera, y solo suena lo que existe en el índice.
 // Si no hay LLM o falla, se usa la búsqueda directa de la fase 4.
 #include <atomic>
@@ -16,7 +16,7 @@
 
 struct BrainRequest {
   std::string text;                     // el pedido
-  std::vector<LlmMsg> history;          // lo anterior del chat, del más viejo al más nuevo: "user", "assistant" y "played" (los archivos de la lista que puso, uno por línea, después de su respuesta)
+  std::vector<LlmMsg> history;          // lo anterior del chat, del más viejo al más nuevo: cada pedido ("user"), sus pasos (BrainResult::steps) y la respuesta ("assistant")
   std::string now_playing;              // "Icon of Evil — Locust Worship (2011): Locust", o vacío
   int now_track = -1;                   // el tema que suena en la biblioteca (-1: nada o no está)
   std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda
@@ -37,6 +37,7 @@ struct BrainResult {
   bool library_changed = false;  // corrigió una banda (correct_band): hay que recargar el índice
   bool has_control = false;
   PlayerCmd control = PlayerCmd::Play;
+  std::vector<LlmMsg> steps;  // las herramientas que pidió y lo que devolvieron, en orden: van al chat anterior del próximo pedido
   std::string log;            // cada vuelta con el LLM y cada herramienta, con tiempos (bicho-cli pedir -v)
   // Sumado de todas las llamadas al LLM del pedido (para "5 tok/s · 824 tokens" debajo de la respuesta).
   int tokens_in = 0, tokens_out = 0;
@@ -45,6 +46,10 @@ struct BrainResult {
 
 BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se, const BrainRequest& req,
                          const std::atomic<bool>* cancel = nullptr);
+
+// Los pasos de una respuesta, para guardarlos con ella (messages.steps) y volver a leerlos.
+std::string brain_steps_json(const std::vector<LlmMsg>& steps);
+std::vector<LlmMsg> brain_steps_parse(const std::string& json);
 
 // Wikipedia (herramienta "wikipedia" del chat): una búsqueda trae, en un solo pedido, el comienzo
 // de los artículos que mejor coinciden. La URL y la lectura van aparte para probarlas sin internet.

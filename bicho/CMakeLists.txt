@@ -44,9 +44,19 @@ add_custom_command(
   DEPENDS ${EMBED_DEPS} ${PROJECT_SOURCE_DIR}/cmake/embed_run.cmake
   COMMENT "Embebiendo assets")
 
+# La versión, en cada compilación (cmake/version_run.cmake).
+set(VERSION_CPP "${CMAKE_CURRENT_BINARY_DIR}/version.cpp")
+set(VERSION_RC_H "${CMAKE_CURRENT_BINARY_DIR}/version_rc.h")
+add_custom_target(bicho_version
+  COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -DOUT_CPP=${VERSION_CPP} -DOUT_RC=${VERSION_RC_H}
+          -P ${PROJECT_SOURCE_DIR}/cmake/version_run.cmake
+  BYPRODUCTS "${VERSION_CPP}" "${VERSION_RC_H}"
+  COMMENT "Versión")
+
 # --- Núcleo (igual en XP y Linux) -------------------------------------------
 add_library(bicho_core STATIC
   ${EMBED_CPP}
+  ${VERSION_CPP}
   src/ui/theme.cpp
   src/ui/ui.cpp
   src/ui/screens.cpp
@@ -60,16 +70,17 @@ add_library(bicho_core STATIC
 )
 target_include_directories(bicho_core PUBLIC src third_party)
 target_link_libraries(bicho_core PUBLIC gui)
+add_dependencies(bicho_core bicho_version)
 
 # --- Capa del sistema -------------------------------------------------------
 if(WIN32)
   enable_language(RC)
-  set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${PROJECT_SOURCE_DIR}")
+  set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${PROJECT_SOURCE_DIR} -I${CMAKE_CURRENT_BINARY_DIR}")
   target_sources(bicho_core PRIVATE src/os/win32/window_win32.cpp src/os/win32/fs_win32.cpp src/os/win32/process_win32.cpp)
   target_link_libraries(bicho_core PUBLIC gdi32 user32 shell32)
   set(GUI_RC src/app/bicho.rc)
   # El .rc incluye el ícono: si cambia el .ico hay que recompilarlo.
-  set_source_files_properties(src/app/bicho.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/gen/bicho.ico")
+  set_source_files_properties(src/app/bicho.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/gen/bicho.ico;${VERSION_RC_H}")
 else()
   find_package(X11 REQUIRED)
   target_sources(bicho_core PRIVATE src/os/posix/window_x11.cpp src/os/posix/fs_posix.cpp src/os/posix/process_posix.cpp)

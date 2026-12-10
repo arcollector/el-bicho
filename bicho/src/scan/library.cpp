@@ -40,6 +40,8 @@ void Library::clear() {
   tracks.clear();
   bands.clear();
   by_path_.clear();
+  track_by_id_.clear();
+  album_by_id_.clear();
 }
 
 bool Library::load(Db& db) {
@@ -79,7 +81,7 @@ bool Library::load(Db& db) {
     albums.push_back(std::move(a));
   }
   sqlite3_finalize(s);
-  if (sqlite3_prepare_v2(h, "SELECT album_id, rel_path, title, artist, disc, tracknum, duration_s, artist_id FROM tracks "
+  if (sqlite3_prepare_v2(h, "SELECT album_id, rel_path, title, artist, disc, tracknum, duration_s, artist_id, id FROM tracks "
                             "ORDER BY album_id, disc, tracknum, rel_path",
                          -1, &s, nullptr) != SQLITE_OK)
     return false;
@@ -96,13 +98,18 @@ bool Library::load(Db& db) {
     t.duration_s = sqlite3_column_int(s, 6);
     t.band = band(7);
     if (t.band < 0) t.band = albums[t.album].band;
+    t.id = sqlite3_column_int64(s, 8);
     t.norm_title = norm_name(t.title);
     t.norm_artist = norm_name(t.artist);
     albums[t.album].tracks.push_back((int)tracks.size());
     tracks.push_back(std::move(t));
   }
   sqlite3_finalize(s);
-  for (size_t i = 0; i < tracks.size(); ++i) by_path_[path_key(track_path((int)i))] = (int)i;
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    by_path_[path_key(track_path((int)i))] = (int)i;
+    track_by_id_[tracks[i].id] = (int)i;
+  }
+  for (size_t i = 0; i < albums.size(); ++i) album_by_id_[albums[i].id] = (int)i;
   return true;
 }
 
@@ -131,4 +138,14 @@ std::string Library::track_path(int track) const {
 int Library::find_path(const std::string& path) const {
   auto it = by_path_.find(path_key(path));
   return it == by_path_.end() ? -1 : it->second;
+}
+
+int Library::track_index(int64_t id) const {
+  auto it = track_by_id_.find(id);
+  return it == track_by_id_.end() ? -1 : it->second;
+}
+
+int Library::album_index(int64_t id) const {
+  auto it = album_by_id_.find(id);
+  return it == album_by_id_.end() ? -1 : it->second;
 }

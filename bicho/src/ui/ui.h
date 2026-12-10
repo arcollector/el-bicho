@@ -134,6 +134,7 @@ struct AppData {
   Probe ollama = Probe::None;
   ModelPicker models;
   float settings_scroll = 0;               // ajustes no entra en 800x600
+  std::string version;                     // arriba a la derecha de ajustes: "bicho 23 (2026-12-10 14:05 UTC)" (vacío en el demo)
   ScanView scan;
   NowView now;
   std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes

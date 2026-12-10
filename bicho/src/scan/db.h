@@ -90,7 +90,7 @@ class Db {
   //   1: la primera (confiaba en el género del tag y del .nfo antes que en lo que sabe el LLM).
   //   2: el género del tag y del .nfo es solo una pista; el subgénero que el LLM conoce manda.
   //   3: Discogs en lugar de Wikidata.
-  static constexpr int kTagVersion = 3;
+  static constexpr int kTagVersion = 4;
 
   // Fase 7. Las bandas sin etiquetar (y sin corregir a mano) que tienen discos.
   std::vector<ArtistToTag> artists_to_tag();

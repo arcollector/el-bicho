@@ -23,7 +23,7 @@ const char* kTagSystem = R"P(You label the bands in a user's music collection.
 
 For each band you get the user's albums by it (title, year, genre tag, label), maybe the .nfo text that came with the files, and maybe Discogs artists with that name, with their releases, years, genres and styles. Discogs numbers different artists that share a name ("Inhumation", "Inhumation (2)", "Inhumation (3)"): use the one whose titles and years match the user's albums, or none if none fits.
 
-Answer only with JSON: {"bands":[{"n":1,"genres":["grindcore"],"country":"Sweden","notes":"..."}]}, one entry per band, with the same n.
+Answer only with JSON: {"bands":[{"n":<n>,"genres":[<genres>],"country":"<country>","notes":"<notes>"}]}, one entry per band, with the same n.
 - genres: 1 to 3 specific music genres, lowercase English, like "grindcore", "goregrind", "deathcore", "post-punk", "synth-pop". [] if you don't know.
 - country: where the band is from, the country name in English. "" if you don't know.
 - notes: one short sentence in English with facts about the band (city, years, style), only from the data or what you are sure of. "" if nothing.

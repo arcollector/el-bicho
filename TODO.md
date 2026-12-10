@@ -1,0 +1,50 @@
+# TODO
+
+Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/plan.md](bicho/plan.md).
+
+## bicho: lo próximo
+
+- [ ] **Etiquetas basura:** el ejemplo del prompt de etiquetado ("grindcore", "Sweden") se copiaba en las bandas que el modelo no conocía (85 bandas "grindcore, Suecia": DJ Leoni, Axel Rudi Pell, Britney Spears). Ya se arregló el prompt y se subió la versión del etiquetado: al abrir el bicho se vuelven a etiquetar todas. Revisar que queden bien.
+- [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli probar` con cada modelo antes de recomendar uno.
+- [ ] **Panel de la banda:** clic en el link de una banda → se abre un panel desde la derecha con su info: géneros, país y nota del etiquetado; el comienzo del artículo de Wikipedia (se pide una vez y se guarda); tus discos (clic = suena); los discos de Discogs que no tenés; botones "poner todo" y "corregir datos".
+- [ ] **Probar en la VM de XP lo nuevo:** Discogs, la herramienta de Wikipedia en el chat, el botón "etiquetar" y que cargue `gui.dll` (`./build.sh test-xp`).
+- [ ] **Paquetes de Linux para entregar** (`./build.sh dist-linux`): ahora llevan `libgui.so`; probar que arranquen en un Linux viejo (glibc 2.17).
+- [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
+- [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
+- [ ] **Actualizar las tildes de `bicho/plan.md`:** la Fase 1 y parte de la 2 figuran sin tildar pero están hechas (Docker, la ventana, el lienzo, las fuentes, render-mock).
+
+## bicho: detalles viejos del plan
+
+- [ ] Clic en un tema de la lista de una respuesta → suena (cada tema como link `bicho:play/<id>`).
+- [ ] Medir en la VM de XP que un chat de 300 mensajes scrollee sin trabarse.
+- [ ] Cola de tareas de fondo (`jobs.cpp`) y el "…" en la conversación mientras el bicho piensa.
+- [ ] Probar los nombres de carpeta (`foldername.cpp`) con 100 nombres reales de la colección (hoy, con nombres inventados).
+
+## bicho: fases que faltan
+
+- [ ] **Fase 8 — usarlo un mes:** colección completa escaneada, uso diario, anotar en `molestias.md` qué falla.
+- [ ] **Fase 9 — seriales y venta:**
+  - [ ] Serial firmado con Ed25519 (Monocypher); el binario lleva solo la clave pública.
+  - [ ] `tools/keygen` para firmar seriales (solo en tu máquina; la clave privada, fuera del repo y con backup).
+  - [ ] Sección "serial" en ajustes, con verificación sin internet.
+  - [ ] Lista de seriales bloqueados en cada versión.
+  - [ ] Cobro: Gumroad / Lemon Squeezy / Paddle con webhook que manda el serial; Mercado Pago para Argentina.
+  - [ ] Definir qué es gratis y qué es pro.
+  - [ ] EULA y licencias completas en `LICENCIAS.txt`.
+- [ ] **Fase 10 — la base de bandas en un server propio:**
+  - [ ] Armarla con los volcados de Wikidata y Discogs (CC0).
+  - [ ] Que el bicho le pregunte en tandas (así el usuario no baja el volcado de 600 MB).
+  - [ ] Cada banda se etiqueta una sola vez para todos.
+  - [ ] Actualizarla con los volcados nuevos.
+
+## gui
+
+- [ ] **La ventana adentro de la librería** (hoy en `bicho/src/os/`): separarla en su propia librería, o que cargue libX11 recién al abrir una ventana, así los programas de consola siguen andando en Linux sin pantalla.
+- [ ] **Widgets para un IDE:** barra de menú, barras de scroll, divisores entre paneles, lista con selección, editor de código.
+- [ ] **Windows 3.1 (16 bits)** para el IDE con IA (mínimo: Windows 3.11 para Trabajo en Grupo):
+  - [ ] Reescribir en un C++ que compile con Open Watcom 2.0, MinGW y gcc: sin STL pesada, sin excepciones ni RTTI.
+  - [ ] Capa de "pintor" con versión GDI para Windows 3.1 y el lienzo actual para XP y Linux.
+  - [ ] Editor de texto en pedazos (en 16 bits ningún bloque pasa de 64 KB).
+  - [ ] Decidir cómo habla con el LLM (Winsock 1.1, sin HTTPS práctico: proxy en la red local o LLM local por HTTP).
+  - [ ] Open Watcom en Docker y una VM con Windows 3.11 para probar.
+- [ ] (Opcional) Achicar los .exe: `-Os` y `--gc-sections`, una sola DM Sans, el ícono de 256 en PNG. De 5,4 MB a unos 2,5-3 MB.

@@ -2,7 +2,7 @@
 FROM debian:bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential cmake ninja-build pkg-config file \
+      build-essential cmake ninja-build pkg-config file git \
       g++-mingw-w64-i686 mingw-w64-tools binutils-mingw-w64-i686 \
       libx11-dev \
       python3 python3-fonttools python3-pil \

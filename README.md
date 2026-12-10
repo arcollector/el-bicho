@@ -16,6 +16,7 @@ Dos proyectos, cada uno en su carpeta:
 - `docker/`: la imagen de compilación (`bicho-build`).
 - `cmake/`: el toolchain de Windows XP (MinGW i686).
 - `AGENT.md`: reglas para los agentes (commits, cómo compilar).
+- `TODO.md`: lo que falta hacer, de los dos proyectos.
 - `out/`: lo compilado. No va al repo.
 - `trash/`: claves, volcados de Discogs, ISOs. No va al repo.
 
