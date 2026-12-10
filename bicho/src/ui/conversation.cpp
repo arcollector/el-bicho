@@ -401,8 +401,10 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       std::string f = m.meta;
       if (m.time) f += (f.empty() ? "" : " \xC2\xB7 ") + time_ago(m.time, now);
       Ink ink{th.text2, 1.0f, th.text_lut};
-      float text_x = fx;
-      draw_text(cv, ui.mono_sm, fx, bl, f, ink);
+      // Como un space-between: los íconos a la izquierda; el modelo y la hora contra el borde derecho.
+      float right = x + width_;
+      f = ellipsize(ui.mono_sm, f, std::max(0.0f, right - fx));
+      draw_text(cv, ui.mono_sm, right - text_width(ui.mono_sm, f), bl, f, ink);
       std::string rate = tok_rate(m.tokens, m.gen_ms);
       std::vector<std::pair<uint32_t, std::string>> stats;
       std::string took = answer_time(m.total_ms);
@@ -411,12 +413,17 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
         stats.push_back({ICON_SPEED, rate});
         stats.push_back({ICON_TOLL, std::to_string(m.tokens) + " tokens"});
       }
-      fx = text_x;
       fy += 16 + kFootLine2;
       bl = std::round(baseline_for(ui.mono_sm, fy));
+      // Abajo, también contra el borde derecho. Lo que no entra, no va (se sacan desde el final).
+      auto stats_w = [&] {
+        float w = 0;
+        for (size_t s = 0; s < stats.size(); ++s) w += (s ? kFootStatGap : 0) + 12 + XS + text_width(ui.mono_sm, stats[s].second);
+        return w;
+      };
+      while (stats.size() > 1 && stats_w() > width_) stats.pop_back();
+      fx = right - stats_w();
       for (size_t s = 0; s < stats.size(); ++s) {
-        float need = 12 + XS + text_width(ui.mono_sm, stats[s].second);
-        if (s && fx + kFootStatGap + need > x + width_) break;  // lo que no entra, no va
         if (s) fx += kFootStatGap;
         const Glyph& g = ui.icon_12.font->glyph(stats[s].first, ui.icon_12.size, 0);
         if (!g.bmp.empty())

@@ -23,6 +23,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] El pie de cada respuesta va en dos líneas: arriba modelo y hora; abajo "15 s en responder", tok/s y tokens.
 - [x] Chats: con el mouse encima aparecen fijar, renombrar y borrar. Los fijados van arriba con un alfiler; renombrar es en el mismo renglón (Enter guarda, Esc no); borrar pregunta "¿borrar? sí / no".
 - [x] Pie de las respuestas: los íconos centrados con el texto y más aire entre la respuesta y el pie.
+- [x] Pie de las respuestas como space-between: íconos a la izquierda; modelo, hora y los datos de abajo contra el borde derecho.
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.
