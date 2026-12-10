@@ -1,5 +1,6 @@
 # La versión del bicho: el número de commits (sube solo con cada commit) y cuándo se compiló.
-# "+" si hay cambios sin commitear. Se corre en cada compilación; los archivos se reescriben solo
+# "+" si hay cambios sin commitear (sin contar third_party: el git de Linux ve como cambiados
+# archivos con CRLF que el de Windows no). Se corre en cada compilación; los archivos se reescriben solo
 # si cambian (así no se recompila nada si es el mismo minuto).
 # Entra: ROOT (el repo), OUT_CPP, OUT_RC.
 set(N 0)
@@ -10,6 +11,7 @@ if(rc EQUAL 0 AND n MATCHES "^[0-9]+$")
 endif()
 set(PLUS "")
 execute_process(COMMAND git -c safe.directory=* -c core.filemode=false -C "${ROOT}" status --porcelain --untracked-files=no
+                        -- . ":(exclude)*/third_party/*"
                 OUTPUT_VARIABLE dirty RESULT_VARIABLE rc ERROR_QUIET)
 if(rc EQUAL 0 AND NOT dirty STREQUAL "")
   set(PLUS "+")
