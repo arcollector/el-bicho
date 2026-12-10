@@ -15,6 +15,7 @@ constexpr WPARAM IPC_PLAYFILEW = 1100;          // ídem, wchar_t*
 constexpr WPARAM IPC_DELETE = 101;              // vacía la lista
 constexpr WPARAM IPC_STARTPLAY = 102;
 constexpr WPARAM IPC_SETPLAYLISTPOS = 121;      // wparam: índice
+constexpr WPARAM IPC_SETVOLUME = 122;           // wparam: 0..255; -666 lo pregunta
 constexpr WPARAM IPC_ISPLAYING = 104;           // 1 sonando, 3 en pausa, 0 parado
 constexpr WPARAM IPC_GETOUTPUTTIME = 105;       // wparam 0: posición en ms; 1: largo en segundos
 constexpr WPARAM IPC_GETLISTPOS = 125;
@@ -75,7 +76,16 @@ class Winamp : public Player {
     np.len_s = len > 0 ? (int)len : -1;
     np.file = current_file(h);
     np.title = title_from_window(h);
+    LRESULT vol = ipc(h, (WPARAM)-666, IPC_SETVOLUME);
+    if (vol >= 0 && vol <= 255) np.volume = (int)((vol * 100 + 127) / 255);
     return np;
+  }
+
+  bool set_volume(int pct) override {
+    HWND h = window();
+    if (!h) return false;
+    pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
+    return ipc(h, (WPARAM)((pct * 255 + 50) / 100), IPC_SETVOLUME) >= 0;
   }
 
  private:

@@ -232,7 +232,7 @@ class App : public WindowHandler {
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
     } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || (z >= Z_PLAY && z <= Z_NEXT) ||
-               z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK || z == Z_SCAN_GO || z == Z_TAG_GO) {
+               z == Z_VOL_ICON || z == Z_VOLUME || z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK || z == Z_SCAN_GO || z == Z_TAG_GO) {
       cur = CURSOR_HAND;
     }
     if (Conversation* c = convo()) {
@@ -259,6 +259,10 @@ class App : public WindowHandler {
 
   void drag_to(int x, int y) {
     float lx, ly;
+    if (drag_ == Z_VOLUME) {
+      volume_at(x);
+      return;
+    }
     if (drag_ == Z_CONVO) {
       Conversation* c = convo();
       if (c && local(Z_CONVO, x, y, lx, ly)) c->mouse_drag(lx, ly);
@@ -295,7 +299,10 @@ class App : public WindowHandler {
     pressed_ = z;
     pressed_link_.clear();
     float lx, ly;
-    if (is_field_zone(z)) {
+    if (z == Z_VOLUME && data_.now.volume >= 0) {
+      drag_ = Z_VOLUME;
+      volume_at(e.x);
+    } else if (is_field_zone(z)) {
       set_focus(z);
       if (local(z, e.x, e.y, lx, ly)) data_.field(z)->mouse_down(lx, ly, clicks, shift);
       drag_ = z;
@@ -331,6 +338,11 @@ class App : public WindowHandler {
   }
 
   void wheel(const WinEvent& e) {
+    int wz = ui_.hit(e.x, e.y);
+    if ((wz == Z_VOLUME || wz == Z_VOL_ICON) && data_.now.volume >= 0) {
+      set_volume(data_.now.volume + (e.wheel > 0 ? 5 : -5));
+      return;
+    }
     if (data_.models.open && in_menu(ui_.hit(e.x, e.y))) {
       data_.models.scroll -= e.wheel * 28;
       window_invalidate();
@@ -392,7 +404,34 @@ class App : public WindowHandler {
     if (focused_field()) window_invalidate();
   }
 
+  // El volumen: se ve enseguida y va al reproductor por el monitor (que manda solo el último). Un rato
+  // no se toma el que informa el reproductor, que puede venir atrasado.
+  void set_volume(int pct) {
+    pct = std::clamp(pct, 0, 100);
+    data_.now.volume = pct;
+    vol_hold_until_ = now_ms() + 1500;
+    monitor_.set_volume(pct);
+    window_invalidate();
+  }
+
+  void volume_at(int x) {
+    const Zone* z = ui_.zone(Z_VOLUME);
+    if (!z) return;
+    const int knob = 6;  // la zona tiene media perilla de cada lado
+    set_volume((int)std::lround((x - (z->r.x + knob)) * 100.0 / std::max(1, z->r.w - 2 * knob)));
+  }
+
   void click(int z) {
+    if (z == Z_VOL_ICON && data_.now.volume >= 0) {
+      // Silenciar, y la vuelta al volumen de antes.
+      if (data_.now.volume > 0) {
+        unmute_volume_ = data_.now.volume;
+        set_volume(0);
+      } else {
+        set_volume(unmute_volume_ > 0 ? unmute_volume_ : 50);
+      }
+      return;
+    }
     if (z == Z_MODEL_PICK) {
       if (data_.models.open) close_model_menu();
       else open_model_menu();
@@ -1519,6 +1558,8 @@ class App : public WindowHandler {
       v.cover = Image();
       shown_file_.clear();
     }
+    if (drag_ != Z_VOLUME && now_ms() >= vol_hold_until_) v.volume = np.running ? np.volume : -1;
+    if (v.volume != old.volume) window_invalidate();
     if (v.title != old.title) v.marquee_ms = 0;  // otro tema: el carrusel arranca de nuevo
     if (v.title != old.title || v.time != old.time || v.cover.rgba != old.cover.rgba) window_invalidate();
     // El CD gira mientras suena y se queda quieto (donde quedó) en pausa o parado.
@@ -1590,7 +1631,9 @@ class App : public WindowHandler {
   bool native_dark_ = false;
   int pressed_ = Z_NONE;
   std::string pressed_link_;
-  int drag_ = 0;  // zona que se está arrastrando (campo o conversación)
+  int drag_ = 0;  // zona que se está arrastrando (campo, conversación o volumen)
+  double vol_hold_until_ = 0;  // hasta cuándo manda el volumen que puso el usuario
+  int unmute_volume_ = 0;      // el volumen de antes de silenciar
   int mx_ = 0, my_ = 0;
   int paste_target_ = Z_NONE;
   double blink_at_ = 0;

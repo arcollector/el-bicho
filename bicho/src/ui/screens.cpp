@@ -13,6 +13,7 @@ namespace {
 // Glifos de Material Symbols (assets/gen/icons.ttf).
 constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, ICON_CHECK = 0xE668,
                    ICON_SKIP_NEXT = 0xE044, ICON_SKIP_PREV = 0xE045,
+                   ICON_VOLUME_UP = 0xE050, ICON_VOLUME_OFF = 0xE04F,
                    ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE;
 
 // Espaciados del mock (gutter-xs ... section).
@@ -49,7 +50,29 @@ struct Painter : Gui {
     constexpr int kRow = 32;
     int cy = y0 + (kBarH - kRow) / 2;
 
-    // Derecha: anterior, play, pausa, siguiente (p-1: 4 + ícono 15 + 4 de ancho), gap 4.
+    // Derecha de todo: raya, parlante y la barra de volumen (72 de largo, perilla de 12).
+    constexpr int kSlider = 72, kKnob = 6;
+    const NowView& now = d.now;
+    {
+      bool known = now.volume >= 0;
+      float op = known ? 1.0f : 0.5f;
+      int sx = right - kKnob - kSlider;
+      int ix = sx - kKnob - SM - (4 + 15 + 4);
+      cv.fill_rect(Rect{ix - LG, cy + 6, 1, kRow - 12}, th.bar_fg, 0.5f);
+      Rect ir{ix, cy, 4 + 15 + 4, kRow};
+      icon_centered(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir, th.bar_fg,
+                    st.hover == Z_VOL_ICON && known ? 0.75f : op);
+      ui.add_zone(ir, Z_VOL_ICON);
+      float p = known ? now.volume / 100.0f : 0;
+      int ty = cy + kRow / 2 - 1;
+      cv.fill_rect(Rect{sx, ty, kSlider, 2}, th.bar_fg, 0.35f * op);
+      cv.fill_rect(Rect{sx, ty, (int)std::round(kSlider * p), 2}, th.bar_fg, op);
+      if (known) cv.fill_ring(sx + kSlider * p, cy + kRow / 2.0f, 0, (float)kKnob, th.bar_fg);
+      ui.add_zone(Rect{sx - kKnob, cy, kSlider + 2 * kKnob, kRow}, Z_VOLUME);
+      right = ix - LG - 1 - LG;
+    }
+
+    // Anterior, play, pausa, siguiente (p-1: 4 + ícono 15 + 4 de ancho), gap 4.
     int bw = 4 + 15 + 4;
     struct Btn { uint32_t icon; int zone; };
     const Btn btns[4] = {{ICON_SKIP_PREV, Z_PREV}, {ICON_PLAY, Z_PLAY}, {ICON_PAUSE, Z_PAUSE}, {ICON_SKIP_NEXT, Z_NEXT}};
@@ -74,7 +97,6 @@ struct Painter : Gui {
 
     // Izquierda: la tapa como un CD que gira (44 con borde de 1, agujero de 10 en el medio),
     // "Artista — Tema" (los tags del archivo; si es largo, carrusel) y el tiempo, separados por 16.
-    const NowView& now = d.now;
     constexpr int kDisc = 44;
     float dcx = x + kDisc / 2.0f, dcy = y0 + (kBarH - 1) / 2.0f;
     const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;

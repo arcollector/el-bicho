@@ -59,6 +59,8 @@ void PlayerMonitor::run() {
       Lock l(mu_);
       p = player_;
     }
+    int vol = want_volume_.exchange(-1);
+    if (p && vol >= 0) p->set_volume(vol);
     NowPlaying np = p ? p->status() : NowPlaying();
     bool changed = false;
     {
@@ -73,7 +75,7 @@ void PlayerMonitor::run() {
     for (int i = 0; i < 20 && !quit_ && !poke_; ++i) sleep_ms(50);
     if (poke_) {
       poke_ = false;
-      sleep_ms(150);  // que el reproductor alcance a cambiar
+      if (want_volume_ < 0) sleep_ms(150);  // que el reproductor alcance a cambiar (el volumen, enseguida)
     }
   }
 }

@@ -48,7 +48,7 @@ class Audacious : public Player {
     // Varios comandos en una sola llamada: una línea de respuesta por comando.
     if (!run_capture(audtool_,
                      {"playback-status", "current-song-filename", "current-song-output-length-seconds",
-                      "current-song-length-seconds", "current-song"},
+                      "current-song-length-seconds", "current-song", "get-volume"},
                      out, 2000))
       return np;
     std::vector<std::string> l = split(out, '\n');
@@ -61,7 +61,13 @@ class Audacious : public Player {
     np.len_s = std::atoi(l[3].c_str());
     if (np.len_s <= 0) np.len_s = -1;
     np.title = trim(l[4]);
+    if (l.size() >= 6 && !trim(l[5]).empty()) np.volume = std::atoi(l[5].c_str());
     return np;
+  }
+
+  bool set_volume(int pct) override {
+    std::string out;
+    return run_capture(audtool_, {"set-volume", std::to_string(pct < 0 ? 0 : pct > 100 ? 100 : pct)}, out, 2000);
   }
 
  private:

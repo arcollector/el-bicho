@@ -22,9 +22,10 @@ struct NowPlaying {
   std::string file;              // archivo actual (ruta absoluta)
   std::string title;             // lo que muestra el reproductor ("Artista - Tema")
   int pos_s = -1, len_s = -1;
+  int volume = -1;               // 0..100; -1 = no se sabe
   bool operator==(const NowPlaying& o) const {
     return running == o.running && state == o.state && file == o.file && title == o.title && pos_s == o.pos_s &&
-           len_s == o.len_s;
+           len_s == o.len_s && volume == o.volume;
   }
   bool operator!=(const NowPlaying& o) const { return !(*this == o); }
 };
@@ -37,6 +38,7 @@ class Player {
   virtual bool open(const std::string& playlist, bool enqueue, std::string* err) = 0;
   virtual bool command(PlayerCmd c) = 0;
   virtual NowPlaying status() = 0;
+  virtual bool set_volume(int pct) { (void)pct; return false; }  // 0..100
 };
 
 // `kind`: PLAYER_WINAMP o PLAYER_AUDACIOUS (core/config.h). `exe`: la ruta de ajustes.

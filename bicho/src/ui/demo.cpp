@@ -147,6 +147,7 @@ static void demo_fields(AppData& d, const Ui& ui) {
   d.now.time = "02:14";
   d.now.cover = ui.cover42;
   d.now.playing = true;
+  d.now.volume = 70;
 
   // El escaneo a mitad de camino, como en el mock.
   ScanView& s = d.scan;

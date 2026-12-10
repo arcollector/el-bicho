@@ -24,6 +24,8 @@ enum ZoneId {
   Z_PAUSE,
   Z_PREV,          // ⏮ en la barra de reproducción
   Z_NEXT,          // ⏭
+  Z_VOL_ICON,      // el parlante de la barra: silenciar / volver
+  Z_VOLUME,        // la barra de volumen (clic o arrastrar)
   Z_LINK,          // texto clickeable genérico
   Z_SCAN_STATUS,   // "escaneando… 54%" en la barra de reproducción
   Z_OLLAMA_CHECK,  // "✓ conectado ⟳" en ajustes: probar de nuevo
@@ -85,6 +87,7 @@ struct NowView {
   Image cover;         // 42x42 (se dibuja como CD), o vacía si el disco no tiene tapa
   bool playing = false;  // el CD gira solo mientras suena
   float angle = 0;       // giro del CD, en radianes
+  int volume = -1;       // 0..100 del reproductor; -1 = no se sabe (la barra queda apagada)
   double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
 };
 

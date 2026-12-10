@@ -24,6 +24,11 @@ class PlayerMonitor {
   // Las acciones van directo al reproductor (desde el hilo de la ventana).
   bool open(const std::string& playlist, bool enqueue, std::string* err);
   bool command(PlayerCmd c);
+  // El volumen va desde el hilo del monitor: al arrastrar llegan muchos y solo se manda el último.
+  void set_volume(int pct) {
+    want_volume_ = pct;
+    poke_ = true;
+  }
   std::string player_name();
 
  private:
@@ -34,4 +39,5 @@ class PlayerMonitor {
   NowPlaying now_;
   std::function<void()> on_change_;
   std::atomic<bool> quit_{false}, poke_{false};
+  std::atomic<int> want_volume_{-1};
 };
