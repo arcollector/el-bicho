@@ -218,22 +218,14 @@ struct Painter : Gui {
     // Nombre (deja lugar para la × de arriba a la derecha).
     y += para(b.name, ui.title_lg, InkRole::Text, x, y, w - 24);
     y += XS;
-    // La foto de Wikipedia, debajo del nombre y a todo el ancho (como mucho 240 de alto: se recorta al medio).
+    // La foto de Wikipedia, debajo del nombre: entera (como "contain"), achicada hasta que entre en el
+    // ancho del panel y 240 de alto, y centrada.
     if (!b.photo_src.empty()) {
       y += XS;
-      int pw2 = (int)w, ph = std::min(240, (int)std::round((float)b.photo_src.h * w / b.photo_src.w));
-      if (b.photo.w != pw2 || b.photo.h != ph) {
-        // Recorte del alto que sobra, centrado, y después a la medida.
-        int src_h = std::min(b.photo_src.h, (int)std::round((float)ph * b.photo_src.w / w));
-        Image c;
-        c.w = b.photo_src.w;
-        c.h = src_h;
-        int oy = (b.photo_src.h - src_h) / 2;
-        c.rgba.assign(b.photo_src.rgba.begin() + (size_t)oy * c.w * 4,
-                      b.photo_src.rgba.begin() + (size_t)(oy + src_h) * c.w * 4);
-        b.photo = image_scale(c, pw2, ph);
-      }
-      cv.draw_image(b.photo, (int)x, (int)y, 4);
+      float k = std::min(w / b.photo_src.w, 240.0f / b.photo_src.h);
+      int pw2 = std::max(1, (int)std::round(b.photo_src.w * k)), ph = std::max(1, (int)std::round(b.photo_src.h * k));
+      if (b.photo.w != pw2 || b.photo.h != ph) b.photo = image_scale(b.photo_src, pw2, ph);
+      cv.draw_image(b.photo, (int)std::round(x + (w - pw2) / 2), (int)y, 4);
       y += b.photo.h + SM;
     }
 
