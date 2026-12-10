@@ -4,7 +4,6 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 
 ## bicho: lo próximo
 
-- [ ] **Etiquetas basura:** el ejemplo del prompt de etiquetado ("grindcore", "Sweden") se copiaba en las bandas que el modelo no conocía (85 bandas "grindcore, Suecia": DJ Leoni, Axel Rudi Pell, Britney Spears). Ya se arregló el prompt; se re-etiquetan solo las 147 sospechosas (lo demás es lo de lfm3). Revisar que queden bien.
 - [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli probar` con cada modelo antes de recomendar uno.
 - [ ] **Panel de la banda:** clic en el link de una banda → se abre un panel desde la derecha con su info: géneros, país y nota del etiquetado; el comienzo del artículo de Wikipedia (se pide una vez y se guarda); tus discos (clic = suena); los discos de Discogs que no tenés; botones "poner todo" y "corregir datos".
 - [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
@@ -24,6 +23,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Chats: con el mouse encima aparecen fijar, renombrar y borrar. Los fijados van arriba con un alfiler; renombrar es en el mismo renglón (Enter o un clic en cualquier otro lado guarda, Esc no); borrar pregunta "¿borrar? sí / no".
 - [x] Pie de las respuestas: los íconos centrados con el texto y más aire entre la respuesta y el pie.
 - [x] Pie de las respuestas como space-between: íconos a la izquierda; modelo, hora y los datos de abajo contra el borde derecho.
+- [x] Etiquetas basura: ya no queda ninguna banda con "grindcore, Suecia"; las 147 sospechosas re-etiquetadas, y las 29 sin géneros re-hechas con Ultra (quedan 3 vacías: el modelo no las conoce).
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.
