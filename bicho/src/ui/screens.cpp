@@ -86,8 +86,25 @@ struct Painter : Gui {
     bool idle = now.title.empty();
     const std::string& label = idle ? std::string("nada sonando") : now.title;
     float tw = now.time.empty() ? 0 : text_width(ui.mono_sm, now.time) + MD;
-    std::string title = ellipsize(ui.body_sm, label, left_max - lx - tw);
-    lx += text(ui.body_sm, lx, cy + (kRow - 18) / 2.0f, title, th.bar_fg, idle ? 0.75f : 1.0f) + MD;
+    float avail = left_max - lx - tw, ty = cy + (kRow - 18) / 2.0f;
+    float full = text_width(ui.body_sm, label);
+    // Si no entra, mientras suena: quieto (con "…") un rato, después se corre a la izquierda hasta que
+    // la copia que viene atrás llega al principio, y otra vez.
+    constexpr double kWaitMs = 2500, kPxPerMs = 0.03;
+    constexpr float kGap = 48;
+    double period_ms = (full + kGap) / kPxPerMs;
+    double t = std::fmod(now.marquee_ms, kWaitMs + period_ms);
+    if (!idle && now.playing && full > avail && avail > 0 && t >= kWaitMs) {
+      float off = (float)((t - kWaitMs) * kPxPerMs);
+      cv.push_clip(Rect{(int)lx, cy, (int)avail, kRow});
+      text(ui.body_sm, std::round(lx - off), ty, label, th.bar_fg);
+      text(ui.body_sm, std::round(lx - off + full + kGap), ty, label, th.bar_fg);
+      cv.pop_clip();
+      lx += avail + MD;
+    } else {
+      std::string title = ellipsize(ui.body_sm, label, avail);
+      lx += text(ui.body_sm, lx, ty, title, th.bar_fg, idle ? 0.75f : 1.0f) + MD;
+    }
     if (!now.time.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, now.time, th.bar_fg, 0.75f);
   }
 

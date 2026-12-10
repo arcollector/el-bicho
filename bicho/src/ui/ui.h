@@ -85,6 +85,7 @@ struct NowView {
   Image cover;         // 42x42 (se dibuja como CD), o vacía si el disco no tiene tapa
   bool playing = false;  // el CD gira solo mientras suena
   float angle = 0;       // giro del CD, en radianes
+  double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
 };
 
 enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_COUNT };

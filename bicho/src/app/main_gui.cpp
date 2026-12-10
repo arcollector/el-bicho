@@ -355,6 +355,7 @@ class App : public WindowHandler {
     if (data_.now.playing) {
       double dt = std::min(t_ms - spin_at_, 500.0);
       data_.now.angle = (float)std::fmod(data_.now.angle + dt * kSpinRadPerMs, 6.2831853);
+      data_.now.marquee_ms += dt;
       window_invalidate();
     }
     spin_at_ = t_ms;
@@ -1514,6 +1515,7 @@ class App : public WindowHandler {
       v.cover = Image();
       shown_file_.clear();
     }
+    if (v.title != old.title) v.marquee_ms = 0;  // otro tema: el carrusel arranca de nuevo
     if (v.title != old.title || v.time != old.time || v.cover.rgba != old.cover.rgba) window_invalidate();
     // El CD gira mientras suena y se queda quieto (donde quedó) en pausa o parado.
     bool playing = np.running && np.state == NowPlaying::Playing;
