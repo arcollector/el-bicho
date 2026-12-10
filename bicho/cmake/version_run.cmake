@@ -11,7 +11,7 @@ if(rc EQUAL 0 AND n MATCHES "^[0-9]+$")
 endif()
 set(PLUS "")
 execute_process(COMMAND git -c safe.directory=* -c core.filemode=false -C "${ROOT}" status --porcelain --untracked-files=no
-                        -- . ":(exclude)*/third_party/*"
+                        -- ":/" ":(top,exclude,glob)**/third_party/**"
                 OUTPUT_VARIABLE dirty RESULT_VARIABLE rc ERROR_QUIET)
 if(rc EQUAL 0 AND NOT dirty STREQUAL "")
   set(PLUS "+")
