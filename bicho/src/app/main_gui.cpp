@@ -822,7 +822,7 @@ class App : public WindowHandler {
       }
     }
     // Debajo de la respuesta: con qué modelo se contestó (el LLM pudo haber elegido uno de Ollama).
-    std::string meta = r.used_llm && r.llm_error.empty() ? model_label(j->llm, ollama_size(j->llm.model))
+    std::string meta = r.used_llm ? model_label(j->llm, ollama_size(j->llm.model))
                                                          : std::string("b\xC3\xBAsqueda directa");
     ChatData* chat = nullptr;
     for (ChatData& ch : data_.chats)
@@ -840,12 +840,15 @@ class App : public WindowHandler {
         b.src = "{gris|cortado.}";
         c.add(b);  // no se guarda
       } else {
-        // El LLM falló y se contestó con la búsqueda directa: se avisa.
+        // El LLM falló: de entrada (se contestó con la búsqueda directa) o a mitad de camino.
         if (!r.llm_error.empty()) {
           Message e;
           e.kind = Message::Bicho;
-          e.src = "{error|No llego al LLM: " + md_escape(r.llm_error) + ".} Busqu\xC3\xA9 directo en tu colecci\xC3\xB3n; "
-                  "revis\xC3\xA1 [ajustes](bicho:ajustes).";
+          if (r.llm_cut)
+            e.src = "{error|Se cort\xC3\xB3 a mitad de camino (prob\xC3\xA9 dos veces): " + md_escape(r.llm_error) + ".}";
+          else
+            e.src = "{error|No llego al LLM: " + md_escape(r.llm_error) + ".} Busqu\xC3\xA9 directo en tu colecci\xC3\xB3n; "
+                    "revis\xC3\xA1 [ajustes](bicho:ajustes).";
           save_message(*chat, e);
           c.add(e);
         }

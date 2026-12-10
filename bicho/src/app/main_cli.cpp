@@ -1189,7 +1189,7 @@ int cmd_ask(std::vector<std::string> args) {
   if (verbose) std::printf("%s---\n", r.log.c_str());
   std::printf("%s\n", r.answer.text.c_str());
   for (const std::string& l : r.answer.lines) std::printf("  %s\n", l.c_str());
-  if (!r.llm_error.empty()) std::printf("(sin LLM: %s)\n", r.llm_error.c_str());
+  if (!r.llm_error.empty()) std::printf(r.llm_cut ? "(se cort\xC3\xB3 a mitad de camino: %s)\n" : "(sin LLM: %s)\n", r.llm_error.c_str());
   std::printf("(%s, modo %s, %.1f s)\n", r.used_llm ? llm_kind_name(c.kind) : "b\xC3\xBAsqueda directa", r.mode.c_str(),
               ms / 1000);
   return 0;
@@ -1237,7 +1237,7 @@ int cmd_try(std::vector<std::string> args) {
     BrainResult r = brain_answer(c, lib, se, req);
     std::printf("\n>>> %s\n%s---\n%s\n", line.c_str(), r.log.c_str(), r.answer.text.c_str());
     for (const std::string& l : r.answer.lines) std::printf("  %s\n", l.c_str());
-    if (!r.llm_error.empty()) std::printf("(sin LLM: %s)\n", r.llm_error.c_str());
+    if (!r.llm_error.empty()) std::printf(r.llm_cut ? "(se cort\xC3\xB3 a mitad de camino: %s)\n" : "(sin LLM: %s)\n", r.llm_error.c_str());
     std::printf("(%.1f s)\n", (now_ms() - t0) / 1000);
     std::fflush(stdout);
     hist.push_back({"user", line});

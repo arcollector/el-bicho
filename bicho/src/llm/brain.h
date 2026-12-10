@@ -32,7 +32,8 @@ struct BrainResult {
   DjAnswer answer;            // text (markup) y la lista de temas
   std::string mode;           // las herramientas que usó ("search+play"), "chat" sin ninguna, o "search" sin LLM
   bool used_llm = false;
-  std::string llm_error;      // el LLM falló y se contestó con la búsqueda directa
+  std::string llm_error;      // el LLM falló: de entrada (se contestó con la búsqueda directa) o a mitad de camino (llm_cut)
+  bool llm_cut = false;       // falló a mitad de camino, dos veces seguidas: quedó lo que alcanzó a hacer
   bool cancelled = false;
   bool library_changed = false;  // corrigió una banda (correct_band): hay que recargar el índice
   bool has_control = false;

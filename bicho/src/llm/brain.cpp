@@ -416,6 +416,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   o.temperature = 0.3f;
   std::string text;
   bool asked_for_words = false;
+  bool retried = false;  // ya se repitió una vuelta que falló
   std::map<std::string, std::string> done_calls;  // herramienta + argumentos ya usados → lo que devolvió
   int repeats = 0;
   res.log += "modelo: " + llm.model + "\n";
@@ -440,7 +441,15 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
         direct(r.error);
         return res;
       }
+      // A mitad de camino (un servidor que se cuelga, un timeout): esa vuelta se repite una vez.
+      if (!retried) {
+        retried = true;
+        res.log += "  (fall\xC3\xB3: " + r.error + "; otra vez)\n";
+        --round;
+        continue;
+      }
       res.llm_error = r.error;
+      res.llm_cut = true;
       break;
     }
     res.used_llm = true;
@@ -482,6 +491,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     if (run.played)
       text = run.playing.size() == 1 ? "Ahí va un tema." : "Ahí van " + std::to_string(run.playing.size()) + " temas.";
     else if (res.has_control) text = ctl[(int)res.control];
+    else if (res.llm_cut) text = "Prob\xC3\xA1 de nuevo en un rato.";
     else text = "No me sali\xC3\xB3 una respuesta.";
   }
   res.answer.text = brain_clean_links(text, se);
