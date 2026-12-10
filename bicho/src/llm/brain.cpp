@@ -444,7 +444,55 @@ std::string wiki_url(const std::string& query, const std::string& lang) {
   }
   // Un solo pedido: buscar y traer el comienzo de los 3 mejores artículos, en texto.
   return "https://" + lang + ".wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search"
-         "&gsrlimit=3&prop=extracts&exintro=1&explaintext=1&exlimit=3&redirects=1&gsrsearch=" + q;
+         "&gsrlimit=3&prop=extracts%7Cpageprops&ppprop=disambiguation&exintro=1&explaintext=1&exlimit=3&redirects=1"
+         "&gsrsearch=" + q;
+}
+
+bool wiki_best(const std::string& query, const std::string& name, const std::string& lang, std::string* title,
+               std::string* text, std::string* err) {
+  title->clear();
+  text->clear();
+  HttpOptions o;
+  o.max_body = 1u << 20;
+  o.timeout_ms = 20000;
+  HttpsResult r = http_request("GET", wiki_url(query, lang), {}, "", o);
+  if (!r.ok || r.status != 200) {
+    *err = r.ok ? "HTTP " + std::to_string(r.status) : r.error;
+    return false;
+  }
+  Json j;
+  if (!Json::parse(r.body, j)) {
+    *err = "respuesta rara";
+    return false;
+  }
+  const Json& pages = j["query"]["pages"];
+  int best = 1 << 30;
+  std::string want = lower_ascii(trim(name));
+  for (size_t i = 0; i < pages.size(); ++i) {
+    int idx = pages[i]["index"].integer(99);
+    std::string ex = trim(pages[i]["extract"].str());
+    if (ex.empty() || idx >= best) continue;
+    // El título: el nombre, o el nombre y una aclaración entre paréntesis.
+    std::string t = pages[i]["title"].str();
+    size_t par = t.find(" (");
+    // Igual salvo mayúsculas: "F.A.T.A.L." no es "Fatal".
+    if (lower_ascii(trim(par == std::string::npos ? t : t.substr(0, par))) != want) continue;
+    if (pages[i]["pageprops"].has("disambiguation")) continue;  // "Fatal may refer to:"
+    best = idx;
+    *title = pages[i]["title"].str();
+    if (ex.size() > 700) {
+      size_t cut = ex.rfind(". ", 700);
+      if (cut == std::string::npos || cut < 250) {
+        cut = 700;
+        while (cut > 0 && ((unsigned char)ex[cut] & 0xC0) == 0x80) --cut;
+        ex = ex.substr(0, cut) + "\xE2\x80\xA6";
+      } else {
+        ex = ex.substr(0, cut + 1);
+      }
+    }
+    *text = ex;
+  }
+  return true;
 }
 
 std::string wiki_parse(const std::string& json, size_t max_chars) {

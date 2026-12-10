@@ -5,7 +5,6 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 ## bicho: lo próximo
 
 - [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli probar` con cada modelo antes de recomendar uno.
-- [ ] **Panel de la banda:** clic en el link de una banda → se abre un panel desde la derecha con su info: géneros, país y nota del etiquetado; el comienzo del artículo de Wikipedia (se pide una vez y se guarda); tus discos (clic = suena); los discos de Discogs que no tenés; botones "poner todo" y "corregir datos".
 - [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
 - [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual.
 - [ ] **Hablarle al bicho con el micrófono** ("¡dame metalcore!"):
@@ -24,6 +23,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Pie de las respuestas: los íconos centrados con el texto y más aire entre la respuesta y el pie.
 - [x] Pie de las respuestas como space-between: íconos a la izquierda; modelo, hora y los datos de abajo contra el borde derecho.
 - [x] Etiquetas basura: ya no queda ninguna banda con "grindcore, Suecia"; las 147 sospechosas re-etiquetadas, y las 29 sin géneros re-hechas con Ultra (quedan 3 vacías: el modelo no las conoce).
+- [x] Panel de la banda: clic en el link de una banda → panel a la derecha con géneros, país y nota; el comienzo de su artículo de Wikipedia (solo si el título es el nombre de la banda; se busca una vez y queda en la base); sus discos (clic = suena) y los temas sueltos en compilados; los de Discogs que no tenés; "poner todo" y "corregir datos" (deja el pedido escrito en el chat). Esc lo cierra. `BICHO_BANDA=nombre` lo abre al arrancar, para probarlo.
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.

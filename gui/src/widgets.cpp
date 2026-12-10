@@ -34,10 +34,14 @@ float Gui::text(const TextStyle& s, float x, float top, std::string_view t, Colo
 }
 
 float Gui::tracked(const TextStyle& s, float x, float top, std::string_view t, float spacing, Color c) {
+  // Letra por letra (UTF-8 entero: "TENÉS"), en mayúsculas las ASCII.
   float tx = x;
-  for (char ch : t) {
-    char up[2] = {(char)std::toupper((unsigned char)ch), 0};
-    tx += text(s, tx, top, up, c) + spacing;
+  for (size_t i = 0; i < t.size();) {
+    size_t start = i;
+    utf8_next(t.data(), t.size(), i);
+    std::string ch(t.substr(start, i - start));
+    if (ch.size() == 1) ch[0] = (char)std::toupper((unsigned char)ch[0]);
+    tx += text(s, tx, top, ch, c) + spacing;
   }
   return tx - x;
 }

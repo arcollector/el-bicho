@@ -1,6 +1,7 @@
 // bicho(.exe): la ventana. Fase 2: chat con datos de muestra, texto seleccionable y campos editables.
 // Fase 3: escáner en segundo plano, índice y ajustes guardados en bicho.ini.
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -96,6 +97,8 @@ class App : public WindowHandler {
     if (!demo_) start_llm_check();
     load_library();
     if (!demo_) maybe_tag();  // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
+    // BICHO_BANDA=nombre: arranca con el panel de esa banda abierto (para las pruebas).
+    if (const char* band = std::getenv("BICHO_BANDA")) open_band(band);
     data_.now = NowView();  // hasta que el reproductor diga qué suena
     monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
     monitor_.start([] { window_wake(); });
@@ -129,6 +132,7 @@ class App : public WindowHandler {
         now_playing();
         if (job_ && job_->done) finish_brain();
         if (check_ && check_->done) finish_llm_check();
+        if (wiki_ && wiki_->done) finish_wiki();
         break;
     }
   }
@@ -345,6 +349,11 @@ class App : public WindowHandler {
       set_volume(data_.now.volume + (e.wheel > 0 ? 5 : -5));
       return;
     }
+    if (data_.band.open && wz >= Z_BAND_PANEL && wz < Z_CHAT_ACT) {
+      data_.band.scroll -= e.wheel * 48;
+      window_invalidate();
+      return;
+    }
     if (data_.models.open && in_menu(ui_.hit(e.x, e.y))) {
       data_.models.scroll -= e.wheel * 28;
       window_invalidate();
@@ -428,6 +437,11 @@ class App : public WindowHandler {
     if (data_.confirm_delete >= 0 && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) data_.confirm_delete = -1;
     if (z >= Z_CHAT_ACT && z < Z_MSG_ACT) {
       chat_action((z - Z_CHAT_ACT) / CHAT_ACTIONS, (z - Z_CHAT_ACT) % CHAT_ACTIONS);
+      window_invalidate();
+      return;
+    }
+    if (z >= Z_BAND_PANEL && z < Z_CHAT_ACT) {
+      band_click(z);
       window_invalidate();
       return;
     }
@@ -610,7 +624,7 @@ class App : public WindowHandler {
       } else if (what.rfind("abrir/", 0) == 0) {
         open_url(what.substr(6));  // carpeta: la abre el explorador de archivos
       } else if (what.rfind("artista/", 0) == 0) {
-        play_artist(url_unescape(what.substr(8)));
+        open_band(url_unescape(what.substr(8)));
       }
       return;
     }
@@ -641,6 +655,12 @@ class App : public WindowHandler {
       if (e.key == KEY_ESC) return;
     }
 
+    // Esc cierra el panel de la banda.
+    if (e.key == KEY_ESC && data_.band.open) {
+      data_.band.open = false;
+      window_invalidate();
+      return;
+    }
     // "¿borrar? sí / no" en un chat: Enter borra, Esc no.
     if (data_.confirm_delete >= 0 && (e.key == KEY_ENTER || e.key == KEY_ESC)) {
       chat_action(data_.confirm_delete, e.key == KEY_ENTER ? CHAT_DELETE_YES : CHAT_DELETE_NO);
@@ -1010,6 +1030,203 @@ class App : public WindowHandler {
     deliver(chat, dj_answer(lib_, searcher_.search(name), name, ""), "b\xC3\xBAsqueda directa");
     c->scroll_to_bottom();
     window_invalidate();
+  }
+
+  // --- Panel de la banda ---------------------------------------------------------
+
+  // La banda en la biblioteca (-1 si no está).
+  int band_index(const std::string& name) const {
+    std::string n = norm_name(name);
+    for (size_t i = 0; i < lib_.bands.size(); ++i)
+      if (norm_name(lib_.bands[i].name) == n) return (int)i;
+    return -1;
+  }
+
+  // Todos sus temas: sus discos, en orden, y después los sueltos en compilados.
+  std::vector<int> band_tracks(int bi) const {
+    std::vector<int> out;
+    if (bi < 0) return out;
+    for (const LibAlbum& al : lib_.albums)
+      if (al.band == bi) out.insert(out.end(), al.tracks.begin(), al.tracks.end());
+    for (size_t t = 0; t < lib_.tracks.size(); ++t)
+      if (lib_.tracks[t].band == bi && lib_.albums[lib_.tracks[t].album].band != bi) out.push_back((int)t);
+    return out;
+  }
+
+  // Clic en el link de una banda: se abre su panel con lo que hay en la base; Wikipedia se busca aparte
+  // (una vez: después queda guardada).
+  void open_band(const std::string& name) {
+    BandPanel& b = data_.band;
+    b = BandPanel();
+    b.open = true;
+    b.name = name;
+    Db::BandInfo info;
+    bool have = false;
+    if (!demo_) {
+      Db db;
+      if (db.open(db_path_)) have = db.band_info(name, &info);
+    }
+    if (have) {
+      b.name = info.name;
+      b.genres = info.genres;
+      b.country = info.country;
+      b.notes = info.notes;
+    }
+    int bi = band_index(b.name);
+    if (bi >= 0 && !have) {
+      b.genres = lib_.bands[bi].genres;
+      b.country = lib_.bands[bi].country;
+      b.notes = lib_.bands[bi].notes;
+    }
+    std::vector<std::string> owned;
+    if (bi >= 0) {
+      for (const LibAlbum& al : lib_.albums)
+        if (al.band == bi) {
+          BandPanel::Album a;
+          a.id = al.id;
+          a.year = al.year;
+          a.title = al.album.empty() ? al.rel_path : al.album;
+          a.tracks = (int)al.tracks.size();
+          b.albums.push_back(a);
+          owned.push_back(al.norm_album);
+        }
+      std::stable_sort(b.albums.begin(), b.albums.end(),
+                       [](const BandPanel::Album& x, const BandPanel::Album& y) { return x.year < y.year; });
+      for (size_t t = 0; t < lib_.tracks.size(); ++t)
+        if (lib_.tracks[t].band == bi && lib_.albums[lib_.tracks[t].album].band != bi) ++b.loose_tracks;
+    }
+    // De Discogs, los que no están: ni el mismo título ni uno que contenga al otro ("Meteora" y
+    // "Meteora 20th Anniversary Edition").
+    std::vector<std::string> seen;
+    for (const auto& dg : info.discogs) {
+      std::string n = norm_name(dg.second);
+      if (n.empty() || std::find(seen.begin(), seen.end(), n) != seen.end()) continue;
+      seen.push_back(n);
+      bool have_it = false;
+      for (const std::string& o : owned)
+        if (!o.empty() && (o == n || (n.size() >= 4 && o.find(n) != std::string::npos) ||
+                           (o.size() >= 4 && n.find(o) != std::string::npos)))
+          have_it = true;
+      if (!have_it) b.missing.push_back(dg);
+    }
+    // Wikipedia: lo guardado, o se busca.
+    if (have && info.wiki_at) {
+      if (info.wiki == "-" || info.wiki.empty()) {
+        b.wiki = BandPanel::WikiMissing;
+      } else {
+        size_t nl = info.wiki.find('\n');
+        b.wiki = BandPanel::WikiOk;
+        b.wiki_title = info.wiki.substr(0, nl);
+        b.wiki_text = nl == std::string::npos ? "" : info.wiki.substr(nl + 1);
+      }
+    } else if (have) {
+      b.wiki = BandPanel::WikiLoading;
+      wiki_id_ = info.id;
+      start_wiki();
+    } else {
+      b.wiki = BandPanel::WikiMissing;
+    }
+    window_invalidate();
+  }
+
+  void start_wiki() {
+    if (wiki_) return;  // hay una búsqueda en camino: al terminar se ve si hace falta otra
+    BandPanel& b = data_.band;
+    wiki_.reset(new WikiJob);
+    WikiJob* w = wiki_.get();
+    w->id = wiki_id_;
+    w->band = b.name;
+    // El nombre solo puede ser cualquier cosa ("Fatal", "Damage"): va con su primer género.
+    std::vector<std::string> g = split(b.genres, ';');
+    std::string first = g.empty() ? "" : trim(g[0]);
+    w->query = b.name + " " + (first.empty() ? std::string("band") : first);
+    w->thread.start([w] {
+      w->ok = wiki_best(w->query, w->band, "en", &w->title, &w->text, &w->err);
+      // Con el género no apareció: el nombre solo.
+      if (w->ok && w->title.empty()) w->ok = wiki_best(w->band, w->band, "en", &w->title, &w->text, &w->err);
+      w->done = true;
+      window_wake();
+    });
+  }
+
+  void finish_wiki() {
+    wiki_->thread.join();
+    std::unique_ptr<WikiJob> w = std::move(wiki_);
+    if (w->ok && !demo_) {
+      Db db;
+      if (db.open(db_path_)) db.set_band_wiki(w->id, w->title.empty() ? "-" : w->title + "\n" + w->text);
+    }
+    BandPanel& b = data_.band;
+    if (b.open && b.name == w->band) {
+      if (!w->ok) {
+        b.wiki = BandPanel::WikiError;
+        b.wiki_error = short_error(w->err);
+      } else if (w->title.empty()) {
+        b.wiki = BandPanel::WikiMissing;
+      } else {
+        b.wiki = BandPanel::WikiOk;
+        b.wiki_title = w->title;
+        b.wiki_text = w->text;
+      }
+    } else if (b.open && b.wiki == BandPanel::WikiLoading) {
+      start_wiki();  // se abrió otra banda mientras se buscaba la anterior
+    }
+    window_invalidate();
+  }
+
+  void band_click(int z) {
+    BandPanel& b = data_.band;
+    if (z == Z_BAND_CLOSE) {
+      b.open = false;
+    } else if (z == Z_BAND_PLAY) {
+      std::vector<int> tracks = band_tracks(band_index(b.name));
+      if (!tracks.empty())
+        play_from_panel(tracks, b.name, "Todo lo de **" + md_escape(b.name) + "**: " + std::to_string(tracks.size()) +
+                                            (tracks.size() == 1 ? " tema." : " temas."));
+    } else if (z == Z_BAND_FIX) {
+      // La corrección la hace el chat (correct_band): el pedido queda escrito para completarlo.
+      b.open = false;
+      state_.screen = Screen::Chat;
+      data_.prompt.set_text("correg\xC3\xAD a " + b.name + ": ");
+      data_.prompt.key(KEY_END, KMOD_CTRL);
+      set_focus(Z_PROMPT);
+    } else if (z == Z_BAND_WIKI) {
+      static const char* hex = "0123456789ABCDEF";
+      std::string t;
+      for (unsigned char c : b.wiki_title) {
+        if (c == ' ') t += '_';
+        else if (std::isalnum(c) || c == '_' || c == '-' || c == '.' || c == '(' || c == ')') t += (char)c;
+        else t += std::string("%") + hex[c >> 4] + hex[c & 15];
+      }
+      open_url("https://en.wikipedia.org/wiki/" + t);
+    } else if (z >= Z_BAND_ALBUM) {
+      size_t i = (size_t)(z - Z_BAND_ALBUM);
+      if (i < b.albums.size()) {
+        int ai = lib_.album_index(b.albums[i].id);
+        if (ai >= 0)
+          play_from_panel(lib_.albums[ai].tracks, b.name + " \xE2\x80\x94 " + b.albums[i].title,
+                          "`" + md_escape(b.albums[i].title) + "`, de **" + md_escape(b.name) + "**.");
+      }
+    }
+  }
+
+  // Suena lo elegido en el panel y queda en el chat, como si se hubiera pedido.
+  void play_from_panel(const std::vector<int>& tracks, const std::string& asked, const std::string& text) {
+    if (job_) return;
+    state_.screen = Screen::Chat;
+    Conversation* c = convo();
+    if (!c) return;
+    ChatData& chat = data_.chats[state_.active_chat];
+    Message u;
+    u.kind = Message::User;
+    u.src = asked;
+    save_message(chat, u);
+    c->add(u);
+    DjAnswer a;
+    a.text = text;
+    dj_fill(lib_, tracks, a);
+    deliver(chat, a, "panel de la banda");
+    c->scroll_to_bottom();
   }
 
   // --- Chats guardados ----------------------------------------------------------
@@ -1700,6 +1917,17 @@ class App : public WindowHandler {
   static constexpr const char* kThinking = "{gris|pensando\xE2\x80\xA6 (Esc corta)}";
   std::unique_ptr<BrainJob> job_;
   std::unique_ptr<LlmCheck> check_;
+  // Wikipedia para el panel de la banda.
+  struct WikiJob {
+    Thread thread;
+    std::atomic<bool> done{false};
+    int64_t id = 0;
+    std::string band, query;
+    bool ok = false;
+    std::string title, text, err;
+  };
+  std::unique_ptr<WikiJob> wiki_;
+  int64_t wiki_id_ = 0;  // la banda del panel, en la base
   bool check_again_ = false;
   std::string llm_check_err_;
   std::vector<std::pair<std::string, std::string>> ollama_models_;  // nombre, tamaño ("4.0B")

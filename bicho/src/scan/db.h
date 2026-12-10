@@ -116,6 +116,18 @@ class Db {
   bool fix_artist(const std::string& name, const std::string* genres, const std::string* country,
                   const std::string* notes, std::string* real_name = nullptr);
   std::vector<ArtistRow> artist_rows();
+
+  // Lo que se sabe de una banda, para su panel. false si no hay una con ese nombre.
+  struct BandInfo {
+    int64_t id = 0;
+    std::string name, genres, country, notes;
+    bool locked = false;
+    std::string wiki;     // el comienzo de su artículo de Wikipedia ("Título\ntexto"); vacío si no se buscó o no hay
+    int64_t wiki_at = 0;  // cuándo se buscó (0 = nunca)
+    std::vector<std::pair<int, std::string>> discogs;  // (año, título) de sus discos en Discogs
+  };
+  bool band_info(const std::string& name, BandInfo* out);
+  bool set_band_wiki(int64_t id, const std::string& wiki);
   // Cuántas bandas hay con discos y cuántas ya están etiquetadas (o corregidas).
   void tag_counts(int& total, int& tagged);
 

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/strutil.h"
 #include "ui/ui.h"
 
 namespace {
@@ -172,6 +173,148 @@ struct Painter : Gui {
       icon(cps[a], ui.icon_14, (float)ix, iy, col);
       ui.add_zone(Rect{ix - 2, (int)y, 14 + 4, 26}, z);
     }
+  }
+
+  // Un párrafo que se parte en renglones de ancho `w`. Devuelve su alto.
+  float para(std::string_view s, const TextStyle& st, InkRole role, float x, float y, float w) {
+    RichText t;
+    t.append(s, st, role);
+    RichLayout lay = layout_rich(t, st, w);
+    RichDraw rd;
+    rd.theme = &th;
+    draw_rich(cv, t, lay, x, y, rd);
+    return lay.height;
+  }
+
+  // El panel de una banda, encima de la pantalla, contra el borde derecho.
+  void band_panel() {
+    BandPanel& b = d.band;
+    b.scroll = std::clamp(b.scroll, 0.0f, std::max(0.0f, b.content_h - b.view_h));  // con el alto del cuadro anterior
+    int W = cv.width(), H = cv.height();
+    int pw = std::min(420, W - kSidebarW - XL);
+    if (pw < 200) return;
+    Rect box{W - pw, kBarH, pw, H - kBarH};
+    cv.fill_rect(box, th.bg);
+    vline(box.x, box.y, box.h, th.line);
+    ui.add_zone(box, Z_BAND_PANEL);
+    Rect inner{box.x + 1, box.y, box.w - 1, box.h};
+    cv.push_clip(inner);
+    float x = inner.x + LG, w = inner.w - 2 * LG;
+    float top = inner.y + LG;
+    float y = top - b.scroll;
+    auto zone = [&](const Rect& r, int id) {  // solo lo que se ve
+      int t = std::max(r.y, inner.y), bt = std::min(r.bottom(), inner.bottom());
+      if (bt > t) ui.add_zone(Rect{r.x, t, r.w, bt - t}, id);
+    };
+    auto section = [&](const std::string& title) {
+      y += LG;
+      tracked(ui.mono_sm, x, y, title, 0.05f * 11, th.text2);
+      y += 16 + XS;
+      hline((int)x, (int)y, (int)w, th.line);
+      y += 1 + SM;
+    };
+
+    // Nombre (deja lugar para la × de arriba a la derecha).
+    y += para(b.name, ui.title_lg, InkRole::Text, x, y, w - 24);
+    y += XS;
+    std::string facts;
+    for (const std::string& g : split(b.genres, ';'))
+      if (!trim(g).empty()) facts += (facts.empty() ? "" : " \xC2\xB7 ") + trim(g);
+    if (!b.country.empty()) facts += (facts.empty() ? "" : " \xC2\xB7 ") + b.country;
+    if (facts.empty()) facts = "sin etiquetar todav\xC3\xAD" "a";
+    y += para(facts, ui.mono_sm, InkRole::Text2, x, y, w);
+    if (!b.notes.empty()) {
+      y += SM;
+      y += para(b.notes, ui.body_sm, InkRole::Text2, x, y, w);
+    }
+
+    // "▶ poner todo   corregir datos"
+    y += MD;
+    {
+      float ax = x;
+      bool hot = st.hover == Z_BAND_PLAY;
+      icon(ICON_PLAY, ui.icon_14, ax, y + 2, th.accent);
+      float tw = text(ui.body_sm_bold, ax + 14 + XS, y, "poner todo", hot ? th.text : th.accent);
+      zone(Rect{(int)ax - 2, (int)y - 2, (int)(14 + XS + tw) + 4, 22}, Z_BAND_PLAY);
+      ax += 14 + XS + tw + LG;
+      hot = st.hover == Z_BAND_FIX;
+      tw = text(ui.body_sm, ax, y, "corregir datos", hot ? th.text : th.text2);
+      zone(Rect{(int)ax - 2, (int)y - 2, (int)tw + 4, 22}, Z_BAND_FIX);
+      y += 18;
+    }
+
+    section("WIKIPEDIA");
+    switch (b.wiki) {
+      case BandPanel::WikiNone:
+      case BandPanel::WikiLoading:
+        y += para("buscando\xE2\x80\xA6", ui.body_sm, InkRole::Text2, x, y, w);
+        break;
+      case BandPanel::WikiMissing:
+        y += para("no encontr\xC3\xA9 un art\xC3\xAD" "culo.", ui.body_sm, InkRole::Text2, x, y, w);
+        break;
+      case BandPanel::WikiError:
+        y += para("no se pudo buscar: " + b.wiki_error, ui.body_sm, InkRole::Error, x, y, w);
+        break;
+      case BandPanel::WikiOk: {
+        y += para(b.wiki_title, ui.body_sm_bold, InkRole::Text, x, y, w);
+        y += XS;
+        y += para(b.wiki_text, ui.body_sm, InkRole::Text, x, y, w);
+        y += XS;
+        bool hot = st.hover == Z_BAND_WIKI;
+        float tw = text(ui.body_sm, x, y, "leer en wikipedia", hot ? th.text : th.accent);
+        zone(Rect{(int)x - 2, (int)y - 2, (int)tw + 4, 22}, Z_BAND_WIKI);
+        y += 18;
+        break;
+      }
+    }
+
+    // Sus discos: año, título y cuántos temas. Clic = suena.
+    section("TUS DISCOS (" + std::to_string(b.albums.size()) + ")");
+    constexpr int kRow = 26;
+    float year_w = text_width(ui.mono_sm, "0000") + SM;
+    for (size_t i = 0; i < b.albums.size(); ++i) {
+      const BandPanel::Album& a = b.albums[i];
+      int z = Z_BAND_ALBUM + (int)i;
+      bool hot = st.hover == z;
+      Rect row{(int)x - SM, (int)y, (int)w + 2 * SM, kRow};
+      if (hot) cv.fill_rect(row, th.sidebar);
+      float ty = y + (kRow - 18) / 2.0f;
+      text(ui.mono_sm, x, ty + 1, a.year ? std::to_string(a.year) : "", th.text2);
+      std::string n = std::to_string(a.tracks) + (a.tracks == 1 ? " tema" : " temas");
+      float nw = text_width(ui.mono_sm, n);
+      text(ui.mono_sm, x + w - nw, ty + 1, n, th.text2);
+      text(ui.body_sm, x + year_w, ty, ellipsize(ui.body_sm, a.title, w - year_w - nw - SM), hot ? th.accent : th.text);
+      zone(row, z);
+      y += kRow;
+    }
+    if (b.loose_tracks > 0) {
+      y += XS;
+      std::string s = "y " + std::to_string(b.loose_tracks) +
+                      (b.loose_tracks == 1 ? " tema suelto en compilados" : " temas sueltos en compilados");
+      y += para(s, ui.body_sm, InkRole::Text2, x, y, w);
+    }
+    if (b.albums.empty() && b.loose_tracks == 0) y += para("ninguno.", ui.body_sm, InkRole::Text2, x, y, w);
+
+    // Los de Discogs que no están en la colección.
+    if (!b.missing.empty()) {
+      section("EN DISCOGS, QUE NO TEN\xC3\x89S (" + std::to_string(b.missing.size()) + ")");
+      for (const auto& m : b.missing) {
+        float ty = y + (kRow - 18) / 2.0f;
+        text(ui.mono_sm, x, ty + 1, m.first ? std::to_string(m.first) : "", th.text2);
+        text(ui.body_sm, x + year_w, ty, ellipsize(ui.body_sm, m.second, w - year_w), th.text2);
+        y += kRow;
+      }
+    }
+    y += LG;
+    b.content_h = y + b.scroll - top + LG;
+    b.view_h = (float)inner.h;
+    cv.pop_clip();
+
+    // La × arriba a la derecha, fija.
+    Rect cb{inner.right() - LG - 20 + 4, inner.y + LG - 2, 20, 20};
+    bool hot = st.hover == Z_BAND_CLOSE;
+    icon(ICON_CLOSE, ui.icon_14, cb.x + 3, cb.y + 3, hot ? th.text : th.text2);
+    ui.add_zone(cb, Z_BAND_CLOSE);
   }
 
   void sidebar() {
@@ -578,4 +721,5 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
     case Screen::Scan: p.scan(); break;
     case Screen::Settings: p.settings(); break;
   }
+  if (data.band.open) p.band_panel();
 }

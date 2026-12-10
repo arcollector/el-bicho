@@ -112,7 +112,8 @@ bool Db::open(const std::string& path, std::string* err) {
   // Fase 7: columnas nuevas en bases viejas. Si ya están, SQLite da error y no pasa nada.
   for (const char* col : {"artists ADD COLUMN wd TEXT", "artists ADD COLUMN wd_at INTEGER",
                           "artists ADD COLUMN tagged_at INTEGER", "tracks ADD COLUMN artist_id INTEGER",
-                          "artists ADD COLUMN tag_v INTEGER", "artists ADD COLUMN dg_at INTEGER"})
+                          "artists ADD COLUMN tag_v INTEGER", "artists ADD COLUMN dg_at INTEGER",
+                          "artists ADD COLUMN wiki TEXT", "artists ADD COLUMN wiki_at INTEGER"})
     sqlite3_exec(db_, ("ALTER TABLE " + std::string(col)).c_str(), nullptr, nullptr, nullptr);
   exec("CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist_id)");
   exec("CREATE TABLE IF NOT EXISTS discogs(artist_id INTEGER NOT NULL, dname TEXT, year INTEGER, title TEXT, "
@@ -518,6 +519,39 @@ bool Db::set_artist_tags(int64_t id, const std::string& genres, const std::strin
   q.text_or_null(4, notes);
   q.i64(5, (int64_t)std::time(nullptr));
   return q.run();
+}
+
+bool Db::band_info(const std::string& name, BandInfo* out) {
+  Stmt sel(prepare("SELECT id, name, coalesce(genres, ''), coalesce(country, ''), coalesce(notes, ''), locked, "
+                   "coalesce(wiki, ''), coalesce(wiki_at, 0) FROM artists WHERE norm_name = ?1"));
+  if (!sel) return false;
+  sel.text(1, norm_name(name));
+  if (!sel.step_row()) return false;
+  out->id = sel.col_i64(0);
+  out->name = sel.col_text(1);
+  out->genres = sel.col_text(2);
+  out->country = sel.col_text(3);
+  out->notes = sel.col_text(4);
+  out->locked = sel.col_i64(5) != 0;
+  out->wiki = sel.col_text(6);
+  out->wiki_at = sel.col_i64(7);
+  out->discogs.clear();
+  Stmt dg(prepare("SELECT coalesce(year, 0), title FROM discogs WHERE artist_id = ?1 AND coalesce(title, '') <> '' "
+                  "ORDER BY year, title"));
+  if (dg) {
+    dg.i64(1, out->id);
+    while (dg.step_row()) out->discogs.push_back({(int)dg.col_i64(0), dg.col_text(1)});
+  }
+  return true;
+}
+
+bool Db::set_band_wiki(int64_t id, const std::string& wiki) {
+  Stmt up(prepare("UPDATE artists SET wiki = ?2, wiki_at = ?3 WHERE id = ?1"));
+  if (!up) return false;
+  up.i64(1, id);
+  up.text(2, wiki);
+  up.i64(3, (int64_t)std::time(nullptr));
+  return up.run();
 }
 
 bool Db::fix_artist(const std::string& name, const std::string* genres, const std::string* country,

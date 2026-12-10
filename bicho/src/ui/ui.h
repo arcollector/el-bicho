@@ -48,6 +48,12 @@ enum ZoneId {
   Z_NV_DEL = 500,        // Z_NV_DEL + i: la × del modelo i de NVIDIA
   Z_MODEL_OPT = 600,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
   Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
+  Z_BAND_PANEL = 700000,  // el panel de una banda (fondo: los clics no pasan a lo de abajo; rueda)
+  Z_BAND_CLOSE,
+  Z_BAND_PLAY,           // "poner todo"
+  Z_BAND_FIX,            // "corregir datos"
+  Z_BAND_WIKI,           // "leer en wikipedia"
+  Z_BAND_ALBUM = 700100, // Z_BAND_ALBUM + i: disco i de la banda (clic = suena)
   Z_CHAT_ACT = 900000,   // Z_CHAT_ACT + CHAT_ACTIONS * chat + acción (fijar / renombrar / borrar / sí, borrar)
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
 };
@@ -132,6 +138,24 @@ struct ChatData {
   Conversation convo;
 };
 
+// El panel de una banda, desde la derecha (clic en el link de una banda).
+struct BandPanel {
+  bool open = false;
+  std::string name, genres, country, notes;  // genres: "grindcore; death metal"
+  enum Wiki { WikiNone, WikiLoading, WikiOk, WikiMissing, WikiError } wiki = WikiNone;
+  std::string wiki_title, wiki_text, wiki_error;
+  struct Album {
+    int64_t id = 0;
+    int year = 0;
+    std::string title;
+    int tracks = 0;
+  };
+  std::vector<Album> albums;                        // sus discos en la colección
+  int loose_tracks = 0;                             // temas suyos en compilados
+  std::vector<std::pair<int, std::string>> missing; // (año, título): en Discogs y no en la colección
+  float scroll = 0, content_h = 0, view_h = 0;
+};
+
 // Lo que el usuario ve y edita: chats, campos y opciones. En la fase 2 se llena con datos de
 // muestra (demo.cpp); más adelante sale de la base de datos y del LLM.
 struct AppData {
@@ -145,6 +169,7 @@ struct AppData {
   std::string server;                      // "server:" de la fuente (jellyfin...: todavía no)
   Probe ollama = Probe::None;
   ModelPicker models;
+  BandPanel band;
   float settings_scroll = 0;               // ajustes no entra en 800x600
   std::string version;                     // arriba a la derecha de ajustes: "bicho 23 (2026-12-10 14:05 UTC)" (vacío en el demo)
   ScanView scan;
