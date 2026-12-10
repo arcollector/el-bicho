@@ -125,7 +125,7 @@ Todo lo que no sirva para eso queda en la sección **Para después**.
 - Pruebas: `selftest` limpia un `.nfo`. `test-x11` pregunta "de donde son estos?" en la ventana con Terror Rises sonando y `test-xp` lo mismo con `pedir --suena`: The Screams Of Widow's Son no existe, así que la respuesta tiene que decir Rosario o Córdoba, que solo están en el `.nfo` de la muestra.
 
 **Pendiente de la fase 6:**
-- Preguntar por un artista de los compilados (Nitzer Ebb en los soundtracks de Saw) da poco: no hay `.nfo` propio. Con la fase 7 se etiqueta igual que una banda con disco propio (Wikidata + el compilado donde aparece).
+- Preguntar por un artista de los compilados (Nitzer Ebb en los soundtracks de Saw) da poco: no hay `.nfo` propio. Con la fase 7 se etiqueta igual que una banda con disco propio (Discogs + el compilado donde aparece).
 
 ---
 
@@ -231,14 +231,14 @@ La **barra de reproducción** y la columna izquierda son las mismas en todas las
 │              │  ok   As I Lay Dying — Shadows Are Security (2005) · flac · .nfo │  registro: lo que entra
 │              │  ...  Nasum — Shift (2004)                     │
 │              │  ─────────────────────────────────────────────│
-│              │  buscando info de las bandas               54% │  2. las bandas, a la vez
+│              │  buscando info de las bandas               54% │  2. las bandas, al terminar
 │ escanear hdd │  ████████████░░░░░░░░░░░░░░░░░░░░░░░░          │
-│ ajustes      │  1.204 / 2.230 bandas · wikidata               │
+│ ajustes      │  1.204 / 2.230 bandas · discogs y el llm       │
 │              │  ... Backstreet Boys                           │
 └──────────────┴───────────────────────────────────────────────┘
 ```
 
-Las dos barras avanzan a la vez: mientras el escáner lee, las bandas que va agregando al índice se buscan en Wikidata. Cuando termina el escaneo, el LLM las etiqueta (la segunda sección dice "wikidata y el llm"). Sin escaneo, la segunda sección muestra cuántas bandas están etiquetadas y, si falló la última pasada, por qué.
+La primera barra es el escaneo. Al terminar, la segunda etiqueta las bandas nuevas: primero las busca en el volcado de Discogs (una pasada, "leyendo discogs 37%") y después el LLM las etiqueta ("discogs y el llm"). Sin escaneo, la segunda sección muestra cuántas bandas están etiquetadas y, si falló la última pasada, por qué.
 
 ### Pantalla de ajustes
 
@@ -642,22 +642,23 @@ Al LLM se le pasan los últimos mensajes del chat, para que entienda cosas como 
 
 **Listo cuando:** con Icon of Evil sonando, la pregunta del mock devuelve una respuesta como la del mock.
 
-### Fase 7: etiquetado de bandas con Wikidata + LLM (2-3 días)
+### Fase 7: etiquetado de bandas con Discogs + LLM (2-3 días)
 
-**Decidido (2026-12-09):** los datos salen de **Wikidata** y no de MusicBrainz. MusicBrainz cobra el uso comercial (plan "Bronze", unos 100 dólares por mes) y sus géneros por banda tienen licencia no comercial. Wikidata es CC0: se puede usar en un programa que se vende, gratis y sin citar. Se guarda lo que se trae y se pide en tandas (ver abajo).
+**Decidido (2026-12-09): los datos salen del volcado de Discogs, no de Wikidata ni de MusicBrainz.** MusicBrainz cobra el uso comercial y sus géneros tienen licencia no comercial. Wikidata (lo que se usó primero) no tiene las bandas under: Flesh Grinder, Gurglectomy y Desvirginizagore no estaban, y "dame grindcore" no encontraba nada. Discogs sí: estilos por disco (Goregrind, Grindcore, Crust...). La API de Discogs no deja guardar los datos mucho tiempo; los **volcados mensuales** (data.discogs.com) son CC0 y sí. Se usa el de **masters** (~600 MB en .gz: artistas, año, título, géneros y estilos de cada disco).
 
-- [x] **En paralelo con el escaneo** (2026-12-09): mientras el escáner lee, una pasada de solo Wikidata busca las bandas que va agregando al índice (revisa cada segundo si hay nuevas). Al terminar el escaneo, el LLM etiqueta todas juntas, ya con todos sus discos. En la pantalla de escanear es la segunda barra, "buscando info de las bandas".
+- [x] **Una sola pasada por el volcado, sin internet** (`scan/discogs.cpp`): se descomprime de a pedazos con zlib (nunca entero en memoria), se leen los `<master>` y se guardan los discos de los artistas que se llaman igual que una banda de la colección (tabla `discogs`). Con la colección real: 1897 bandas buscadas en 2,6 millones de discos en 36 s; 1196 con datos. El "(2)" de Discogs (artistas con el mismo nombre) se saca para comparar y se le pasa al LLM para que elija.
+- [x] Las bandas nuevas se buscan solas antes de etiquetar (`artists.dg_at`). El volcado se busca en el índice (el último usado) o al lado del programa / de `bicho.db` (`discogs_*_masters.xml.gz`). `bicho-cli discogs archivo.xml.gz` lo lee para todas las bandas. Las bandas con datos nuevos se vuelven a etiquetar solas.
 - [x] Al terminar cada escaneo (y al abrir, si quedó algo pendiente) arranca solo, de fondo; el avance se ve solo en la pantalla de escanear (no en la barra de reproducción). Solo las bandas sin etiquetar: después nunca más. Si se corta, sigue donde quedó. Un pedido del chat tiene prioridad: el etiquetado espera.
-- [x] **Una consulta SPARQL (query.wikidata.org) por cada 50 bandas**, no un pedido por banda: busca cada nombre (tal cual y en Title Case) como etiqueta o alias en en/es/mul, solo cosas con id de artista de MusicBrainz o de Discogs (P434/P1953: bandas y músicos, no temas ni ciudades con el mismo nombre), y en la misma respuesta vienen géneros (P136), país (P495/P27), lugar donde se formó (P740) y año, ya con nombre. Con la base real: ~1100 bandas en 2 minutos, ~22 consultas, sin ningún 429; 42 % con datos (los que faltan son sobre todo colaboraciones: "X feat. Y", "X & Y"). Una consulta por segundo como mucho; con 429 espera lo que pide Retry-After (al menos 30 s) y sigue más despacio. **Lo que no aparece lo corrige el LLM, no reglas a mano:** los nombres no encontrados de la tanda van juntos en un pedido al LLM, que devuelve cómo buscarlos ("Yves V & Swanky Tunes" → "Yves V", "Swanky Tunes"; mayúsculas; carpetas con texto de más), y van todos en una segunda consulta. Por tanda: 2 consultas a Wikidata y 1 al LLM. Lo encontrado queda en `artists.wd`, banda por banda apenas llega la consulta.
-- [x] El LLM decide en tandas de 12 bandas (entran en los 8192 tokens de Ollama) con: los discos que tenés (año, tag de género, sello), el `.nfo` y los candidatos de Wikidata. Elige el candidato que coincide con tus discos o ninguno. Devuelve géneros (en inglés, en minúsculas), país y una nota. Si no sabe, queda vacío: no inventa. Sin LLM, solo lo seguro: un único candidato con exactamente ese nombre.
+- [x] El LLM decide en tandas de 12 bandas (entran en los 8192 tokens de Ollama) con: los discos que tenés (año, tag de género, sello), el `.nfo` y, por cada artista de Discogs con ese nombre, una línea: "Flesh Grinder: 4 releases 1997-2005 · styles: Goregrind 4, Death Metal 4 · genres: Rock 4 · e.g. ...", con los títulos que coinciden con tus discos primero. Elige el que coincide o ninguno. Devuelve géneros (en inglés, en minúsculas), país y una nota. Si no sabe, queda vacío: no inventa. Sin LLM, solo lo seguro: un único artista de Discogs con ese nombre → sus estilos más usados.
+- [x] Sin volcado, etiqueta solo el LLM (y cuando aparece el volcado, las que tienen datos se vuelven a etiquetar).
+- [ ] Lo que el volcado de masters no tiene: el país de la banda (está en el de artists, en el texto del perfil, o en el de releases) y las bandas que solo tienen lanzamientos sueltos sin "master" (Despoil, Inhumation: están solo en releases, 10,6 GB).
 - [x] Queda en `bicho.db` (`artists.genres`, `country`, `notes`, `tagged_at`). Corrección a mano con `bicho-cli corregir banda genero=... pais=...` o pidiéndoselo al bicho en el chat (herramienta `correct_band`): queda `locked`, el etiquetado no la pisa y no se borra aunque se saque la raíz.
 - [x] El cerebro lo usa: `genre_songs` mira el tag del disco y los géneros de la banda, y filtra por país ("algo argentino"). Cada disco que ve el LLM dice "the band: grindcore, Sweden", y `album_info` trae la nota. El resumen de la colección suma los géneros de las bandas y los países.
-- [x] Siempre Wikidata: no hay opción en ajustes. Sin internet no se etiqueta nada (no se etiqueta "a medias" con el LLM solo): lo que falta queda para el próximo escaneo o la próxima vez que se abra.
+- [x] `artists.tag_v`: versión de las instrucciones del etiquetado (3 = Discogs). Al subirla, las bandas se vuelven a etiquetar solas.
 - [x] **Los compilados cuentan, banda por banda** (ahí hay una veta: bandas que solo tenés en un soundtrack o en un compilado). Cada tema guarda su artista (`tracks.artist_id`); las bases viejas se completan solas al abrir, sin volver a escanear. Nitzer Ebb en el soundtrack de Saw se etiqueta con "on the compilation Saw (2004) · Soundtrack: Let Beauty Loose"; "Various Artists" no, porque no tiene temas propios. `genre_songs` mira la banda de cada tema: "dame EBM" saca el tema de Nitzer Ebb del compilado.
 - [x] `bicho-cli etiquetar [-v] [--sin-llm]` y `bicho-cli bandas` ("?" = sin etiquetar, "*" = corregida).
-- [x] User-Agent `ElBichoMusical/0.6`, sin contacto (decidido 2026-12-09).
 
-Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden (Wikidata); As I Lay Dying → metalcore, United States; Ñu → hard rock, Spain; The Screams Of Widow's Son (inventada) → Argentina, del `.nfo`; Icon of Evil → sin país. 5 bandas en 35-70 s, casi todo el LLM.
+Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden; As I Lay Dying → metalcore, United States; Ñu → hard rock, Spain; The Screams Of Widow's Son (inventada) → Argentina, del `.nfo`; Icon of Evil → sin país. 5 bandas en 35-70 s, casi todo el LLM.
 
 **Listo cuando:** "dame grindcore" encuentra bandas cuyos tags dicen "Unknown", y "algo argentino" encuentra las bandas argentinas.
 
@@ -675,6 +676,18 @@ Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden (Wikidata); As I Lay Dy
 - [ ] Cobro: Gumroad, Lemon Squeezy o Paddle (tarjeta, mundo) con webhook que genera y manda el serial. Mercado Pago para Argentina (al principio, serial a mano).
 - [ ] Definir qué es gratis y qué es pro (propuesta: gratis = escaneo + búsqueda + play + N pedidos/día; pro = ilimitado + DVDs + estadísticas + personalidades).
 - [ ] EULA simple + texto de la OFL de las fuentes + licencias de las librerías (MIT, Apache, dominio público) en un `LICENCIAS.txt`.
+
+### Fase 10: la base de bandas (el corazón del producto)
+
+**Decidido (2026-12-09): lo que importa no es el modelo, es la base de datos.** El LLM solo sabe lo que le dan o lo que ya conoce. Con las bandas under de la colección (Flesh Grinder, Gurglectomy, Desvirginizagore) ni Nemotron 120B sabía nada: los tags y el `.nfo` dicen "Death Metal" (la lista de géneros ID3 no tiene grindcore ni goregrind) y Wikidata no las tiene. Ningún modelo arregla eso; los datos sí. Con buenos datos hasta un modelo chico contesta bien "dame grindcore".
+
+- [ ] **Base de bandas propia en un server nuestro**, armada con volcados completos de fuentes que se pueden usar en un programa que se vende:
+  - **Wikidata** (CC0): volcado JSON semanal en dumps.wikimedia.org. Se queda con los artistas (los que tienen id de MusicBrainz o Discogs, P434 / P1953), géneros, país, lugar donde se formaron, año, y los nombres de esos géneros y países.
+  - **Discogs** (volcados mensuales de datos, CC0): fuerte justo en lo under. Estilos por disco ("Goregrind", "Grindcore", "Crust"...), sellos y países de los lanzamientos. Hoy el bicho ya lee el de masters en la máquina del usuario (fase 7); en el server irían los cuatro (artists, labels, masters, releases).
+  - Antes de empezar: revisar las licencias y el formato actual de los volcados de cada fuente.
+- [ ] **El bicho le pregunta a la base en tandas**: nada de pedidos de a uno a sitios de terceros, nada de 429, nada de tokens por usuario. Así el usuario no tiene que bajar el volcado de 600 MB.
+- [ ] **Cada banda se etiqueta una sola vez para todos:** lo que decide el LLM para una banda queda en el server; el próximo usuario que la tenga recibe la etiqueta al instante, sin gastar LLM. (Qué se manda al server: solo nombres de bandas y discos, nunca rutas ni nada del usuario.)
+- [ ] Se actualiza desde los volcados nuevos cada tanto.
 
 ---
 
@@ -714,13 +727,7 @@ Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden (Wikidata); As I Lay Dy
 - Análisis de audio y AcoustID/MusicBrainz.
 - Popularidad de Last.fm.
 - Instalador para XP (NSIS).
-- **Si la aplicación tiene éxito: Wikidata en un server propio.** Con muchos usuarios, todos pidiéndole a Wikidata desde sus casas, nos van a tirar 429 o bloquear el User-Agent. La solución es copiarse todo lo que usamos:
-  - Wikidata es CC0, así que copiarlo es legal y no hace falta citarlo.
-  - No hay que bajarlo a pedidos de la API: Wikidata publica un volcado completo (dump JSON) todas las semanas en dumps.wikimedia.org.
-  - Del volcado alcanza con quedarse con los artistas (los que tienen id de MusicBrainz o Discogs, P434 / P1953), sus géneros, país, lugar donde se formaron y año, y los nombres de esos géneros y países.
-  - Eso va a una base propia, en un server nuestro, con un endpoint que devuelve lo mismo que hoy armamos con tres pedidos (búsqueda + datos + nombres).
-  - El bicho le pregunta a nuestro server y usa Wikidata directo solo si el nuestro no contesta.
-  - Hay que actualizarlo de vez en cuando desde el volcado nuevo.
+- La base de bandas en un server propio pasó a ser la fase 10 (el corazón del producto).
 
 ---
 

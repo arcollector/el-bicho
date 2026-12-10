@@ -26,6 +26,13 @@ struct AlbumNotes {
   std::string label, source, nfo;
 };
 
+// Un disco de Discogs (del volcado de masters) de un artista con el mismo nombre que una banda.
+struct DiscogsRow {
+  std::string dname;   // el nombre en Discogs, con su "(2)" si hay varios: distingue artistas homónimos
+  int year = 0;
+  std::string title, genres, styles;  // genres / styles: "Rock; Electronic"
+};
+
 // Fase 7: una banda para etiquetar, con lo que la colección sabe de ella.
 struct ArtistToTag {
   int64_t id = 0;
@@ -33,8 +40,7 @@ struct ArtistToTag {
   std::vector<std::string> albums;  // "Shift (2004) · Grindcore · Relapse"; los compilados donde aparece,
                                     // "on the compilation Saw (2004) · Soundtrack: Let Beauty Loose"
   std::string nfo;                  // el .nfo de uno de sus discos (crudo)
-  bool wd_done = false;             // ya se buscó en Wikidata (wd: lo que se encontró, o vacío)
-  std::string wd;
+  std::vector<DiscogsRow> discogs;  // lo que hay en Discogs con ese nombre
 };
 
 // Una banda del índice con sus etiquetas.
@@ -79,10 +85,26 @@ class Db {
   // Lo que no se carga en memoria con la biblioteca: sello, fuente y el .nfo (para "¿de dónde son?").
   bool album_notes(int64_t album_id, AlbumNotes& out);
 
-  // Fase 7. Las bandas sin etiquetar (y sin corregir a mano) que tienen discos. Sin `with_albums`,
-  // solo id, nombre y lo de Wikidata (para buscarlas mientras se escanea).
-  std::vector<ArtistToTag> artists_to_tag(bool with_albums = true);
-  bool set_artist_wd(int64_t id, const std::string& wd);
+  // Versión de las instrucciones del etiquetado. Al cambiarlas se sube: las bandas etiquetadas con
+  // una versión anterior vuelven solas a la cola (las corregidas a mano no).
+  //   1: la primera (confiaba en el género del tag y del .nfo antes que en lo que sabe el LLM).
+  //   2: el género del tag y del .nfo es solo una pista; el subgénero que el LLM conoce manda.
+  //   3: Discogs en lugar de Wikidata.
+  static constexpr int kTagVersion = 3;
+
+  // Fase 7. Las bandas sin etiquetar (y sin corregir a mano) que tienen discos.
+  std::vector<ArtistToTag> artists_to_tag();
+
+  // Discogs. Las bandas con discos (id, nombre); con `unchecked`, solo las que todavía no se
+  // buscaron en el volcado.
+  std::vector<std::pair<int64_t, std::string>> band_names(bool unchecked);
+  int discogs_unchecked();
+  // Guarda lo encontrado y marca `checked` como buscadas. `full`: se buscaron todas (se borra lo anterior).
+  bool save_discogs(const std::vector<std::pair<int64_t, DiscogsRow>>& rows, const std::vector<int64_t>& checked,
+                    bool full);
+  // El volcado que se usó la última vez (para buscar ahí las bandas nuevas).
+  std::string meta(const std::string& key);
+  bool set_meta(const std::string& key, const std::string& value);
   // Guarda lo que decidió el etiquetado. No toca las corregidas a mano.
   bool set_artist_tags(int64_t id, const std::string& genres, const std::string& country, const std::string& notes);
   // Corrección a mano: queda `locked` y el etiquetado no la vuelve a tocar. Lo que viene en null no cambia.

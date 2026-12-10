@@ -243,7 +243,7 @@ if [ $HAVE_OLLAMA = 1 ]; then
   n=$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | grep -ciE 'rosario|c.rdoba')
   check "de dónde son: usa el .nfo" "$([ "$n" -ge 1 ] && echo si || echo no)" "si"
 
-  # 9d. Fase 7: la ventana etiquetó las bandas sola (Wikidata + LLM) mientras tanto. Ningún mp3 de la
+  # 9d. Fase 7: la ventana etiquetó las bandas sola (el LLM; acá no hay volcado de Discogs) mientras tanto. Ningún mp3 de la
   #     muestra dice el país: "algo argentino" solo puede salir de las etiquetas.
   for i in $(seq 1 300); do [ "$($BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" = "0" ] && break; sleep 1; done
   $BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'

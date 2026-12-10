@@ -230,7 +230,7 @@ class App : public WindowHandler {
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
     } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || (z >= Z_PLAY && z <= Z_NEXT) ||
-               z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK || z == Z_SCAN_GO) {
+               z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK || z == Z_SCAN_GO || z == Z_TAG_GO) {
       cur = CURSOR_HAND;
     }
     if (Conversation* c = convo()) {
@@ -404,6 +404,13 @@ class App : public WindowHandler {
       start_llm_check();
     } else if (z == Z_SCAN_GO) {
       start_scan();
+    } else if (z == Z_TAG_GO) {
+      // Etiquetar ya, aunque la última pasada haya fallado.
+      tag_tried_ = false;
+      tag_error_.clear();
+      maybe_tag();
+      band_view();
+      window_invalidate();
     } else if (z >= Z_NV_DEL && z < Z_MODEL_OPT) {
       remove_nvidia_model(z - Z_NV_DEL);
     } else if (z == Z_SCAN || z == Z_SCAN_STATUS) {
@@ -1279,9 +1286,11 @@ class App : public WindowHandler {
     data_.roots.set_text(join_roots(cfg_.roots));
     save_config();
     if (!scanner_.start(db_path_, plan, [] { window_wake(); })) return fail("no pude arrancar el escaneo");
-    // Mientras lee los archivos, las bandas que van apareciendo se buscan en Wikidata.
+    // Las bandas nuevas se etiquetan al terminar (cuando se sabe qué discos tiene cada una). Si había
+    // una pasada corriendo se corta: vuelve a arrancar al final del escaneo.
     tag_tried_ = false;
-    start_wd_follow();
+    if (tag_busy_) tagger_.cancel();
+    band_view();
     scan_progress();
   }
 
@@ -1291,7 +1300,6 @@ class App : public WindowHandler {
     if (s.phase == ScanStatus::Idle) return;
     // Terminó (o se cortó): lo leído ya se puede buscar, y las bandas nuevas se etiquetan.
     if (scan_busy_ && !s.busy()) {
-      tagger_.follow(false);  // la búsqueda en Wikidata termina con las que faltan, y después el LLM
       load_library();
       tag_tried_ = false;
       scan_busy_ = false;
@@ -1350,7 +1358,7 @@ class App : public WindowHandler {
   // --- Etiquetado de bandas (fase 7) -------------------------------------------------
 
   // Arranca de fondo si hay bandas sin etiquetar. Una vez por sesión o por escaneo: si falla (sin LLM,
-  // sin internet), no se insiste hasta el próximo escaneo o la próxima vez que se abra.
+  // sin internet), no se insiste solo: el botón "etiquetar", el próximo escaneo o al abrir.
   void maybe_tag() {
     if (demo_ || tag_tried_ || tagger_.busy() || scanner_.busy() || lib_.empty()) return;
     LlmConfig c = current_llm();
@@ -1367,24 +1375,6 @@ class App : public WindowHandler {
     if (tagger_.start(db_path_, o, [] { window_wake(); })) tag_busy_ = true;
   }
 
-  // Al arrancar un escaneo: busca en Wikidata las bandas a medida que el escáner las agrega (sin
-  // LLM). Si había otra pasada corriendo, se corta; al terminar, tag_progress vuelve acá.
-  void start_wd_follow() {
-    if (demo_ || tag_tried_ || !scanner_.busy()) return;
-    if (tag_busy_) {
-      tagger_.cancel();
-      return;
-    }
-    TagOptions o;
-    o.wd_only = true;
-    // El LLM corrige los nombres que Wikidata no encuentra (si ya se sabe qué modelo usar).
-    LlmConfig c = current_llm();
-    if (!(c.kind == LlmKind::Ollama && c.model.empty())) o.llm = c;
-    tagger_.follow(true);
-    if (tagger_.start(db_path_, o, [] { window_wake(); })) tag_busy_ = true;
-    band_view();
-  }
-
   void tag_progress() {
     if (!tag_busy_) return;
     TagStatus s = tagger_.snapshot();
@@ -1393,11 +1383,10 @@ class App : public WindowHandler {
       tag_busy_ = false;
       tagger_.wait();
       tag_error_ = s.phase == TagStatus::Failed ? s.error : "";
-      // Sin internet: no se insiste hasta el próximo escaneo (o la próxima vez que se abra).
+      // Sin LLM: no se insiste hasta el próximo escaneo (o la próxima vez que se abra).
       if (s.phase == TagStatus::Failed) tag_tried_ = true;
-      if (!s.wd_only) load_library();  // los géneros y países nuevos
-      if (scanner_.busy()) start_wd_follow();  // se cortó una pasada para seguir al escaneo
-      else maybe_tag();                        // terminó Wikidata: ahora el LLM
+      load_library();  // los géneros y países nuevos
+      maybe_tag();     // si se cortó por un escaneo, maybe_tag espera a que termine
     }
     band_view();
     window_invalidate();
@@ -1408,17 +1397,23 @@ class App : public WindowHandler {
     if (demo_) return;
     ScanView& v = data_.scan;
     v.band_error = false;
+    v.band_busy = false;
+    v.band_pending = false;
     if (tag_busy_) {
       TagStatus s = tagger_.snapshot();
       if (s.busy()) {
         v.band_title = "buscando info de las bandas";
-        v.band_progress = s.total ? (float)s.done / s.total : 0;
-        v.band_percent = std::to_string(s.percent()) + "%";
+        if (s.reading) {
+          v.band_progress = s.read_percent / 100.0f;
+          v.band_percent = std::to_string(s.read_percent) + "%";
+        } else {
+          v.band_progress = s.total ? (float)s.done / s.total : 0;
+          v.band_percent = std::to_string(s.percent()) + "%";
+        }
         v.band_counters = thousands(s.done) + " / " + thousands(s.total) + " bandas \xC2\xB7 " +
-                          (s.wd_only ? "wikidata" : "wikidata y el llm");
-        v.band_current = !s.current.empty() ? "... " + s.current
-                         : s.wd_only        ? "esperando las que encuentre el escaneo"
-                                            : "";
+                          (s.no_dump ? "el llm (sin volcado de discogs)" : "discogs y el llm");
+        v.band_current = !s.current.empty() ? "... " + s.current : "";
+        v.band_busy = true;
         return;
       }
     }
@@ -1435,6 +1430,11 @@ class App : public WindowHandler {
                             : "todav\xC3\xAD" "a no hay bandas";
     v.band_current = tag_error_;
     v.band_error = !tag_error_.empty();
+    v.band_pending = tagged < total;
+    if (scanner_.busy() && tagged < total) {
+      v.band_current = "las nuevas se etiquetan al terminar el escaneo";
+      v.band_error = false;
+    }
   }
 
   // --- Reproductor ---------------------------------------------------------------

@@ -33,6 +33,21 @@ bool list_dir(const std::string& path, std::vector<DirEntry>& out, std::string* 
 FileInfo file_info(const std::string& path);
 // Lee hasta `max` bytes.
 bool read_file(const std::string& path, std::string& out, size_t max = (size_t)-1);
+// Lectura de a pedazos, para archivos que no entran en memoria (el volcado de Discogs).
+class FileReader {
+ public:
+  FileReader() = default;
+  ~FileReader() { close(); }
+  FileReader(const FileReader&) = delete;
+  FileReader& operator=(const FileReader&) = delete;
+  bool open(const std::string& path);
+  // Bytes leídos; 0 al final, -1 si falla.
+  long read(char* buf, size_t n);
+  void close();
+
+ private:
+  intptr_t h_ = -1;
+};
 // Escribe en un temporal y lo renombra encima: si se corta la luz queda el archivo viejo o el nuevo, nunca uno a medias.
 bool write_file_atomic(const std::string& path, const std::string& data);
 bool make_dirs(const std::string& path);
@@ -56,6 +71,8 @@ std::vector<std::string> all_disk_roots();
 // (salvo la raíz: "C:\" o "/").
 std::string clean_path(const std::string& p);
 std::string join_path(const std::string& a, const std::string& b);
+// Ruta completa, desde la carpeta actual si es relativa (para guardarla y usarla desde otro lado).
+std::string absolute_path(const std::string& p);
 std::string path_name(const std::string& p);     // último componente
 std::string path_parent(const std::string& p);   // "" si no hay
 // Las rutas de Windows no distinguen mayúsculas; las de Linux sí.

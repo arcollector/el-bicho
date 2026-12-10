@@ -98,6 +98,39 @@ FileInfo file_info(const std::string& path) {
   return fi;
 }
 
+std::string absolute_path(const std::string& p) {
+  if (p.empty()) return p;
+  std::wstring w = widen(p);
+  DWORD n = GetFullPathNameW(w.c_str(), 0, nullptr, nullptr);
+  if (!n) return p;
+  std::wstring out(n, L'\0');
+  n = GetFullPathNameW(w.c_str(), n, &out[0], nullptr);
+  if (!n || n >= out.size()) return p;
+  out.resize(n);
+  return narrow(out);
+}
+
+bool FileReader::open(const std::string& path) {
+  close();
+  HANDLE h = CreateFileW(long_path(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                         OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  h_ = (intptr_t)h;
+  return true;
+}
+
+long FileReader::read(char* buf, size_t n) {
+  if (h_ == -1) return -1;
+  DWORD got = 0;
+  if (!ReadFile((HANDLE)h_, buf, (DWORD)std::min<size_t>(n, 1u << 30), &got, nullptr)) return -1;
+  return (long)got;
+}
+
+void FileReader::close() {
+  if (h_ != -1) CloseHandle((HANDLE)h_);
+  h_ = -1;
+}
+
 bool read_file(const std::string& path, std::string& out, size_t max) {
   out.clear();
   HANDLE h = CreateFileW(long_path(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,

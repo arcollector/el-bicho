@@ -381,7 +381,13 @@ struct Painter {
     y = log_top + space * 16 + (space - 1) * XS + SECTION;
     hline((int)x, (int)y, (int)w, th.line);
     y += 1 + MD;
-    header(sv.band_title, sv.band_percent);
+    if (sv.band_busy || sv.scanning) {
+      header(sv.band_title, sv.band_percent);
+    } else {
+      float go_w = tag_go(x + w, y);
+      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_title, w - go_w - MD), th.text);
+      y += 16;
+    }
     y += SM;
     bar(sv.band_progress);
     y += SM;
@@ -411,6 +417,27 @@ struct Painter {
       icon(ICON_CHECK, ui.icon_12, cx, top + 2, th.accent);
     }
     ui.add_zone(Rect{(int)cx - 2, (int)top - 2, (int)(right - cx) + 4, 20}, Z_SCAN_GO);
+    return right - cx;
+  }
+
+  // "etiquetar ⟳" (o "✓ etiquetado") alineado a la derecha, como el de escanear. Devuelve el ancho.
+  float tag_go(float right, float top) {
+    const ScanView& sv = d.scan;
+    if (!sv.band_pending) {
+      const char* t = "etiquetado";
+      float tw = text_width(ui.mono_sm, t);
+      text(ui.mono_sm, right - tw, top, t, th.text);
+      icon(ICON_CHECK, ui.icon_12, right - tw - 6 - 12, top + 2, th.accent);
+      return tw + 6 + 12;
+    }
+    bool hot = st.hover == Z_TAG_GO;
+    float cx = right - 12;
+    icon(ICON_REFRESH, ui.icon_12, cx, top + 2, th.text2);
+    const char* t = "etiquetar";
+    float tw = text_width(ui.mono_sm, t);
+    cx -= 6 + tw;
+    text(ui.mono_sm, cx, top, t, hot ? th.accent : th.text);
+    ui.add_zone(Rect{(int)cx - 2, (int)top - 2, (int)(right - cx) + 4, 20}, Z_TAG_GO);
     return right - cx;
   }
 

@@ -2,6 +2,7 @@
 //   bicho-cli --version
 //   bicho-cli render-mock chat[0-3]|selector|escanear|ajustes claro|oscuro salida.png [ancho alto]
 #include <sqlite3.h>
+#include <zlib.h>
 
 #include <cctype>
 #include <chrono>
@@ -19,6 +20,7 @@
 #include "os/fs.h"
 #include "scan/db.h"
 #include "scan/cover.h"
+#include "scan/discogs.h"
 #include "scan/foldername.h"
 #include "scan/nfo.h"
 #include "scan/sample.h"
@@ -57,6 +59,7 @@ int usage() {
                "  bicho-cli pedir [-v] [--db bicho.db] [--host http://... | --key nvapi-...] [--modelo m] [--suena tema] pedido...\n"
                "  bicho-cli modelos [--host http://... | --key ...]\n"
                "  bicho-cli chats [-v] [--db bicho.db]\n"
+               "  bicho-cli discogs discogs_AAAAMMDD_masters.xml.gz [--db bicho.db]\n"
                "  bicho-cli etiquetar [-v] [--db bicho.db] [--sin-llm] [--host ... | --key ...] [--modelo m]\n"
                "  bicho-cli bandas [--db bicho.db]\n"
                "  bicho-cli corregir [--db bicho.db] banda [genero=deathcore;metalcore] [pais=...] [nota=...]\n"
@@ -112,6 +115,27 @@ void expect(bool ok, const char* what, const std::string& got = {}) {
 }
 
 // --- Autotests del escáner -----------------------------------------------------------
+
+// Un .gz sin comprimir (bloques "stored"), para probar la lectura del volcado sin un compresor.
+std::string gzip_stored(const std::string& data) {
+  std::string out("\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff", 10);
+  size_t pos = 0;
+  do {
+    size_t n = std::min<size_t>(65535, data.size() - pos);
+    bool last = pos + n == data.size();
+    out += (char)(last ? 1 : 0);
+    out += (char)(n & 255);
+    out += (char)(n >> 8);
+    out += (char)(~n & 255);
+    out += (char)((~n >> 8) & 255);
+    out.append(data, pos, n);
+    pos += n;
+  } while (pos < data.size());
+  uLong crc = crc32(0L, (const Bytef*)data.data(), (uInt)data.size());
+  for (int i = 0; i < 4; ++i) out += (char)((crc >> (8 * i)) & 255);
+  for (int i = 0; i < 4; ++i) out += (char)((data.size() >> (8 * i)) & 255);
+  return out;
+}
 
 std::string guess_str(const AlbumGuess& g) {
   return g.artist + " | " + g.album + " | " + std::to_string(g.year) + " | " + g.source + " | " + g.group;
@@ -336,24 +360,25 @@ void selftest_scan() {
     }
     expect(todo.size() == 5 && sc && na && !sc->nfo.empty() && !sc->albums.empty() &&
                sc->albums[0].find("Perverse Violence (2024)") == 0 && sc->albums[0].find("Death Metal") != std::string::npos &&
-               !na->wd_done,
+               na->discogs.empty(),
            "bandas para etiquetar", std::to_string(todo.size()) + (sc && !sc->albums.empty() ? " " + sc->albums[0] : ""));
     if (sc && na) {
       int64_t sc_id = sc->id, na_id = na->id;
-      d.set_artist_wd(na_id, "Q1500192 Nasum: Swedish grindcore band");
       d.set_artist_tags(sc_id, "death metal", "Argentina", "From Rosario.");
-      // Etiquetada pero nunca buscada en Wikidata: sigue en la cola (se buscó y se perdió).
+      // Etiquetada con instrucciones viejas: vuelve a la cola.
+      d.exec("UPDATE artists SET tag_v = 2 WHERE name = 'Nasum'");
+      d.exec("UPDATE artists SET tagged_at = 1 WHERE name = 'Nasum'");
       int total0 = 0, tagged0 = 0;
       d.tag_counts(total0, tagged0);
-      expect(tagged0 == 0, "etiquetada sin Wikidata vuelve a la cola", std::to_string(tagged0));
-      d.set_artist_wd(sc_id, "");
+      expect(tagged0 == 1, "etiquetada con una versi\xC3\xB3n vieja vuelve a la cola", std::to_string(tagged0));
+      d.exec("UPDATE artists SET tagged_at = NULL, tag_v = NULL WHERE name = 'Nasum'");
       std::string g = "black metal", real;
       bool fixed = d.fix_artist("icon of evil", &g, nullptr, nullptr, &real);
       std::string g2 = "pop";
       d.set_artist_tags(d.artist_rows()[1].id, g2, "", "");  // Icon of Evil, ya corregida: no se pisa
       todo = d.artists_to_tag();
       bool na_wd = false;
-      for (const ArtistToTag& t : todo) na_wd = na_wd || (t.id == na_id && t.wd_done && !t.wd.empty());
+      for (const ArtistToTag& t : todo) na_wd = na_wd || t.id == na_id;
       int total = 0, tagged = 0;
       d.tag_counts(total, tagged);
       std::string icon;
@@ -411,6 +436,34 @@ void selftest_scan() {
       d.exec("DELETE FROM albums WHERE album = 'Saw'");
       d.exec("DELETE FROM artists WHERE name IN ('Nitzer Ebb', 'Various Artists')");
     }
+  }
+  {
+    std::string xml1 = "<masters><master id=\"1\"><artists><artist><name>Nasum</name><join/></artist></artists>"
+                       "<genres><genre>Rock</genre></genres><styles><style>Grindcore</style></styles><year>2004</year>"
+                       "<title>Shift</title></master>";
+    std::string xml2 = "<master id=\"2\"><artists><artist><name>Nasum (2)</name></artist></artists><year>2010</year>"
+                       "<title>Otra</title></master><master id=\"3\"><artists><artist><name>Nadie</name></artist>"
+                       "</artists><title>X</title></master></masters>";
+    std::string gz = gzip_stored(xml1) + gzip_stored(xml2);
+    std::string gzp = join_path(base, "discogs_20990101_masters.xml.gz");
+    write_file_atomic(gzp, gz);
+    Db d;
+    d.open(db);
+    DiscogsProgress dp;
+    std::string derr;
+    bool ok = discogs_import(gzp, d, false, nullptr, nullptr, &dp, &derr);
+    std::vector<ArtistToTag> todo = d.artists_to_tag();
+    size_t na_rows = 0;
+    for (const ArtistToTag& t : todo)
+      if (t.name == "Nasum") na_rows = t.discogs.size();
+    expect(ok && dp.masters == 3 && dp.matched == 2 && na_rows == 2 && d.discogs_unchecked() == 0 &&
+               discogs_find_dump(d, db) == gzp,
+           "discogs: importar el volcado",
+           derr + " " + std::to_string(dp.masters) + " discos, " + std::to_string(dp.matched) + " coincidencias");
+    d.exec("DELETE FROM discogs");
+    d.exec("UPDATE artists SET dg_at = NULL");
+    d.exec("DELETE FROM meta");
+    remove_file(gzp);
   }
   {
     Db d;
@@ -522,34 +575,29 @@ void selftest_scan() {
     }
     // Fase 7: lo que devuelve Wikidata y lo que contesta el LLM.
     {
-      // Una consulta SPARQL para muchas bandas: cada fila trae un género, un país, un lugar y una fecha.
-      const char* row =
-          R"({"q":{"type":"literal","value":"0"},"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q1500192"},)"
-          R"("itemLabel":{"value":"Nasum"},"itemDescription":{"value":"banda sueca"},)"
-          R"("g":{"value":"http://www.wikidata.org/entity/Q474027"},"gLabel":{"value":"grindcore"},)"
-          R"("c":{"value":"http://www.wikidata.org/entity/Q34"},"cLabel":{"value":"Sweden"},)"
-          R"("p":{"value":"http://www.wikidata.org/entity/Q25780"},"pLabel":{"value":"Örebro"},)"
-          R"("d":{"value":"1992-01-01T00:00:00Z"}})";
-      std::string json = std::string(R"({"head":{"vars":["q"]},"results":{"bindings":[)") + row + "," + row +
-                         R"(,{"q":{"value":"2"},"item":{"value":"http://www.wikidata.org/entity/Q9"},"itemLabel":{"value":"Otra"}}]}})";
-      std::map<int, std::vector<WdEntity>> by_q;
-      std::map<std::string, std::string> names;
-      bool ok = wd_parse_sparql(json, by_q, names);
-      std::string line = ok && by_q[0].size() == 1 ? wd_line(by_q[0][0], names) : "";
-      expect(line == "Q1500192 Nasum: banda sueca \xC2\xB7 genres: grindcore \xC2\xB7 country: Sweden \xC2\xB7 formed in: "
-                     "\xC3\x96rebro \xC2\xB7 since 1992",
-             "wikidata: datos de la banda", line);
-      expect(by_q.count(1) == 0 && by_q[2].size() == 1 && by_q[2][0].genre_ids.empty(), "wikidata: varias bandas");
-      std::string q = wd_sparql({"the haunted", "\xC3\x91u \"x\""});
-      expect(q.find("(0 \"the haunted\"@en)") != std::string::npos && q.find("(0 \"The Haunted\"@mul)") != std::string::npos &&
-                 q.find("(1 \"\xC3\x91u \\\"x\\\"\"@es)") != std::string::npos,
-             "wikidata: consulta de varias bandas", q.substr(0, 300));
-      std::vector<std::vector<std::string>> al = alias_parse(
-          "{\"names\":[{\"n\":2,\"search\":[\"Armin van Buuren\",\"Human Resource\",\"Armin van Buuren\"]},"
-          "{\"n\":1,\"search\":[]},{\"n\":7,\"search\":[\"x\"]}]}",
-          2);
-      expect(al.size() == 2 && al[0].empty() && al[1].size() == 2 && al[1][1] == "Human Resource",
-             "wikidata: nombres corregidos por el LLM");
+      // Discogs: un <master> del volcado (los <title> de los videos no cuentan).
+      DiscogsMaster m;
+      bool ok = discogs_parse_master(
+          "<master id=\"1\"><main_release>9</main_release><artists><artist><id>1</id><name>Flesh Grinder</name>"
+          "<anv/><join>&amp;</join><role/><tracks/></artist><artist><id>2</id><name>Inhumation (3)</name><anv/>"
+          "<join/><role/><tracks/></artist></artists><genres><genre>Rock</genre></genres><styles><style>Goregrind"
+          "</style><style>Grindcore</style></styles><year>1999</year><title>Libido &#233;rotica</title>"
+          "<videos><video><title>otra cosa</title></video></videos></master>",
+          m);
+      expect(ok && m.artists.size() == 2 && m.artists[1] == "Inhumation (3)" && m.credit == "Flesh Grinder & Inhumation" &&
+                 m.year == 1999 && m.title == "Libido \xC3\xA9rotica" && m.genres.size() == 1 && m.styles.size() == 2 &&
+                 m.styles[0] == "Goregrind",
+             "discogs: un disco del volcado", m.credit + " | " + m.title);
+      expect(discogs_base_name("Inhumation (3)") == "Inhumation" && discogs_base_name("Sepultura (Live)") == "Sepultura (Live)",
+             "discogs: artistas con el mismo nombre");
+      std::vector<DiscogsRow> rows = {{"Nasum", 2004, "Shift", "Rock", "Grindcore"},
+                                      {"Nasum", 1998, "Inhale/Exhale", "Rock", "Grindcore; Death Metal"},
+                                      {"Nasum (2)", 2010, "Otra", "Electronic", "Techno"}};
+      std::vector<std::string> dl = discogs_lines(rows, {"Shift (2004) \xC2\xB7 Grindcore"});
+      expect(dl.size() == 2 && dl[0].find("Nasum: 2 releases 1998-2004 \xC2\xB7 styles: Grindcore 2, Death Metal 1") == 0 &&
+                 dl[0].find("same titles") != std::string::npos && dl[0].find("e.g. Shift (2004); Inhale") != std::string::npos &&
+                 dl[1].find("Nasum (2): 1 release 2010") == 0,
+             "discogs: lo que ve el LLM", dl.empty() ? "" : dl[0]);
       std::vector<TagOutput> t = tag_parse(
           "```json\n{\"bands\":[{\"n\":2,\"genres\":[\"Grindcore\",\"unknown\"],\"country\":\"Sweden\",\"notes\":\"x\"},"
           "{\"n\":1,\"genres\":[],\"country\":\"unknown\",\"notes\":\"\"},{\"n\":9}]}\n```",
@@ -557,8 +605,8 @@ void selftest_scan() {
       expect(t.size() == 3 && t[0].ok && t[0].genres.empty() && t[0].country.empty() && t[1].ok &&
                  t[1].genres == "grindcore" && t[1].country == "Sweden" && !t[2].ok,
              "etiquetado: respuesta del LLM");
-      std::string p = tag_prompt({{"Nasum", {"Shift (2004) \xC2\xB7 Grindcore"}, "", ""}});
-      expect(p.find("1. Nasum\n   albums: Shift (2004)") == 0 && p.find("wikidata: nothing found") != std::string::npos,
+      std::string p = tag_prompt({{"Nasum", {"Shift (2004) \xC2\xB7 Grindcore"}, "", {}}});
+      expect(p.find("1. Nasum\n   albums: Shift (2004)") == 0 && p.find("discogs: nothing with that name") != std::string::npos,
              "etiquetado: pedido al LLM", p);
     }
     // El aviso de modelo chico sale del tamaño.
@@ -1124,7 +1172,36 @@ int cmd_ask(std::vector<std::string> args) {
   return 0;
 }
 
-// Fase 7: etiquetar las bandas sin etiquetar (Wikidata + LLM). -v muestra cada banda.
+// Busca las bandas del índice en un volcado de masters de Discogs (todas: lo anterior se reemplaza).
+int cmd_discogs(std::vector<std::string> args) {
+  std::string db_path = arg_db(args);
+  if (args.size() < 3) {
+    std::fprintf(stderr, "uso: bicho-cli discogs discogs_AAAAMMDD_masters.xml.gz [--db bicho.db]\n");
+    return 2;
+  }
+  Db db;
+  if (!file_info(db_path).exists || !db.open(db_path)) {
+    std::fprintf(stderr, "no hay \xC3\xADndice en %s\n", db_path.c_str());
+    return 1;
+  }
+  double t0 = now_ms();
+  DiscogsProgress p;
+  std::string err;
+  bool ok = discogs_import(args[2], db, false, nullptr, [&](const DiscogsProgress& s) {
+    std::printf("\r%3d%%  %lld discos, %lld coincidencias", s.percent(), (long long)s.masters, (long long)s.matched);
+    std::fflush(stdout);
+  }, &p, &err);
+  std::printf("\n");
+  if (!ok) {
+    std::fprintf(stderr, "%s\n", err.c_str());
+    return 1;
+  }
+  std::printf("listo: %d bandas buscadas en %lld discos, %lld coincidencias (%.1f s)\n", p.bands, (long long)p.masters,
+              (long long)p.matched, (now_ms() - t0) / 1000);
+  return 0;
+}
+
+// Fase 7: etiquetar las bandas sin etiquetar (Discogs + LLM). -v muestra cada banda.
 int cmd_tag(std::vector<std::string> args) {
   bool verbose = take_flag(args, "-v");
   bool no_llm = take_flag(args, "--sin-llm");
@@ -1145,9 +1222,9 @@ int cmd_tag(std::vector<std::string> args) {
   });
   if (verbose)
     for (; shown < st.log.size(); ++shown) std::printf("  %s\n", st.log[shown].c_str());
-  std::printf("%s: %d / %d bandas, %d nuevas con datos en Wikidata (%.1f s)\n",
+  std::printf("%s: %d / %d bandas, %d con datos de Discogs%s (%.1f s)\n",
               st.phase == TagStatus::Done ? "listo" : st.phase == TagStatus::Failed ? "FALLA" : "cortado", st.done,
-              st.total, st.wd_found, (now_ms() - t0) / 1000);
+              st.total, st.dg_found, st.no_dump ? " (no hay volcado)" : "", (now_ms() - t0) / 1000);
   if (!st.error.empty()) std::printf("%s\n", st.error.c_str());
   return st.phase == TagStatus::Failed ? 1 : 0;
 }
@@ -1307,6 +1384,7 @@ int main(int argc, char** argv) {
   if (args[1] == "modelos") return cmd_models(args);
   if (args[1] == "chats") return cmd_chats(args);
   if (args[1] == "etiquetar") return cmd_tag(args);
+  if (args[1] == "discogs") return cmd_discogs(args);
   if (args[1] == "bandas") return cmd_bands(args);
   if (args[1] == "corregir") return cmd_fix(args);
   if (args[1] == "control") return cmd_control(args);

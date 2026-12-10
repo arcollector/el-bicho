@@ -111,9 +111,14 @@ bool Db::open(const std::string& path, std::string* err) {
   }
   // Fase 7: columnas nuevas en bases viejas. Si ya están, SQLite da error y no pasa nada.
   for (const char* col : {"artists ADD COLUMN wd TEXT", "artists ADD COLUMN wd_at INTEGER",
-                          "artists ADD COLUMN tagged_at INTEGER", "tracks ADD COLUMN artist_id INTEGER"})
+                          "artists ADD COLUMN tagged_at INTEGER", "tracks ADD COLUMN artist_id INTEGER",
+                          "artists ADD COLUMN tag_v INTEGER", "artists ADD COLUMN dg_at INTEGER"})
     sqlite3_exec(db_, ("ALTER TABLE " + std::string(col)).c_str(), nullptr, nullptr, nullptr);
   exec("CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist_id)");
+  exec("CREATE TABLE IF NOT EXISTS discogs(artist_id INTEGER NOT NULL, dname TEXT, year INTEGER, title TEXT, "
+       "genres TEXT, styles TEXT)");
+  exec("CREATE INDEX IF NOT EXISTS discogs_artist ON discogs(artist_id)");
+  exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)");
   fill_track_artists();
   return true;
 }
@@ -347,23 +352,20 @@ bool Db::album_notes(int64_t album_id, AlbumNotes& out) {
   return true;
 }
 
-std::vector<ArtistToTag> Db::artists_to_tag(bool with_albums) {
+std::vector<ArtistToTag> Db::artists_to_tag() {
   std::vector<ArtistToTag> out;
   // Las que tienen temas: las dueñas de un disco y las de los compilados. "Various Artists" no tiene
-  // temas propios: no se etiqueta. Una etiquetada que nunca se buscó en Wikidata (se perdió lo que
-  // trajo) vuelve a la cola: se busca y el LLM la etiqueta de nuevo, ya con esos datos.
-  Stmt q(prepare("SELECT id, name, wd, wd_at FROM artists WHERE locked = 0 AND (tagged_at IS NULL OR wd_at IS NULL) AND "
-                 "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL) ORDER BY name"));
+  // temas propios: no se etiqueta.
+  Stmt q(prepare((std::string("SELECT id, name FROM artists WHERE locked = 0 AND (tagged_at IS NULL OR coalesce(tag_v, 1) < ") +
+                 std::to_string(kTagVersion) + ") AND "
+                 "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL) ORDER BY name").c_str()));
   if (!q) return out;
   while (q.step_row()) {
     ArtistToTag a;
     a.id = q.col_i64(0);
     a.name = q.col_text(1);
-    a.wd = q.col_text(2);
-    a.wd_done = sqlite3_column_type(q.s, 3) != SQLITE_NULL;
     out.push_back(std::move(a));
   }
-  if (!with_albums) return out;
   Stmt al(prepare("SELECT album, year, genre, label, nfo_text FROM albums WHERE artist_id = ?1 ORDER BY year, album"));
   if (!al) return out;
   for (ArtistToTag& a : out) {
@@ -399,20 +401,111 @@ std::vector<ArtistToTag> Db::artists_to_tag(bool with_albums) {
       ++shown;
     }
   }
+  Stmt dg(prepare("SELECT dname, year, title, genres, styles FROM discogs WHERE artist_id = ?1 ORDER BY dname, year"));
+  if (!dg) return out;
+  for (ArtistToTag& a : out) {
+    sqlite3_reset(dg.s);
+    dg.i64(1, a.id);
+    while (dg.step_row()) {
+      DiscogsRow r;
+      r.dname = dg.col_text(0);
+      r.year = (int)dg.col_i64(1);
+      r.title = dg.col_text(2);
+      r.genres = dg.col_text(3);
+      r.styles = dg.col_text(4);
+      a.discogs.push_back(std::move(r));
+    }
+  }
   return out;
 }
 
-bool Db::set_artist_wd(int64_t id, const std::string& wd) {
-  Stmt q(prepare("UPDATE artists SET wd = ?2, wd_at = ?3 WHERE id = ?1"));
+std::vector<std::pair<int64_t, std::string>> Db::band_names(bool unchecked) {
+  std::vector<std::pair<int64_t, std::string>> out;
+  Stmt q(prepare(unchecked ? "SELECT id, name FROM artists WHERE dg_at IS NULL AND "
+                             "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)"
+                           : "SELECT id, name FROM artists WHERE id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)"));
+  if (!q) return out;
+  while (q.step_row()) out.push_back({q.col_i64(0), q.col_text(1)});
+  return out;
+}
+
+int Db::discogs_unchecked() {
+  Stmt q(prepare("SELECT count(*) FROM artists WHERE dg_at IS NULL AND locked = 0 AND "
+                 "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)"));
+  return q && q.step_row() ? (int)q.col_i64(0) : 0;
+}
+
+bool Db::save_discogs(const std::vector<std::pair<int64_t, DiscogsRow>>& rows, const std::vector<int64_t>& checked,
+                      bool full) {
+  if (!begin()) return false;
+  bool ok = true;
+  if (full) ok = exec("DELETE FROM discogs");
+  {
+    Stmt del(prepare("DELETE FROM discogs WHERE artist_id = ?1"));
+    Stmt mark(prepare("UPDATE artists SET dg_at = ?2 WHERE id = ?1"));
+    Stmt ins(prepare("INSERT INTO discogs(artist_id, dname, year, title, genres, styles) VALUES(?1, ?2, ?3, ?4, ?5, ?6)"));
+    ok = ok && del && mark && ins;
+    int64_t now = (int64_t)std::time(nullptr);
+    for (size_t i = 0; ok && i < checked.size(); ++i) {
+      if (!full) {
+        sqlite3_reset(del.s);
+        del.i64(1, checked[i]);
+        ok = del.run();
+      }
+      sqlite3_reset(mark.s);
+      mark.i64(1, checked[i]);
+      mark.i64(2, now);
+      ok = ok && mark.run();
+    }
+    for (size_t i = 0; ok && i < rows.size(); ++i) {
+      const DiscogsRow& r = rows[i].second;
+      sqlite3_reset(ins.s);
+      ins.i64(1, rows[i].first);
+      ins.text(2, r.dname);
+      ins.int_or_null(3, r.year);
+      ins.text(4, r.title);
+      ins.text_or_null(5, r.genres);
+      ins.text_or_null(6, r.styles);
+      ok = ins.run();
+    }
+    // Las que tienen datos nuevos de Discogs se vuelven a etiquetar (las corregidas a mano no).
+    Stmt requeue(prepare("UPDATE artists SET tag_v = NULL WHERE id = ?1 AND locked = 0"));
+    ok = ok && requeue;
+    std::set<int64_t> seen;
+    for (size_t i = 0; ok && i < rows.size(); ++i) {
+      if (!seen.insert(rows[i].first).second) continue;
+      sqlite3_reset(requeue.s);
+      requeue.i64(1, rows[i].first);
+      ok = requeue.run();
+    }
+  }
+  if (!ok) {
+    std::string e = err_.empty() ? sqlite3_errmsg(db_) : err_;
+    rollback();
+    err_ = e;
+    return false;
+  }
+  return commit();
+}
+
+std::string Db::meta(const std::string& key) {
+  Stmt q(prepare("SELECT value FROM meta WHERE key = ?1"));
+  if (!q) return "";
+  q.text(1, key);
+  return q.step_row() ? q.col_text(0) : "";
+}
+
+bool Db::set_meta(const std::string& key, const std::string& value) {
+  Stmt q(prepare("INSERT OR REPLACE INTO meta(key, value) VALUES(?1, ?2)"));
   if (!q) return false;
-  q.i64(1, id);
-  q.text(2, wd);
-  q.i64(3, (int64_t)std::time(nullptr));
+  q.text(1, key);
+  q.text(2, value);
   return q.run();
 }
 
 bool Db::set_artist_tags(int64_t id, const std::string& genres, const std::string& country, const std::string& notes) {
-  Stmt q(prepare("UPDATE artists SET genres = ?2, country = ?3, notes = ?4, tagged_at = ?5 WHERE id = ?1 AND locked = 0"));
+  Stmt q(prepare((std::string("UPDATE artists SET genres = ?2, country = ?3, notes = ?4, tagged_at = ?5, tag_v = ") +
+                 std::to_string(kTagVersion) + " WHERE id = ?1 AND locked = 0").c_str()));
   if (!q) return false;
   q.i64(1, id);
   q.text_or_null(2, genres);
@@ -467,8 +560,9 @@ std::vector<ArtistRow> Db::artist_rows() {
 
 void Db::tag_counts(int& total, int& tagged) {
   total = tagged = 0;
-  Stmt q(prepare("SELECT count(*), coalesce(sum((tagged_at IS NOT NULL AND wd_at IS NOT NULL) OR locked), 0) FROM artists WHERE "
-                 "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)"));
+  Stmt q(prepare((std::string("SELECT count(*), coalesce(sum((tagged_at IS NOT NULL AND coalesce(tag_v, 1) >= ") +
+                 std::to_string(kTagVersion) + ") OR locked), 0) FROM artists WHERE "
+                 "id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)").c_str()));
   if (q && q.step_row()) {
     total = (int)q.col_i64(0);
     tagged = (int)q.col_i64(1);

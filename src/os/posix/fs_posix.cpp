@@ -72,6 +72,39 @@ FileInfo file_info(const std::string& path) {
   return fi;
 }
 
+std::string absolute_path(const std::string& p) {
+  if (p.empty() || p[0] == '/') return p;
+  char buf[PATH_MAX];
+  if (!getcwd(buf, sizeof buf)) return p;
+  return join_path(buf, p);
+}
+
+bool FileReader::open(const std::string& path) {
+  close();
+  int flags = O_RDONLY | O_CLOEXEC;
+#ifdef O_LARGEFILE
+  flags |= O_LARGEFILE;  // Linux de 32 bits: los volcados pasan de 2 GB
+#endif
+  int fd = ::open(path.c_str(), flags);
+  if (fd < 0) return false;
+  h_ = fd;
+  return true;
+}
+
+long FileReader::read(char* buf, size_t n) {
+  if (h_ < 0) return -1;
+  for (;;) {
+    ssize_t got = ::read((int)h_, buf, n);
+    if (got < 0 && errno == EINTR) continue;
+    return (long)got;
+  }
+}
+
+void FileReader::close() {
+  if (h_ >= 0) ::close((int)h_);
+  h_ = -1;
+}
+
 bool read_file(const std::string& path, std::string& out, size_t max) {
   out.clear();
   int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);

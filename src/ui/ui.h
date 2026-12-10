@@ -29,6 +29,7 @@ enum ZoneId {
   Z_MODEL_MENU,    // el menú desplegado (fondo: los clics no pasan a lo de abajo)
   Z_SETTINGS_VIEW, // el contenido de ajustes (rueda)
   Z_SCAN_GO,       // "✓ escaneado ⟳" a la derecha del folder: escanear (de nuevo)
+  Z_TAG_GO,        // "etiquetar ⟳" en la sección de las bandas: arrancar el etiquetado
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -71,11 +72,13 @@ struct ScanView {
   std::string current;          // archivo que se está leyendo
   std::vector<ScanLine> log;
   std::string bar;              // "escaneando… 54%" en la barra de reproducción; vacío si no escanea
-  // Sección 2: la info de las bandas (Wikidata mientras se escanea, después el LLM). Vacía = no se muestra.
+  // Sección 2: la info de las bandas (Discogs y el LLM, al terminar el escaneo). Vacía = no se muestra.
   std::string band_title;       // "buscando info de las bandas"
   float band_progress = 0;
   std::string band_percent, band_counters, band_current;  // "54%", "1.204 / 2.230 bandas · wikidata", "... Nasum"
   bool band_error = false;      // band_counters es un error
+  // A la derecha del título, sin nada corriendo: "etiquetar ⟳" si falta alguna, "✓ etiquetado" si no.
+  bool band_busy = false, band_pending = false;
 };
 
 // Lo que suena, para la barra de reproducción.

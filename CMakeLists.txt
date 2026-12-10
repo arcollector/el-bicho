@@ -159,8 +159,16 @@ target_link_libraries(taglib_bicho INTERFACE tag)
 target_include_directories(taglib_bicho INTERFACE
   "${CMAKE_SOURCE_DIR}/third_party/taglib/taglib" ${TAGLIB_DIRS} "${CMAKE_BINARY_DIR}/third_party/taglib")
 
+# --- zlib 1.3.1 (licencia zlib): solo lo de descomprimir, para los volcados .gz de Discogs ---
+add_library(zlib_inflate STATIC
+  third_party/zlib/adler32.c third_party/zlib/crc32.c third_party/zlib/inffast.c
+  third_party/zlib/inflate.c third_party/zlib/inftrees.c third_party/zlib/zutil.c)
+target_include_directories(zlib_inflate PUBLIC third_party/zlib)
+target_compile_options(zlib_inflate PRIVATE -w)
+
 # --- Escáner e índice ---------------------------------------------------------
 add_library(bicho_scan STATIC
+  src/scan/discogs.cpp
   src/scan/db.cpp
   src/scan/foldername.cpp
   src/scan/nfo.cpp
@@ -172,7 +180,7 @@ add_library(bicho_scan STATIC
   src/scan/search.cpp
   src/scan/cover.cpp
 )
-target_link_libraries(bicho_scan PUBLIC bicho_core sqlite3 taglib_bicho)
+target_link_libraries(bicho_scan PUBLIC bicho_core sqlite3 taglib_bicho zlib_inflate)
 
 # --- Reproductor (Winamp / Audacious) y búsqueda directa ------------------------
 add_library(bicho_play STATIC

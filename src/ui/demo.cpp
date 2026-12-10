@@ -163,6 +163,6 @@ static void demo_fields(AppData& d, const Ui& ui) {
   s.band_title = "buscando info de las bandas";
   s.band_progress = 0.54f;
   s.band_percent = "54%";
-  s.band_counters = "1.204 / 2.230 bandas \xC2\xB7 wikidata";
+  s.band_counters = "1.204 / 2.230 bandas \xC2\xB7 discogs y el llm";
   s.band_current = "... Backstreet Boys";
 }
