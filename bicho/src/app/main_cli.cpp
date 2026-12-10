@@ -917,6 +917,7 @@ int bench() {
 int render_mock(int argc, char** argv) {
   if (argc < 5) return usage();
   UiState st;
+  font_system_fallback(false);  // el dibujo no depende de las fuentes de la máquina
   st.focus = Z_NONE;  // sin caret, como el mock
   std::string screen = argv[2], theme = argv[3];
   bool menu = screen == "selector";  // el chat con el menú de modelos abierto

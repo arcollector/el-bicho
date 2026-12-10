@@ -24,9 +24,9 @@ struct Font::Impl {
 Font::Font() : d_(new Impl) {}
 Font::~Font() = default;
 
-bool Font::load(const unsigned char* ttf) {
+bool Font::load(const unsigned char* ttf, int index) {
   if (!ttf) return false;
-  int off = stbtt_GetFontOffsetForIndex(ttf, 0);
+  int off = stbtt_GetFontOffsetForIndex(ttf, index);
   if (off < 0 || !stbtt_InitFont(&d_->info, ttf, off)) return false;
   // Métricas verticales: si la fuente pide usar las "typo" (USE_TYPO_METRICS), como hace el navegador;
   // si no, las de la tabla hhea.
@@ -45,6 +45,7 @@ Font* Font::resolve(uint32_t cp) {
   Font* f = this;
   for (int i = 0; i < 4 && f; ++i, f = f->fallback_)
     if (f->has(cp)) return f;
+  if (Font* s = font_system_find(cp)) return s;
   return this;
 }
 

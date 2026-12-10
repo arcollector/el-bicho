@@ -17,6 +17,7 @@ add_library(gui SHARED
   src/stb_impl.cpp
   src/canvas.cpp
   src/font.cpp
+  src/sysfont.cpp
   src/text.cpp
   src/image.cpp
   src/rich_text.cpp
@@ -27,7 +28,7 @@ add_library(gui SHARED
 # pide libX11: solo hacen falta sus headers para compilar).
 if(WIN32)
   target_sources(gui PRIVATE src/window_win32.cpp)
-  target_link_libraries(gui PRIVATE gdi32 user32 shell32)
+  target_link_libraries(gui PRIVATE gdi32 user32 shell32 advapi32)
 else()
   find_package(X11 REQUIRED)
   target_sources(gui PRIVATE src/window_x11.cpp)

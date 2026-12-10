@@ -16,8 +16,8 @@ class Font {
  public:
   Font();
   ~Font();
-  // Los bytes del .ttf tienen que seguir vivos mientras se use la fuente.
-  bool load(const unsigned char* ttf);
+  // Los bytes del .ttf tienen que seguir vivos mientras se use la fuente. `index`: la cara, en un .ttc.
+  bool load(const unsigned char* ttf, int index = 0);
 
   // Fuente a la que se recurre si esta no tiene un carácter.
   void set_fallback(Font* f) { fallback_ = f; }
@@ -33,7 +33,7 @@ class Font {
   // Glifo de `cp` con desplazamiento subpíxel `subx` (0..3, en cuartos de píxel).
   const Glyph& glyph(uint32_t cp, float px, int subx);
 
-  // La fuente que de verdad dibuja `cp` (esta o alguna de reserva).
+  // La fuente que de verdad dibuja `cp`: esta, alguna de reserva o, si ninguna lo tiene, una del sistema.
   Font* resolve(uint32_t cp);
 
  private:
@@ -41,6 +41,12 @@ class Font {
   std::unique_ptr<Impl> d_;
   Font* fallback_ = nullptr;
 };
+
+// Fuentes del sistema como último recurso (coreano, japonés, chino, símbolos): Windows las busca en su
+// lista de respaldo, Linux en sus carpetas de fuentes. Se cargan recién cuando aparece un carácter que
+// ninguna fuente del programa tiene. Apagado, el dibujo no depende de la máquina (para las pruebas).
+void font_system_fallback(bool on);
+Font* font_system_find(uint32_t cp);
 
 // Decodifica un carácter UTF-8 desde s[i] y avanza i. Bytes inválidos se devuelven como U+FFFD.
 uint32_t utf8_next(const char* s, size_t n, size_t& i);
