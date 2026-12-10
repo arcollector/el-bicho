@@ -7,11 +7,20 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [ ] **Etiquetas basura:** el ejemplo del prompt de etiquetado ("grindcore", "Sweden") se copiaba en las bandas que el modelo no conocía (85 bandas "grindcore, Suecia": DJ Leoni, Axel Rudi Pell, Britney Spears). Ya se arregló el prompt y se subió la versión del etiquetado: al abrir el bicho se vuelven a etiquetar todas. Revisar que queden bien.
 - [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli probar` con cada modelo antes de recomendar uno.
 - [ ] **Panel de la banda:** clic en el link de una banda → se abre un panel desde la derecha con su info: géneros, país y nota del etiquetado; el comienzo del artículo de Wikipedia (se pide una vez y se guarda); tus discos (clic = suena); los discos de Discogs que no tenés; botones "poner todo" y "corregir datos".
-- [ ] **Probar en la VM de XP lo nuevo:** Discogs, la herramienta de Wikipedia en el chat, el botón "etiquetar" y que cargue `gui.dll` (`./build.sh test-xp`).
-- [ ] **Paquetes de Linux para entregar** (`./build.sh dist-linux`): ahora llevan `libgui.so`; probar que arranquen en un Linux viejo (glibc 2.17).
+- [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
+- [ ] **Paquetes de Linux para entregar** (`./build.sh dist-linux`): ahora llevan `libgui.so` y no piden libX11 (se carga al abrir la ventana); probar que arranquen en un Linux viejo (glibc 2.17) y que `bicho-cli` ande sin escritorio.
+- [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual.
 - [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
 - [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
 - [ ] **Actualizar las tildes de `bicho/plan.md`:** la Fase 1 y parte de la 2 figuran sin tildar pero están hechas (Docker, la ventana, el lienzo, las fuentes, render-mock).
+
+## Hecho (2026-12-10)
+
+- [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.
+- [x] Versiones: número de commits + fecha, con su tag de git en cada commit.
+- [x] Nada de "Varios": la barra muestra artista y tema como dicen los tags; se leen los títulos largos de Lyrics3v2.
+- [x] Barra: carrusel para títulos largos y control de volumen.
+- [x] La ventana en `gui`; en Linux libX11 se carga al abrir la ventana.
 
 ## bicho: detalles viejos del plan
 
