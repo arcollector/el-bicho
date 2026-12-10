@@ -444,14 +444,16 @@ std::string wiki_url(const std::string& query, const std::string& lang) {
   }
   // Un solo pedido: buscar y traer el comienzo de los 3 mejores artículos, en texto.
   return "https://" + lang + ".wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search"
-         "&gsrlimit=3&prop=extracts%7Cpageprops&ppprop=disambiguation&exintro=1&explaintext=1&exlimit=3&redirects=1"
+         "&gsrlimit=3&prop=extracts%7Cpageprops%7Cpageimages&ppprop=disambiguation&piprop=thumbnail&pithumbsize=480"
+         "&exintro=1&explaintext=1&exlimit=3&redirects=1"
          "&gsrsearch=" + q;
 }
 
 bool wiki_best(const std::string& query, const std::string& name, const std::string& lang, std::string* title,
-               std::string* text, std::string* err, const std::string& must) {
+               std::string* text, std::string* err, const std::string& must, std::string* image) {
   title->clear();
   text->clear();
+  if (image) image->clear();
   HttpOptions o;
   o.max_body = 1u << 20;
   o.timeout_ms = 20000;
@@ -469,18 +471,29 @@ bool wiki_best(const std::string& query, const std::string& name, const std::str
   int best = 1 << 30;
   std::string want = lower_ascii(trim(name));
   for (size_t i = 0; i < pages.size(); ++i) {
-    int idx = pages[i]["index"].integer(99);
     std::string ex = trim(pages[i]["extract"].str());
-    if (ex.empty() || idx >= best) continue;
-    // El título: el nombre, o el nombre y una aclaración entre paréntesis.
+    // El título: el nombre, o el nombre y una aclaración entre paréntesis. El nombre solo va primero.
     std::string t = pages[i]["title"].str();
     size_t par = t.find(" (");
+    int idx = pages[i]["index"].integer(99) + (par == std::string::npos ? 0 : 100);
+    if (ex.empty() || idx >= best) continue;
     // Igual salvo mayúsculas: "F.A.T.A.L." no es "Fatal".
     if (lower_ascii(trim(par == std::string::npos ? t : t.substr(0, par))) != want) continue;
+    // La aclaración tiene que ser de lo que se busca: un disco ("(album)", "(1997 album)") si hay `must`;
+    // si no (una banda), que no sea de un disco, un tema o una película.
+    if (par != std::string::npos) {
+      std::string what = lower_ascii(t.substr(par));
+      bool record = false;
+      for (const char* k : {"album", "song", "single", " ep)", "film", "soundtrack", "novel", "tv series"})
+        record = record || what.find(k) != std::string::npos;
+      if (must.empty() ? record : what.find("album") == std::string::npos && what.find(" ep)") == std::string::npos)
+        continue;
+    }
     if (pages[i]["pageprops"].has("disambiguation")) continue;  // "Fatal may refer to:"
     if (!must.empty() && lower_ascii(ex).find(lower_ascii(must)) == std::string::npos) continue;
     best = idx;
     *title = pages[i]["title"].str();
+    if (image) *image = pages[i]["thumbnail"]["source"].str();
     if (ex.size() > 700) {
       size_t cut = ex.rfind(". ", 700);
       if (cut == std::string::npos || cut < 250) {

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/strutil.h"
+#include "gui/image.h"
 #include "ui/ui.h"
 
 namespace {
@@ -217,6 +218,25 @@ struct Painter : Gui {
     // Nombre (deja lugar para la × de arriba a la derecha).
     y += para(b.name, ui.title_lg, InkRole::Text, x, y, w - 24);
     y += XS;
+    // La foto de Wikipedia, debajo del nombre y a todo el ancho (como mucho 240 de alto: se recorta al medio).
+    if (!b.photo_src.empty()) {
+      y += XS;
+      int pw2 = (int)w, ph = std::min(240, (int)std::round((float)b.photo_src.h * w / b.photo_src.w));
+      if (b.photo.w != pw2 || b.photo.h != ph) {
+        // Recorte del alto que sobra, centrado, y después a la medida.
+        int src_h = std::min(b.photo_src.h, (int)std::round((float)ph * b.photo_src.w / w));
+        Image c;
+        c.w = b.photo_src.w;
+        c.h = src_h;
+        int oy = (b.photo_src.h - src_h) / 2;
+        c.rgba.assign(b.photo_src.rgba.begin() + (size_t)oy * c.w * 4,
+                      b.photo_src.rgba.begin() + (size_t)(oy + src_h) * c.w * 4);
+        b.photo = image_scale(c, pw2, ph);
+      }
+      cv.draw_image(b.photo, (int)x, (int)y, 4);
+      y += b.photo.h + SM;
+    }
+
     std::string facts;
     for (const std::string& g : split(b.genres, ';'))
       if (!trim(g).empty()) facts += (facts.empty() ? "" : " \xC2\xB7 ") + trim(g);
@@ -228,18 +248,13 @@ struct Painter : Gui {
       y += para(b.notes, ui.body_sm, InkRole::Text2, x, y, w);
     }
 
-    // "▶ poner todo   corregir datos"
+    // "▶ poner todo"
     y += MD;
     {
-      float ax = x;
       bool hot = st.hover == Z_BAND_PLAY;
-      icon(ICON_PLAY, ui.icon_14, ax, y + 2, th.accent);
-      float tw = text(ui.body_sm_bold, ax + 14 + XS, y, "poner todo", hot ? th.text : th.accent);
-      zone(Rect{(int)ax - 2, (int)y - 2, (int)(14 + XS + tw) + 4, 22}, Z_BAND_PLAY);
-      ax += 14 + XS + tw + LG;
-      hot = st.hover == Z_BAND_FIX;
-      tw = text(ui.body_sm, ax, y, "corregir datos", hot ? th.text : th.text2);
-      zone(Rect{(int)ax - 2, (int)y - 2, (int)tw + 4, 22}, Z_BAND_FIX);
+      icon(ICON_PLAY, ui.icon_14, x, y + 2, th.accent);
+      float tw = text(ui.body_sm_bold, x + 14 + XS, y, "poner todo", hot ? th.text : th.accent);
+      zone(Rect{(int)x - 2, (int)y - 2, (int)(14 + XS + tw) + 4, 22}, Z_BAND_PLAY);
       y += 18;
     }
 

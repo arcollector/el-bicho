@@ -60,8 +60,9 @@ std::string wiki_parse(const std::string& json, size_t max_chars = 1500);
 // Wikipedia no contestó (`err` dice por qué); true con el título vacío si no hay artículo.
 // Solo vale un artículo con el nombre `name` como título, o con una aclaración: "Fatal (band)".
 // `must`: si no está vacío, el artículo tiene que nombrarlo (un disco: su banda).
+// `image`: la URL de la foto del artículo (vacía si no tiene).
 bool wiki_best(const std::string& query, const std::string& name, const std::string& lang, std::string* title,
-               std::string* text, std::string* err, const std::string& must = "");
+               std::string* text, std::string* err, const std::string& must = "", std::string* image = nullptr);
 
 // Saca los links que no van: [X](bicho:artista/Y) con Y fuera del índice, [X](bicho:disco/N) con un N
 // que no es un disco, y cualquier otro link.

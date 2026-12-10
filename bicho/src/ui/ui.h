@@ -51,7 +51,6 @@ enum ZoneId {
   Z_BAND_PANEL = 700000,  // el panel de una banda (fondo: los clics no pasan a lo de abajo; rueda)
   Z_BAND_CLOSE,
   Z_BAND_PLAY,           // "poner todo"
-  Z_BAND_FIX,            // "corregir datos"
   Z_BAND_WIKI,           // "leer en wikipedia"
   Z_BAND_ALBUM = 700100, // Z_BAND_ALBUM + i: disco i de la banda (clic = su panel)
   Z_BAND_ALBUM_PLAY = 720000,  // Z_BAND_ALBUM_PLAY + i: el ▶ de ese disco (suena)
@@ -151,6 +150,8 @@ struct ChatData {
 struct BandPanel {
   bool open = false;
   std::string name, genres, country, notes;  // genres: "grindcore; death metal"
+  Image photo_src;  // la foto de Wikipedia, entera
+  Image photo;      // achicada al ancho del panel (se rehace si cambia)
   enum Wiki { WikiNone, WikiLoading, WikiOk, WikiMissing, WikiError } wiki = WikiNone;
   std::string wiki_title, wiki_text, wiki_error;
   struct Album {

@@ -25,6 +25,8 @@
 #include "llm/chats.h"
 #include "llm/client.h"
 #include "llm/tagger.h"
+#include "net/https.h"
+#include "gui/image.h"
 #include "os/thread.h"
 #include "ui/ui.h"
 
@@ -83,6 +85,7 @@ class App : public WindowHandler {
     std::string dir = data_dir();
     cfg_.load(join_path(dir, "bicho.ini"));
     db_path_ = join_path(dir, "bicho.db");
+    photos_dir_ = join_path(dir, "fotos");
     if (demo_) {
       demo_fill(data_, ui_);
       for (ChatData& c : data_.chats) c.uid = ++uid_seq_;
@@ -1116,8 +1119,14 @@ class App : public WindowHandler {
           have_it = true;
       if (!have_it) b.missing.push_back(dg);
     }
-    // Wikipedia: lo guardado, o se busca.
-    if (have && info.wiki_at) {
+    // Wikipedia: lo guardado (con su foto), o se busca. Lo guardado antes de que hubiera fotos se busca
+    // de nuevo.
+    if (have && info.wiki_at && info.has_img) {
+      if (!info.wiki_img.empty()) {
+        std::string bytes;
+        if (read_file(photo_path(info.id), bytes, 8u << 20))
+          b.photo_src = image_decode((const unsigned char*)bytes.data(), bytes.size());
+      }
       if (info.wiki == "-" || info.wiki.empty()) {
         b.wiki = BandPanel::WikiMissing;
       } else {
@@ -1161,9 +1170,19 @@ class App : public WindowHandler {
       fallback = b.name;
     }
     w->thread.start([w, fallback] {
-      w->ok = wiki_best(w->query, w->band, "en", &w->title, &w->text, &w->err, w->must);
+      std::string* img = w->album ? nullptr : &w->image_url;
+      w->ok = wiki_best(w->query, w->band, "en", &w->title, &w->text, &w->err, w->must, img);
       // Así no apareció: más corto.
-      if (w->ok && w->title.empty()) w->ok = wiki_best(fallback, w->band, "en", &w->title, &w->text, &w->err, w->must);
+      if (w->ok && w->title.empty())
+        w->ok = wiki_best(fallback, w->band, "en", &w->title, &w->text, &w->err, w->must, img);
+      // La foto de la banda.
+      if (w->ok && !w->image_url.empty()) {
+        HttpOptions o;
+        o.max_body = 4u << 20;
+        o.timeout_ms = 20000;
+        HttpsResult r = http_request("GET", w->image_url, {}, "", o);
+        if (r.ok && r.status == 200) w->image = r.body;
+      }
       w->done = true;
       window_wake();
     });
@@ -1177,7 +1196,11 @@ class App : public WindowHandler {
       std::string v = w->title.empty() ? "-" : w->title + "\n" + w->text;
       if (db.open(db_path_)) {
         if (w->album) db.set_album_wiki(w->id, v);
-        else db.set_band_wiki(w->id, v);
+        else db.set_band_wiki(w->id, v, w->image.empty() ? "" : w->image_url);
+      }
+      if (!w->album && !w->image.empty()) {
+        make_dirs(photos_dir_);
+        write_file_atomic(photo_path(w->id), w->image);
       }
     }
     AlbumPanel& al = data_.album;
@@ -1202,6 +1225,7 @@ class App : public WindowHandler {
     }
     BandPanel& b = data_.band;
     if (!w->album && b.open && b.name == w->band) {
+      if (!w->image.empty()) b.photo_src = image_decode((const unsigned char*)w->image.data(), w->image.size());
       if (!w->ok) {
         b.wiki = BandPanel::WikiError;
         b.wiki_error = short_error(w->err);
@@ -1331,6 +1355,10 @@ class App : public WindowHandler {
     }
   }
 
+  std::string photo_path(int64_t artist_id) const {
+    return join_path(photos_dir_, "banda-" + std::to_string(artist_id));
+  }
+
   static std::string wiki_page_url(const std::string& title) {
     static const char* hex = "0123456789ABCDEF";
     std::string t;
@@ -1355,13 +1383,6 @@ class App : public WindowHandler {
       if (!tracks.empty())
         play_from_panel(tracks, b.name, "Todo lo de **" + md_escape(b.name) + "**: " + std::to_string(tracks.size()) +
                                             (tracks.size() == 1 ? " tema." : " temas."));
-    } else if (z == Z_BAND_FIX) {
-      // La corrección la hace el chat (correct_band): el pedido queda escrito para completarlo.
-      b.open = false;
-      state_.screen = Screen::Chat;
-      data_.prompt.set_text("correg\xC3\xAD a " + b.name + ": ");
-      data_.prompt.key(KEY_END, KMOD_CTRL);
-      set_focus(Z_PROMPT);
     } else if (z == Z_BAND_WIKI) {
       open_url(wiki_page_url(b.wiki_title));
     } else if (z >= Z_BAND_ALBUM && z < Z_BAND_ALBUM_PLAY) {
@@ -2094,6 +2115,8 @@ class App : public WindowHandler {
     bool album = false;
     std::string band, query;  // band: el nombre que tiene que tener el artículo (la banda, o el disco)
     std::string must;         // un disco: el artículo tiene que nombrar a su banda
+    std::string image_url;    // la foto del artículo (bandas)
+    std::string image;        // sus bytes, ya bajados
     bool ok = false;
     std::string title, text, err;
   };
@@ -2122,6 +2145,7 @@ class App : public WindowHandler {
 
   Config cfg_;
   std::string db_path_;
+  std::string photos_dir_;  // las fotos de las bandas (de Wikipedia), una vez bajadas
   Scanner scanner_;
   Tagger tagger_;
   bool tag_busy_ = false;
