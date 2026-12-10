@@ -17,6 +17,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.
 - [x] Versiones: número de commits + fecha, con su tag de git en cada commit.
 - [x] Si el LLM se cuelga a mitad de camino (NVIDIA que no contesta), repite esa vuelta una vez; si vuelve a fallar dice "se cortó a mitad de camino", sin decir que buscó directo.
+- [x] Cuando el modelo pone un LIMIT, el bicho le dice cuántos hay sin él, y el modelo avisa "puse 15 de 82, ¿querés el resto?"; si no entran en la lista (tope 100), lo dice en vez de inventar una cola.
 - [x] Nada de "Varios": la barra muestra artista y tema como dicen los tags; se leen los títulos largos de Lyrics3v2.
 - [x] Barra: carrusel para títulos largos y control de volumen.
 - [x] La ventana en `gui`; en Linux libX11 se carga al abrir la ventana.

@@ -35,7 +35,7 @@ const char* kTools = R"J([
 
 const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music player. The user's music collection is in a database you query with sql; play makes it sound.
 
-- When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have.
+- When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them.
 - Formatting: **bold**, `backticks` for album names, links to artists as [Name](bicho:artista/Name).)P";
@@ -173,6 +173,48 @@ struct Tools {
     return std::stoll(t);
   }
 
+  // Dónde empieza el LIMIT final de una consulta (fuera de paréntesis, comillas y comentarios), o npos.
+  static size_t top_level_limit(const std::string& q) {
+    size_t found = std::string::npos;
+    int depth = 0;
+    for (size_t i = 0; i < q.size(); ++i) {
+      char c = q[i];
+      if (c == '\'' || c == '"' || c == '`' || c == '[') {
+        char close = c == '[' ? ']' : c;
+        size_t j = q.find(close, i + 1);
+        if (j == std::string::npos) return std::string::npos;
+        i = j;
+      } else if (c == '-' && i + 1 < q.size() && q[i + 1] == '-') {
+        size_t j = q.find('\n', i);
+        if (j == std::string::npos) break;
+        i = j;
+      } else if (c == '(') {
+        ++depth;
+      } else if (c == ')') {
+        --depth;
+      } else if (depth == 0 && (c == 'l' || c == 'L') && (i == 0 || !(std::isalnum((unsigned char)q[i - 1]) || q[i - 1] == '_')) &&
+                 i + 5 <= q.size() && (i + 5 == q.size() || !(std::isalnum((unsigned char)q[i + 5]) || q[i + 5] == '_'))) {
+        std::string w = q.substr(i, 5);
+        for (char& ch : w) ch = (char)std::toupper((unsigned char)ch);
+        if (w == "LIMIT") found = i;
+      }
+    }
+    return found;
+  }
+
+  // Cuántas filas daría la consulta sin su LIMIT final, o -1 si no tiene o no se puede contar.
+  static long long rows_without_limit(sqlite3* h, const std::string& q) {
+    size_t at = top_level_limit(q);
+    if (at == std::string::npos) return -1;
+    std::string c = "SELECT count(*) FROM (" + q.substr(0, at) + ")";
+    sqlite3_stmt* st = nullptr;
+    long long n = -1;
+    if (sqlite3_prepare_v2(h, c.c_str(), (int)c.size(), &st, nullptr) == SQLITE_OK && st && sqlite3_step(st) == SQLITE_ROW)
+      n = sqlite3_column_int64(st, 0);
+    if (st) sqlite3_finalize(st);
+    return n;
+  }
+
   // Una consulta del LLM a bicho.db, de solo lectura: una sola sentencia, que no escriba, con tiempo
   // y filas limitadas. Lo que devuelve es texto: las columnas y las filas.
   std::string sql(const std::string& q) {
@@ -225,6 +267,13 @@ struct Tools {
       if (rc != SQLITE_ROW && rc != SQLITE_DONE) out += std::string("SQL error: ") + sqlite3_errmsg(h) + "\n";
       if (more) out += "(more rows than shown: narrow the query or add LIMIT)";
       else out += "(" + std::to_string(rows) + (rows == 1 ? " row)" : " rows)");
+      // El LIMIT lo pone el modelo: se le dice cuánto dejó afuera, para que se lo diga al usuario.
+      if (!more && rc == SQLITE_DONE) {
+        sqlite3_finalize(st);
+        st = nullptr;
+        long long all = rows_without_limit(h, q);
+        if (all > rows) out += "\n(" + std::to_string(all) + " rows without the LIMIT)";
+      }
     }
     if (st) sqlite3_finalize(st);
     sqlite3_close(h);
@@ -236,8 +285,13 @@ struct Tools {
     std::set<int> seen_t;
     std::set<std::string> seen_k;  // el mismo tema en dos carpetas (flac y mp3) suena una vez
     std::vector<std::string> bad;
+    size_t left_out = 0;  // los que no entraron en la lista
     auto add = [&](int t) {
-      if (tracks.size() >= kMaxPlay || !seen_t.insert(t).second) return;
+      if (!seen_t.insert(t).second) return;
+      if (tracks.size() >= kMaxPlay) {
+        ++left_out;
+        return;
+      }
       const LibTrack& tr = lib.tracks[t];
       std::string k = tr.title.empty() ? tr.rel_path : norm_name(track_artist(lib, t)) + "|" + norm_name(tr.title);
       if (seen_k.insert(k).second) tracks.push_back(t);
@@ -263,6 +317,7 @@ struct Tools {
     }
     if (tracks.size() > 5) out += "; and " + std::to_string(tracks.size() - 5) + " more";
     if (!bad.empty()) out += ". Not found: " + bad[0];
+    if (left_out) out += ". A list holds at most " + std::to_string(kMaxPlay) + " songs: " + std::to_string(left_out) + " were left out, nothing is queued";
     return out + ".";
   }
 
