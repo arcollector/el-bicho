@@ -99,6 +99,8 @@ class App : public WindowHandler {
     if (!demo_) maybe_tag();  // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
     // BICHO_BANDA=nombre: arranca con el panel de esa banda abierto (para las pruebas).
     if (const char* band = std::getenv("BICHO_BANDA")) open_band(band);
+    // BICHO_DISCO=id: lo mismo con el panel de un disco.
+    if (const char* album = std::getenv("BICHO_DISCO")) open_album(std::atoll(album));
     data_.now = NowView();  // hasta que el reproductor diga qué suena
     monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
     monitor_.start([] { window_wake(); });
@@ -349,8 +351,8 @@ class App : public WindowHandler {
       set_volume(data_.now.volume + (e.wheel > 0 ? 5 : -5));
       return;
     }
-    if (data_.band.open && wz >= Z_BAND_PANEL && wz < Z_CHAT_ACT) {
-      data_.band.scroll -= e.wheel * 48;
+    if ((data_.band.open || data_.album.open) && wz >= Z_BAND_PANEL && wz < Z_CHAT_ACT) {
+      (data_.band.open ? data_.band.scroll : data_.album.scroll) -= e.wheel * 48;
       window_invalidate();
       return;
     }
@@ -625,6 +627,8 @@ class App : public WindowHandler {
         open_url(what.substr(6));  // carpeta: la abre el explorador de archivos
       } else if (what.rfind("artista/", 0) == 0) {
         open_band(url_unescape(what.substr(8)));
+      } else if (what.rfind("disco/", 0) == 0) {
+        open_album(std::atoll(what.c_str() + 6));
       }
       return;
     }
@@ -656,8 +660,9 @@ class App : public WindowHandler {
     }
 
     // Esc cierra el panel de la banda.
-    if (e.key == KEY_ESC && data_.band.open) {
+    if (e.key == KEY_ESC && (data_.band.open || data_.album.open)) {
       data_.band.open = false;
+      data_.album.open = false;
       window_invalidate();
       return;
     }
@@ -981,14 +986,15 @@ class App : public WindowHandler {
   // La respuesta y su lista en el chat (guardadas), y a sonar. La última parte lleva el modelo y la hora.
   // `tokens` / `gen_ms`: lo que generó el LLM (para "48 tok/s · 824 tokens").
   void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta, int tokens = 0, double gen_ms = 0,
-               const std::string& steps = "", double total_ms = 0) {
+               const std::string& steps = "", double total_ms = 0, bool enqueue = false) {
     int64_t now = (int64_t)std::time(nullptr);
     Message b;
     b.kind = Message::Bicho;
     b.src = a.text;
     if (!a.play.empty()) {
       std::string err;
-      if (play_tracks(a.play, false, &err)) b.src += " Ya suena en " + monitor_.player_name() + ".";
+      if (play_tracks(a.play, enqueue, &err))
+        b.src += (enqueue ? " Lo encol\xC3\xA9 en " : " Ya suena en ") + monitor_.player_name() + ".";
       else b.src += " " + player_error(err);
     }
     b.time = now;
@@ -1006,7 +1012,7 @@ class App : public WindowHandler {
       tm.kind = Message::Tracks;
       tm.tracks = a.lines;
       tm.play = a.play;
-      tm.mode = 0;
+      tm.mode = enqueue ? 1 : 0;
       tm.time = now;
       tm.meta = meta;
       tm.tokens = tokens;
@@ -1059,6 +1065,7 @@ class App : public WindowHandler {
     BandPanel& b = data_.band;
     b = BandPanel();
     b.open = true;
+    data_.album.open = false;
     b.name = name;
     Db::BandInfo info;
     bool have = false;
@@ -1131,19 +1138,32 @@ class App : public WindowHandler {
 
   void start_wiki() {
     if (wiki_) return;  // hay una búsqueda en camino: al terminar se ve si hace falta otra
-    BandPanel& b = data_.band;
     wiki_.reset(new WikiJob);
     WikiJob* w = wiki_.get();
-    w->id = wiki_id_;
-    w->band = b.name;
-    // El nombre solo puede ser cualquier cosa ("Fatal", "Damage"): va con su primer género.
-    std::vector<std::string> g = split(b.genres, ';');
-    std::string first = g.empty() ? "" : trim(g[0]);
-    w->query = b.name + " " + (first.empty() ? std::string("band") : first);
-    w->thread.start([w] {
-      w->ok = wiki_best(w->query, w->band, "en", &w->title, &w->text, &w->err);
-      // Con el género no apareció: el nombre solo.
-      if (w->ok && w->title.empty()) w->ok = wiki_best(w->band, w->band, "en", &w->title, &w->text, &w->err);
+    std::string fallback;
+    if (data_.album.open) {
+      // Un disco: "Meteora Linkin Park album", y el artículo tiene que nombrar a la banda.
+      const AlbumPanel& a = data_.album;
+      w->id = a.id;
+      w->album = true;
+      w->band = a.title;
+      w->must = a.artist;
+      w->query = a.title + " " + a.artist + " album";
+      fallback = a.title + " album";
+    } else {
+      const BandPanel& b = data_.band;
+      w->id = wiki_id_;
+      w->band = b.name;
+      // El nombre solo puede ser cualquier cosa ("Fatal", "Damage"): va con su primer género.
+      std::vector<std::string> g = split(b.genres, ';');
+      std::string first = g.empty() ? "" : trim(g[0]);
+      w->query = b.name + " " + (first.empty() ? std::string("band") : first);
+      fallback = b.name;
+    }
+    w->thread.start([w, fallback] {
+      w->ok = wiki_best(w->query, w->band, "en", &w->title, &w->text, &w->err, w->must);
+      // Así no apareció: más corto.
+      if (w->ok && w->title.empty()) w->ok = wiki_best(fallback, w->band, "en", &w->title, &w->text, &w->err, w->must);
       w->done = true;
       window_wake();
     });
@@ -1152,12 +1172,36 @@ class App : public WindowHandler {
   void finish_wiki() {
     wiki_->thread.join();
     std::unique_ptr<WikiJob> w = std::move(wiki_);
-    if (w->ok && !demo_) {
+    if (w->ok && !demo_ && w->id) {
       Db db;
-      if (db.open(db_path_)) db.set_band_wiki(w->id, w->title.empty() ? "-" : w->title + "\n" + w->text);
+      std::string v = w->title.empty() ? "-" : w->title + "\n" + w->text;
+      if (db.open(db_path_)) {
+        if (w->album) db.set_album_wiki(w->id, v);
+        else db.set_band_wiki(w->id, v);
+      }
+    }
+    AlbumPanel& al = data_.album;
+    if (w->album && al.open && al.id == w->id) {
+      if (!w->ok) {
+        al.wiki = BandPanel::WikiError;
+        al.wiki_error = short_error(w->err);
+      } else if (w->title.empty()) {
+        al.wiki = BandPanel::WikiMissing;
+      } else {
+        al.wiki = BandPanel::WikiOk;
+        al.wiki_title = w->title;
+        al.wiki_text = w->text;
+      }
+      window_invalidate();
+      return;
+    }
+    if (al.open && al.wiki == BandPanel::WikiLoading) {
+      start_wiki();  // se abrió otro panel mientras se buscaba
+      window_invalidate();
+      return;
     }
     BandPanel& b = data_.band;
-    if (b.open && b.name == w->band) {
+    if (!w->album && b.open && b.name == w->band) {
       if (!w->ok) {
         b.wiki = BandPanel::WikiError;
         b.wiki_error = short_error(w->err);
@@ -1174,7 +1218,135 @@ class App : public WindowHandler {
     window_invalidate();
   }
 
+  // Clic en el link de un disco (o en el panel de su banda).
+  void open_album(int64_t id) {
+    int ai = lib_.album_index(id);
+    if (ai < 0) return;
+    const LibAlbum& al = lib_.albums[ai];
+    AlbumPanel& a = data_.album;
+    a = AlbumPanel();
+    a.open = true;
+    a.id = id;
+    data_.band.open = false;
+    a.title = al.album.empty() ? path_name(al.rel_path) : al.album;
+    a.artist = al.artist;
+    Db::AlbumExtra info;
+    bool have = false;
+    if (!demo_) {
+      Db db;
+      if (db.open(db_path_)) have = db.album_extra(id, &info);
+    }
+    // "2003 · Metal · Warner · FLAC · 12 temas · 48 min"
+    int secs = 0;
+    for (int t : al.tracks) secs += lib_.tracks[t].duration_s;
+    std::vector<std::string> f;
+    if (al.year) f.push_back(std::to_string(al.year));
+    if (!al.genre.empty()) f.push_back(al.genre);
+    if (!info.label.empty()) f.push_back(info.label);
+    if (!info.format.empty()) f.push_back(info.format);
+    f.push_back(std::to_string(al.tracks.size()) + (al.tracks.size() == 1 ? " tema" : " temas"));
+    if (secs > 0) f.push_back(std::to_string((secs + 30) / 60) + " min");
+    for (const std::string& s : f) a.facts += (a.facts.empty() ? "" : " \xC2\xB7 ") + s;
+    // Los temas.
+    bool discs = false;
+    for (int t : al.tracks) discs = discs || lib_.tracks[t].disc > 1;
+    std::string band_norm = norm_name(al.artist);
+    for (int t : al.tracks) {
+      const LibTrack& tr = lib_.tracks[t];
+      AlbumPanel::Track row;
+      char n[16];
+      if (discs) std::snprintf(n, sizeof n, "%d-%02d", tr.disc ? tr.disc : 1, tr.tracknum);
+      else std::snprintf(n, sizeof n, "%02d", tr.tracknum);
+      row.num = tr.tracknum ? n : "";
+      row.title = tr.title.empty() ? path_name(tr.rel_path) : tr.title;
+      if (!tr.artist.empty() && norm_name(tr.artist) != band_norm) row.artist = tr.artist;
+      row.time = tr.duration_s > 0 ? format_time(tr.duration_s) : "";
+      a.tracks.push_back(row);
+    }
+    // Discogs: el lanzamiento con el mismo título (o uno que contiene al otro).
+    std::string want = norm_name(a.title);
+    const Db::AlbumExtra::Release* best = nullptr;
+    for (const auto& r : info.discogs) {
+      std::string n = norm_name(r.title);
+      bool same = n == want;
+      bool near = !same && n.size() >= 4 && want.size() >= 4 &&
+                  (want.find(n) != std::string::npos || n.find(want) != std::string::npos);
+      if (!same && !near) continue;
+      if (!best || (same && norm_name(best->title) != want)) best = &r;
+    }
+    if (best) {
+      std::string g = best->genres, s = best->styles;
+      a.discogs = best->title + (best->year ? " (" + std::to_string(best->year) + ")" : "");
+      if (!g.empty()) a.discogs += ": " + g;
+      if (!s.empty()) a.discogs += (g.empty() ? ": " : " \xC2\xB7 ") + s;
+    }
+    // La tapa.
+    a.cover = find_cover(lib_.album_dir(ai), al.tracks.empty() ? std::string() : lib_.track_path(al.tracks[0]), 96);
+    // Wikipedia: lo guardado, o se busca.
+    if (have && info.wiki_at) {
+      if (info.wiki == "-" || info.wiki.empty()) {
+        a.wiki = BandPanel::WikiMissing;
+      } else {
+        size_t nl = info.wiki.find('\n');
+        a.wiki = BandPanel::WikiOk;
+        a.wiki_title = info.wiki.substr(0, nl);
+        a.wiki_text = nl == std::string::npos ? "" : info.wiki.substr(nl + 1);
+      }
+    } else if (have) {
+      a.wiki = BandPanel::WikiLoading;
+      start_wiki();
+    } else {
+      a.wiki = BandPanel::WikiMissing;
+    }
+    window_invalidate();
+  }
+
+  void album_click(int z) {
+    AlbumPanel& a = data_.album;
+    int ai = lib_.album_index(a.id);
+    if (z == Z_ALBUM_CLOSE) {
+      a.open = false;
+    } else if (ai < 0) {
+      return;
+    } else if (z == Z_ALBUM_PLAY || z == Z_ALBUM_QUEUE) {
+      play_from_panel(lib_.albums[ai].tracks, a.artist + " \xE2\x80\x94 " + a.title,
+                      "[" + md_escape(a.title) + "](bicho:disco/" + std::to_string(a.id) + "), de **" + md_escape(a.artist) + "**.",
+                      z == Z_ALBUM_QUEUE);
+    } else if (z == Z_ALBUM_FOLDER) {
+      open_url(lib_.album_dir(ai));
+    } else if (z == Z_ALBUM_BAND) {
+      open_band(a.artist);
+    } else if (z == Z_ALBUM_WIKI) {
+      open_url(wiki_page_url(a.wiki_title));
+    } else if (z >= Z_ALBUM_TRACK) {
+      // Desde ese tema hasta el final del disco.
+      size_t i = (size_t)(z - Z_ALBUM_TRACK);
+      const std::vector<int>& all = lib_.albums[ai].tracks;
+      if (i < all.size()) {
+        std::vector<int> from(all.begin() + i, all.end());
+        play_from_panel(from, a.artist + " \xE2\x80\x94 " + a.title,
+                        "[" + md_escape(a.title) + "](bicho:disco/" + std::to_string(a.id) + "), desde **" +
+                            md_escape(a.tracks[i].title) + "**.");
+      }
+    }
+  }
+
+  static std::string wiki_page_url(const std::string& title) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string t;
+    for (unsigned char c : title) {
+      if (c == ' ') t += '_';
+      else if (std::isalnum(c) || c == '_' || c == '-' || c == '.' || c == '(' || c == ')') t += (char)c;
+      else t += std::string("%") + hex[c >> 4] + hex[c & 15];
+    }
+    return "https://en.wikipedia.org/wiki/" + t;
+  }
+
   void band_click(int z) {
+    if (z >= Z_ALBUM_PANEL) {
+      album_click(z);
+      return;
+    }
     BandPanel& b = data_.band;
     if (z == Z_BAND_CLOSE) {
       b.open = false;
@@ -1191,16 +1363,12 @@ class App : public WindowHandler {
       data_.prompt.key(KEY_END, KMOD_CTRL);
       set_focus(Z_PROMPT);
     } else if (z == Z_BAND_WIKI) {
-      static const char* hex = "0123456789ABCDEF";
-      std::string t;
-      for (unsigned char c : b.wiki_title) {
-        if (c == ' ') t += '_';
-        else if (std::isalnum(c) || c == '_' || c == '-' || c == '.' || c == '(' || c == ')') t += (char)c;
-        else t += std::string("%") + hex[c >> 4] + hex[c & 15];
-      }
-      open_url("https://en.wikipedia.org/wiki/" + t);
-    } else if (z >= Z_BAND_ALBUM) {
+      open_url(wiki_page_url(b.wiki_title));
+    } else if (z >= Z_BAND_ALBUM && z < Z_BAND_ALBUM_PLAY) {
       size_t i = (size_t)(z - Z_BAND_ALBUM);
+      if (i < b.albums.size()) open_album(b.albums[i].id);
+    } else if (z >= Z_BAND_ALBUM_PLAY) {
+      size_t i = (size_t)(z - Z_BAND_ALBUM_PLAY);
       if (i < b.albums.size()) {
         int ai = lib_.album_index(b.albums[i].id);
         if (ai >= 0)
@@ -1211,7 +1379,8 @@ class App : public WindowHandler {
   }
 
   // Suena lo elegido en el panel y queda en el chat, como si se hubiera pedido.
-  void play_from_panel(const std::vector<int>& tracks, const std::string& asked, const std::string& text) {
+  void play_from_panel(const std::vector<int>& tracks, const std::string& asked, const std::string& text,
+                       bool enqueue = false) {
     if (job_) return;
     state_.screen = Screen::Chat;
     Conversation* c = convo();
@@ -1225,7 +1394,7 @@ class App : public WindowHandler {
     DjAnswer a;
     a.text = text;
     dj_fill(lib_, tracks, a);
-    deliver(chat, a, "panel de la banda");
+    deliver(chat, a, "panel", 0, 0, "", 0, enqueue);
     c->scroll_to_bottom();
   }
 
@@ -1921,8 +2090,10 @@ class App : public WindowHandler {
   struct WikiJob {
     Thread thread;
     std::atomic<bool> done{false};
-    int64_t id = 0;
-    std::string band, query;
+    int64_t id = 0;           // en artists, o en albums si `album`
+    bool album = false;
+    std::string band, query;  // band: el nombre que tiene que tener el artículo (la banda, o el disco)
+    std::string must;         // un disco: el artículo tiene que nombrar a su banda
     bool ok = false;
     std::string title, text, err;
   };

@@ -38,7 +38,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them.
-- Formatting: **bold**, `backticks` for album names, links to artists as [Name](bicho:artista/Name).)P";
+- Formatting: **bold**, links to artists as [Name](bicho:artista/Name) and to albums as [Album](bicho:disco/<albums.id>).)P";
 
 // Los géneros de un tema: el tag del disco y los de su banda ("Grindcore", "grindcore; death metal").
 std::vector<std::string> track_genres(const Library& lib, int t) {
@@ -449,7 +449,7 @@ std::string wiki_url(const std::string& query, const std::string& lang) {
 }
 
 bool wiki_best(const std::string& query, const std::string& name, const std::string& lang, std::string* title,
-               std::string* text, std::string* err) {
+               std::string* text, std::string* err, const std::string& must) {
   title->clear();
   text->clear();
   HttpOptions o;
@@ -478,6 +478,7 @@ bool wiki_best(const std::string& query, const std::string& name, const std::str
     // Igual salvo mayúsculas: "F.A.T.A.L." no es "Fatal".
     if (lower_ascii(trim(par == std::string::npos ? t : t.substr(0, par))) != want) continue;
     if (pages[i]["pageprops"].has("disambiguation")) continue;  // "Fatal may refer to:"
+    if (!must.empty() && lower_ascii(ex).find(lower_ascii(must)) == std::string::npos) continue;
     best = idx;
     *title = pages[i]["title"].str();
     if (ex.size() > 700) {
@@ -653,7 +654,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     else if (res.llm_cut) text = "Prob\xC3\xA1 de nuevo en un rato.";
     else text = "No me sali\xC3\xB3 una respuesta.";
   }
-  res.answer.text = brain_clean_links(text, se);
+  res.answer.text = brain_clean_links(text, lib, se);
   return res;
 }
 
@@ -744,7 +745,7 @@ std::string url_unescape(const std::string& s) {
   return out;
 }
 
-std::string brain_clean_links(const std::string& s, const Searcher& se) {
+std::string brain_clean_links(const std::string& s, const Library& lib, const Searcher& se) {
   std::string out;
   size_t i = 0;
   while (i < s.size()) {
@@ -762,10 +763,18 @@ std::string brain_clean_links(const std::string& s, const Searcher& se) {
         std::string url = s.substr(close + 2, end - close - 2);
         const std::string pre = "bicho:artista/";
         bool keep = false;
+        const std::string pre_album = "bicho:disco/";
         if (url.compare(0, pre.size(), pre) == 0) {
           ArtistMatch m = se.find_artist(url_unescape(url.substr(pre.size())));
           if (!m.name.empty()) {
             out += "[" + text + "](" + artist_url(m.name) + ")";
+            keep = true;
+          }
+        } else if (url.compare(0, pre_album.size(), pre_album) == 0) {
+          std::string n = url.substr(pre_album.size());
+          bool digits = !n.empty() && n.size() < 12 && std::all_of(n.begin(), n.end(), [](char c) { return c >= '0' && c <= '9'; });
+          if (digits && lib.album_index(std::stoll(n)) >= 0) {
+            out += "[" + text + "](" + url + ")";
             keep = true;
           }
         }

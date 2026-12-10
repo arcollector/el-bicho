@@ -113,7 +113,8 @@ bool Db::open(const std::string& path, std::string* err) {
   for (const char* col : {"artists ADD COLUMN wd TEXT", "artists ADD COLUMN wd_at INTEGER",
                           "artists ADD COLUMN tagged_at INTEGER", "tracks ADD COLUMN artist_id INTEGER",
                           "artists ADD COLUMN tag_v INTEGER", "artists ADD COLUMN dg_at INTEGER",
-                          "artists ADD COLUMN wiki TEXT", "artists ADD COLUMN wiki_at INTEGER"})
+                          "artists ADD COLUMN wiki TEXT", "artists ADD COLUMN wiki_at INTEGER",
+                          "albums ADD COLUMN wiki TEXT", "albums ADD COLUMN wiki_at INTEGER"})
     sqlite3_exec(db_, ("ALTER TABLE " + std::string(col)).c_str(), nullptr, nullptr, nullptr);
   exec("CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist_id)");
   exec("CREATE TABLE IF NOT EXISTS discogs(artist_id INTEGER NOT NULL, dname TEXT, year INTEGER, title TEXT, "
@@ -543,6 +544,44 @@ bool Db::band_info(const std::string& name, BandInfo* out) {
     while (dg.step_row()) out->discogs.push_back({(int)dg.col_i64(0), dg.col_text(1)});
   }
   return true;
+}
+
+bool Db::album_extra(int64_t id, AlbumExtra* out) {
+  Stmt sel(prepare("SELECT coalesce(label, ''), coalesce(format, ''), coalesce(source, ''), coalesce(wiki, ''), "
+                   "coalesce(wiki_at, 0), coalesce(artist_id, 0) FROM albums WHERE id = ?1"));
+  if (!sel) return false;
+  sel.i64(1, id);
+  if (!sel.step_row()) return false;
+  out->label = sel.col_text(0);
+  out->format = sel.col_text(1);
+  out->source = sel.col_text(2);
+  out->wiki = sel.col_text(3);
+  out->wiki_at = sel.col_i64(4);
+  int64_t artist = sel.col_i64(5);
+  out->discogs.clear();
+  Stmt dg(prepare("SELECT coalesce(year, 0), coalesce(title, ''), coalesce(genres, ''), coalesce(styles, '') "
+                  "FROM discogs WHERE artist_id = ?1"));
+  if (dg && artist) {
+    dg.i64(1, artist);
+    while (dg.step_row()) {
+      AlbumExtra::Release r;
+      r.year = (int)dg.col_i64(0);
+      r.title = dg.col_text(1);
+      r.genres = dg.col_text(2);
+      r.styles = dg.col_text(3);
+      out->discogs.push_back(r);
+    }
+  }
+  return true;
+}
+
+bool Db::set_album_wiki(int64_t id, const std::string& wiki) {
+  Stmt up(prepare("UPDATE albums SET wiki = ?2, wiki_at = ?3 WHERE id = ?1"));
+  if (!up) return false;
+  up.i64(1, id);
+  up.text(2, wiki);
+  up.i64(3, (int64_t)std::time(nullptr));
+  return up.run();
 }
 
 bool Db::set_band_wiki(int64_t id, const std::string& wiki) {

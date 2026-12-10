@@ -53,7 +53,16 @@ enum ZoneId {
   Z_BAND_PLAY,           // "poner todo"
   Z_BAND_FIX,            // "corregir datos"
   Z_BAND_WIKI,           // "leer en wikipedia"
-  Z_BAND_ALBUM = 700100, // Z_BAND_ALBUM + i: disco i de la banda (clic = suena)
+  Z_BAND_ALBUM = 700100, // Z_BAND_ALBUM + i: disco i de la banda (clic = su panel)
+  Z_BAND_ALBUM_PLAY = 720000,  // Z_BAND_ALBUM_PLAY + i: el ▶ de ese disco (suena)
+  Z_ALBUM_PANEL = 750000,      // el panel de un disco
+  Z_ALBUM_CLOSE,
+  Z_ALBUM_PLAY,                // "poner disco"
+  Z_ALBUM_QUEUE,               // "encolar"
+  Z_ALBUM_FOLDER,              // "abrir carpeta"
+  Z_ALBUM_WIKI,                // "leer en wikipedia"
+  Z_ALBUM_BAND,                // el artista: su panel
+  Z_ALBUM_TRACK = 750100,      // Z_ALBUM_TRACK + i: suena el disco desde el tema i
   Z_CHAT_ACT = 900000,   // Z_CHAT_ACT + CHAT_ACTIONS * chat + acción (fijar / renombrar / borrar / sí, borrar)
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
 };
@@ -156,6 +165,22 @@ struct BandPanel {
   float scroll = 0, content_h = 0, view_h = 0;
 };
 
+// El panel de un disco, desde la derecha (clic en el link de un disco o en el panel de su banda).
+struct AlbumPanel {
+  bool open = false;
+  int64_t id = 0;
+  std::string title, artist, facts;  // facts: "2003 · Metal · Warner · FLAC · 12 temas · 48 min"
+  std::string discogs;               // "Rock · Nu Metal, Alternative Rock" del lanzamiento en Discogs
+  Image cover;
+  BandPanel::Wiki wiki = BandPanel::WikiNone;
+  std::string wiki_title, wiki_text, wiki_error;
+  struct Track {
+    std::string num, title, artist, time;  // artist: solo si no es el del disco (compilados)
+  };
+  std::vector<Track> tracks;
+  float scroll = 0, content_h = 0, view_h = 0;
+};
+
 // Lo que el usuario ve y edita: chats, campos y opciones. En la fase 2 se llena con datos de
 // muestra (demo.cpp); más adelante sale de la base de datos y del LLM.
 struct AppData {
@@ -170,6 +195,7 @@ struct AppData {
   Probe ollama = Probe::None;
   ModelPicker models;
   BandPanel band;
+  AlbumPanel album;  // abierto uno de los dos paneles a la vez
   float settings_scroll = 0;               // ajustes no entra en 800x600
   std::string version;                     // arriba a la derecha de ajustes: "bicho 23 (2026-12-10 14:05 UTC)" (vacío en el demo)
   ScanView scan;

@@ -686,9 +686,12 @@ void selftest_scan() {
     std::string tt = chat_title_from("Quiero metalcore para romper las paredes, dame los mejores");
     expect(tt == "quiero metalcore para romper las", "t\xC3\xADtulo del chat", tt);
     std::string cl = brain_clean_links(
-        "Che, [As I Lay Dying](bicho:artista/as i lay dyin), [Slayer](bicho:artista/Slayer) y [x](https://malo.com)", se);
+        "Che, [As I Lay Dying](bicho:artista/as i lay dyin), [Slayer](bicho:artista/Slayer) y [x](https://malo.com)", lib, se);
     expect(cl == "Che, [As I Lay Dying](bicho:artista/As%20I%20Lay%20Dying), Slayer y x", "links del LLM: solo artistas del \xC3\xADndice",
            cl);
+    std::string disco = "bicho:disco/" + std::to_string(lib.albums.empty() ? 0 : lib.albums[0].id);
+    cl = brain_clean_links("[Uno](" + disco + ") y [Otro](bicho:disco/999999) y [Raro](bicho:disco/12x)", lib, se);
+    expect(cl == "[Uno](" + disco + ") y Otro y Raro", "links del LLM: solo discos del \xC3\xADndice", cl);
     LlmConfig none;
     BrainRequest breq;
     breq.text = "nasum shift";

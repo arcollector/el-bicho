@@ -274,17 +274,24 @@ struct Painter : Gui {
     float year_w = text_width(ui.mono_sm, "0000") + SM;
     for (size_t i = 0; i < b.albums.size(); ++i) {
       const BandPanel::Album& a = b.albums[i];
-      int z = Z_BAND_ALBUM + (int)i;
-      bool hot = st.hover == z;
+      int z = Z_BAND_ALBUM + (int)i, zp = Z_BAND_ALBUM_PLAY + (int)i;
+      bool hot = st.hover == z || st.hover == zp;
       Rect row{(int)x - SM, (int)y, (int)w + 2 * SM, kRow};
       if (hot) cv.fill_rect(row, th.sidebar);
       float ty = y + (kRow - 18) / 2.0f;
       text(ui.mono_sm, x, ty + 1, a.year ? std::to_string(a.year) : "", th.text2);
+      // A la derecha: cuántos temas; con el mouse encima, un ▶ que lo pone a sonar.
       std::string n = std::to_string(a.tracks) + (a.tracks == 1 ? " tema" : " temas");
       float nw = text_width(ui.mono_sm, n);
-      text(ui.mono_sm, x + w - nw, ty + 1, n, th.text2);
-      text(ui.body_sm, x + year_w, ty, ellipsize(ui.body_sm, a.title, w - year_w - nw - SM), hot ? th.accent : th.text);
+      text(ui.mono_sm, x + w - nw - (hot ? 14 + SM : 0), ty + 1, n, th.text2);
+      text(ui.body_sm, x + year_w, ty, ellipsize(ui.body_sm, a.title, w - year_w - nw - SM - (hot ? 14 + SM : 0)),
+           hot ? th.accent : th.text);
       zone(row, z);
+      if (hot) {
+        Rect pb{(int)(x + w - 14 - 2), (int)y, 14 + 4 + SM, kRow};
+        icon(ICON_PLAY, ui.icon_14, x + w - 14, y + (kRow - 14) / 2.0f, st.hover == zp ? th.text : th.accent);
+        zone(pb, zp);
+      }
       y += kRow;
     }
     if (b.loose_tracks > 0) {
@@ -315,6 +322,135 @@ struct Painter : Gui {
     bool hot = st.hover == Z_BAND_CLOSE;
     icon(ICON_CLOSE, ui.icon_14, cb.x + 3, cb.y + 3, hot ? th.text : th.text2);
     ui.add_zone(cb, Z_BAND_CLOSE);
+  }
+
+  // El panel de un disco: tapa y datos, acciones, Wikipedia, los temas y lo de Discogs.
+  void album_panel() {
+    AlbumPanel& a = d.album;
+    a.scroll = std::clamp(a.scroll, 0.0f, std::max(0.0f, a.content_h - a.view_h));
+    int W = cv.width(), H = cv.height();
+    int pw = std::min(420, W - kSidebarW - XL);
+    if (pw < 200) return;
+    Rect box{W - pw, kBarH, pw, H - kBarH};
+    cv.fill_rect(box, th.bg);
+    vline(box.x, box.y, box.h, th.line);
+    ui.add_zone(box, Z_ALBUM_PANEL);
+    Rect inner{box.x + 1, box.y, box.w - 1, box.h};
+    cv.push_clip(inner);
+    float x = inner.x + LG, w = inner.w - 2 * LG;
+    float top = inner.y + LG;
+    float y = top - a.scroll;
+    auto zone = [&](const Rect& r, int id) {
+      int t = std::max(r.y, inner.y), bt = std::min(r.bottom(), inner.bottom());
+      if (bt > t) ui.add_zone(Rect{r.x, t, r.w, bt - t}, id);
+    };
+    auto section = [&](const std::string& title) {
+      y += LG;
+      tracked(ui.mono_sm, x, y, title, 0.05f * 11, th.text2);
+      y += 16 + XS;
+      hline((int)x, (int)y, (int)w, th.line);
+      y += 1 + SM;
+    };
+    auto link = [&](float lx, float ly, const std::string& t, int z, bool bold) {
+      bool hot = st.hover == z;
+      float tw = text(bold ? ui.body_sm_bold : ui.body_sm, lx, ly, t, hot ? th.text : th.accent);
+      zone(Rect{(int)lx - 2, (int)ly - 2, (int)tw + 4, 22}, z);
+      return tw;
+    };
+
+    // Tapa a la izquierda (si hay) y, al lado, título, artista y datos.
+    constexpr int kCover = 96;
+    float tx = x, tw = w - 24;  // lugar para la ×
+    float head_top = y;
+    if (!a.cover.empty()) {
+      cv.draw_image(a.cover, (int)x, (int)y, 4);
+      tx = x + kCover + MD;
+      tw = w - kCover - MD - 24;
+    }
+    y += para(a.title, ui.title_lg, InkRole::Text, tx, y, tw);
+    y += XS;
+    if (!a.artist.empty()) {
+      link(tx, y, ellipsize(ui.body_sm, a.artist, tw), Z_ALBUM_BAND, false);
+      y += 18 + XS;
+    }
+    y += para(a.facts, ui.mono_sm, InkRole::Text2, tx, y, a.cover.empty() ? w : w - kCover - MD);
+    if (!a.cover.empty()) y = std::max(y, head_top + kCover);
+
+    // "▶ poner disco   encolar   abrir carpeta"
+    y += MD;
+    {
+      float ax = x;
+      bool hot = st.hover == Z_ALBUM_PLAY;
+      icon(ICON_PLAY, ui.icon_14, ax, y + 2, th.accent);
+      float bw = text(ui.body_sm_bold, ax + 14 + XS, y, "poner disco", hot ? th.text : th.accent);
+      zone(Rect{(int)ax - 2, (int)y - 2, (int)(14 + XS + bw) + 4, 22}, Z_ALBUM_PLAY);
+      ax += 14 + XS + bw + LG;
+      for (int k = 0; k < 2; ++k) {
+        int z = k ? Z_ALBUM_FOLDER : Z_ALBUM_QUEUE;
+        hot = st.hover == z;
+        bw = text(ui.body_sm, ax, y, k ? "abrir carpeta" : "encolar", hot ? th.text : th.text2);
+        zone(Rect{(int)ax - 2, (int)y - 2, (int)bw + 4, 22}, z);
+        ax += bw + LG;
+      }
+      y += 18;
+    }
+
+    section("WIKIPEDIA");
+    switch (a.wiki) {
+      case BandPanel::WikiNone:
+      case BandPanel::WikiLoading:
+        y += para("buscando\xE2\x80\xA6", ui.body_sm, InkRole::Text2, x, y, w);
+        break;
+      case BandPanel::WikiMissing:
+        y += para("no encontr\xC3\xA9 un art\xC3\xAD" "culo.", ui.body_sm, InkRole::Text2, x, y, w);
+        break;
+      case BandPanel::WikiError:
+        y += para("no se pudo buscar: " + a.wiki_error, ui.body_sm, InkRole::Error, x, y, w);
+        break;
+      case BandPanel::WikiOk:
+        y += para(a.wiki_title, ui.body_sm_bold, InkRole::Text, x, y, w);
+        y += XS;
+        y += para(a.wiki_text, ui.body_sm, InkRole::Text, x, y, w);
+        y += XS;
+        link(x, y, "leer en wikipedia", Z_ALBUM_WIKI, false);
+        y += 18;
+        break;
+    }
+
+    // Los temas: número, título (y el artista si es otro) y duración. Clic = suena desde ahí.
+    section("TEMAS (" + std::to_string(a.tracks.size()) + ")");
+    constexpr int kRow = 26;
+    float num_w = text_width(ui.mono_sm, "00") + SM;
+    for (size_t i = 0; i < a.tracks.size(); ++i) {
+      const AlbumPanel::Track& t = a.tracks[i];
+      int z = Z_ALBUM_TRACK + (int)i;
+      bool hot = st.hover == z;
+      Rect row{(int)x - SM, (int)y, (int)w + 2 * SM, kRow};
+      if (hot) cv.fill_rect(row, th.sidebar);
+      float ty = y + (kRow - 18) / 2.0f;
+      text(ui.mono_sm, x, ty + 1, t.num, th.text2);
+      float dw = text_width(ui.mono_sm, t.time);
+      text(ui.mono_sm, x + w - dw, ty + 1, t.time, th.text2);
+      float room = w - num_w - dw - SM;
+      float used = text(ui.body_sm, x + num_w, ty, ellipsize(ui.body_sm, t.title, room), hot ? th.accent : th.text);
+      if (!t.artist.empty() && room - used > 40)
+        text(ui.body_sm, x + num_w + used, ty, ellipsize(ui.body_sm, " \xE2\x80\x94 " + t.artist, room - used), th.text2);
+      zone(row, z);
+      y += kRow;
+    }
+    if (!a.discogs.empty()) {
+      section("DISCOGS");
+      y += para(a.discogs, ui.body_sm, InkRole::Text2, x, y, w);
+    }
+    y += LG;
+    a.content_h = y + a.scroll - top + LG;
+    a.view_h = (float)inner.h;
+    cv.pop_clip();
+
+    Rect cb{inner.right() - LG - 20 + 4, inner.y + LG - 2, 20, 20};
+    bool hot = st.hover == Z_ALBUM_CLOSE;
+    icon(ICON_CLOSE, ui.icon_14, cb.x + 3, cb.y + 3, hot ? th.text : th.text2);
+    ui.add_zone(cb, Z_ALBUM_CLOSE);
   }
 
   void sidebar() {
@@ -722,4 +858,5 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
     case Screen::Settings: p.settings(); break;
   }
   if (data.band.open) p.band_panel();
+  else if (data.album.open) p.album_panel();
 }

@@ -128,6 +128,20 @@ class Db {
   };
   bool band_info(const std::string& name, BandInfo* out);
   bool set_band_wiki(int64_t id, const std::string& wiki);
+
+  // Lo que se sabe de un disco, para su panel.
+  struct AlbumExtra {
+    std::string label, format, source;
+    std::string wiki;  // como en BandInfo
+    int64_t wiki_at = 0;
+    struct Release {
+      int year = 0;
+      std::string title, genres, styles;
+    };
+    std::vector<Release> discogs;  // los de Discogs de su banda (para buscar el que es)
+  };
+  bool album_extra(int64_t id, AlbumExtra* out);
+  bool set_album_wiki(int64_t id, const std::string& wiki);
   // Cuántas bandas hay con discos y cuántas ya están etiquetadas (o corregidas).
   void tag_counts(int& total, int& tagged);
 
