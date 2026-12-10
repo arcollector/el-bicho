@@ -9,6 +9,13 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [ ] **Panel de la banda:** clic en el link de una banda → se abre un panel desde la derecha con su info: géneros, país y nota del etiquetado; el comienzo del artículo de Wikipedia (se pide una vez y se guarda); tus discos (clic = suena); los discos de Discogs que no tenés; botones "poner todo" y "corregir datos".
 - [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
 - [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual.
+- [ ] **Hablarle al bicho con el micrófono** ("¡dame metalcore!"):
+  1. Botón de micrófono al lado del campo de texto (y una tecla): hablás y corta solo tras 1-2 s de silencio.
+  2. Mientras grabás, baja el volumen de la música (si no, el micrófono escucha a la banda) y después lo devuelve.
+  3. Grabar a 16 kHz mono: en Windows con waveIn (anda desde XP); en Linux con libasound cargada con dlopen al usar el micrófono, como libX11.
+  4. Voz a texto con whisper.cpp (C++, sin internet, entiende español y nombres en inglés). El modelo se baja la primera vez: "base" (~140 MB, rápido) o "small" (~460 MB, entiende mejor). En una PC moderna 1-2 s; en XP, más.
+  5. El texto aparece en el campo y se manda solo.
+  - Después, si sirve: que escuche siempre hasta que digas "bicho…" (gasta procesador todo el tiempo).
 - [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
 - [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
 
