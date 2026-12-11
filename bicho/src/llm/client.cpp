@@ -286,8 +286,14 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
   HttpOptions o;
   o.max_body = 1 << 20;
   o.timeout_ms = timeout_ms;
-  std::string url = c.kind == LlmKind::Ollama ? c.base + "/api/tags" : api_url(c, "/models");
-  HttpsResult r = http_request("GET", url, auth_headers(c), "", o);
+  // Google: su propia puerta (no la "estilo OpenAI"), que dice qué sabe hacer cada modelo.
+  bool google = c.kind == LlmKind::Google;
+  std::string url = c.kind == LlmKind::Ollama ? c.base + "/api/tags"
+                    : google ? "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
+                             : api_url(c, "/models");
+  std::vector<std::string> headers = auth_headers(c);
+  if (google) headers = {"x-goog-api-key: " + c.key};
+  HttpsResult r = http_request("GET", url, headers, "", o);
   if (!r.ok) {
     if (err) *err = std::string(llm_kind_name(c.kind)) + " no responde: " + r.error;
     return false;
@@ -301,10 +307,23 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
     if (err) *err = "respuesta rara de " + url;
     return false;
   }
-  const Json& list = c.kind == LlmKind::Ollama ? j["models"] : j["data"];
+  const Json& list = c.kind == LlmKind::Ollama || google ? j["models"] : j["data"];
   for (size_t i = 0; i < list.size(); ++i) {
     const Json& m = list[i];
-    if (c.kind == LlmKind::Ollama) {
+    if (google) {
+      // "generateContent" lo tienen también los de voz, imagen y música; "createCachedContent", solo
+      // los de texto para charlar (flash, pro, lite).
+      const Json& how = m["supportedGenerationMethods"];
+      bool chat = false;
+      for (size_t k = 0; k < how.size(); ++k)
+        if (how[k].str() == "createCachedContent") chat = true;
+      std::string id = m["name"].str();
+      if (id.compare(0, 7, "models/") == 0) id = id.substr(7);  // "models/gemini-..."
+      if (chat) {
+        out.push_back(id);
+        if (sizes) sizes->push_back("");
+      }
+    } else if (c.kind == LlmKind::Ollama) {
       // Los de solo "embedding" no contestan.
       const Json& caps = m["capabilities"];
       bool chat = caps.size() == 0;
@@ -315,9 +334,7 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
         if (sizes) sizes->push_back(m["details"]["parameter_size"].str());
       }
     } else {
-      std::string id = m["id"].str();
-      if (id.compare(0, 7, "models/") == 0) id = id.substr(7);  // Google: "models/gemini-..."
-      out.push_back(id);
+      out.push_back(m["id"].str());
       if (sizes) sizes->push_back("");
     }
   }

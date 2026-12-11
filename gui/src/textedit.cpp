@@ -107,6 +107,17 @@ void TextEdit::draw(Canvas& cv, float x, float y, const Theme& th, bool focused,
   }
   float ox = x - scroll_x_, oy = y - scroll_y_;
   draw_rich(cv, rich_, lay_, ox, oy, d);
+  if (focused && !ghost.empty() && !text_.empty()) {
+    RichText gt;
+    gt.append(ghost, style, InkRole::Text2);
+    RichLayout gl = layout_rich(gt, style, 1e9f);
+    RichDraw gd;
+    gd.theme = &th;
+    float ex;  // donde termina el texto (con sus espacios)
+    int line;
+    lay_.caret(lay_.chars(), ex, line);
+    draw_rich(cv, gt, gl, ox + ex, oy + lay_.lines[line].top, gd);
+  }
   if (focused && caret_on) {
     float cx;
     int line;

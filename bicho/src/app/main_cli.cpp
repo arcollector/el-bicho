@@ -240,6 +240,7 @@ void selftest_scan() {
   std::string dots;
   for (int i = 0; i < 10; ++i) dots += "\xE2\x80\xA2";
   expect(mask_key("nvapi-abcdefwxyz") == "nvapi-" + dots, "clave tapada entera", mask_key("nvapi-abcdefwxyz"));
+  expect(mask_key("AQ.abc-def") == "AQ." + dots.substr(0, 7 * 3), "clave de google tapada", mask_key("AQ.abc-def"));
 
   // Nombres de carpeta.
   expect_folder("As_I_Lay_Dying-Shadows_Are_Security-2005-RNS", "Metalcore",

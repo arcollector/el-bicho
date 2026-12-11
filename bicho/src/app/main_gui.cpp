@@ -202,6 +202,7 @@ class App : public WindowHandler {
     if (z == Z_FIELD_NVKEY) data_.nvidia_key.set_text(cfg_.nvidia_key);
     if (z == Z_FIELD_DSKEY) data_.deepseek_key.set_text(cfg_.deepseek_key);
     if (z == Z_FIELD_GOKEY) data_.google_key.set_text(cfg_.google_key);
+    update_suggestion();
     if (z != Z_CONVO)
       if (Conversation* c = convo()) c->anchor = c->caret;  // un solo lugar con selección a la vez
     wake_caret();
@@ -736,6 +737,14 @@ class App : public WindowHandler {
   void key_to_field(const WinEvent& e) {
     TextEdit* f = focused_field();
     if (!f) return;
+    // Tab, o → al final, aceptan el modelo sugerido.
+    if (!suggestion_.empty() && (e.key == KEY_TAB || (e.key == KEY_RIGHT && !f->has_selection() &&
+                                                      f->caret_at_end()))) {
+      f->set_text(suggestion_);
+      update_suggestion();
+      window_invalidate();
+      return;
+    }
     EditAction a = f->key(e.key, e.mods);
     switch (a) {
       case EditAction::Copy:
@@ -784,6 +793,7 @@ class App : public WindowHandler {
       default:
         break;
     }
+    update_suggestion();
     window_invalidate();
   }
 
@@ -793,6 +803,7 @@ class App : public WindowHandler {
     TextEdit* f = focused_field();
     if (!f) return;
     f->input_char(cp);
+    update_suggestion();
     wake_caret();
   }
 
@@ -801,6 +812,7 @@ class App : public WindowHandler {
     paste_target_ = Z_NONE;
     if (!f || text.empty()) return;
     f->paste(text);
+    update_suggestion();
     wake_caret();
   }
 
@@ -1512,12 +1524,10 @@ class App : public WindowHandler {
         k->nvidia_ok = llm_models(llm_make(LlmKind::Nvidia, k->key, ""), ids, &k->nvidia_err);
       }
       if (!k->ds_key.empty()) {
-        std::vector<std::string> ids;
-        k->deepseek_ok = llm_models(llm_make(LlmKind::DeepSeek, k->ds_key, ""), ids, &k->deepseek_err);
+        k->deepseek_ok = llm_models(llm_make(LlmKind::DeepSeek, k->ds_key, ""), k->ds_ids, &k->deepseek_err);
       }
       if (!k->go_key.empty()) {
-        std::vector<std::string> ids;
-        k->google_ok = llm_models(llm_make(LlmKind::Google, k->go_key, ""), ids, &k->google_err);
+        k->google_ok = llm_models(llm_make(LlmKind::Google, k->go_key, ""), k->go_ids, &k->google_err);
       }
       k->done = true;
       window_wake();
@@ -1533,6 +1543,18 @@ class App : public WindowHandler {
       for (size_t i = 0; i < k->names.size(); ++i)
         if (ollama_is_chat_model(k->names[i])) ollama_models_.push_back({k->names[i], i < k->sizes.size() ? k->sizes[i] : ""});
       ollama_auto_ = ollama_pick_model(k->names);
+    }
+    // La lista de cada proveedor, para autocompletar; y si se acaba de poner la clave y no tiene
+    // modelos, se llena sola (los de Google ya vienen filtrados: solo los de charlar).
+    if (!k->ds_key.empty() && k->deepseek_ok) ds_remote_ = k->ds_ids;
+    if (!k->go_key.empty() && k->google_ok) go_remote_ = k->go_ids;
+    if (k->ds_key == cfg_.deepseek_key) {  // si la clave cambió mientras se probaba, se prueba de nuevo
+      if (fill_ds_ && k->deepseek_ok) fill_models(LlmKind::DeepSeek, ds_remote_);
+      fill_ds_ = false;
+    }
+    if (k->go_key == cfg_.google_key) {
+      if (fill_go_ && k->google_ok) fill_models(LlmKind::Google, go_remote_);
+      fill_go_ = false;
     }
     llm_check_err_ = !k->nvidia_ok     ? "nvidia: " + short_error(k->nvidia_err)
                      : !k->deepseek_ok ? "deepseek: " + short_error(k->deepseek_err)
@@ -1671,15 +1693,61 @@ class App : public WindowHandler {
     return k == LlmKind::DeepSeek ? cfg_.deepseek_models : k == LlmKind::Google ? cfg_.google_models : cfg_.nvidia_models;
   }
 
+  // Una clave nueva de un proveedor sin modelos: se cargan los que tiene (hasta 20, las × que hay).
+  void fill_models(LlmKind k, const std::vector<std::string>& ids) {
+    std::vector<std::string>& list = models_of(k);
+    if (!list.empty() || ids.empty()) return;
+    list.assign(ids.begin(), ids.begin() + std::min<size_t>(ids.size(), Z_GO_DEL - Z_DS_DEL));
+    data_.deepseek_models = cfg_.deepseek_models;
+    data_.google_models = cfg_.google_models;
+    save_config();
+  }
+
+  // El campo "+" de DeepSeek o Google: sugiere, en gris, un modelo que el proveedor tiene y que no está
+  // en la lista. Primero los que empiezan con lo escrito ("gemini-3" → "gemini-3.5-flash"); si no, los
+  // que lo contienen ("3.5" → "  → gemini-3.5-flash").
+  void update_suggestion() {
+    suggestion_.clear();
+    data_.deepseek_add.ghost.clear();
+    data_.google_add.ghost.clear();
+    if (state_.focus != Z_FIELD_DSADD && state_.focus != Z_FIELD_GOADD) return;
+    LlmKind kind = state_.focus == Z_FIELD_DSADD ? LlmKind::DeepSeek : LlmKind::Google;
+    TextEdit& f = kind == LlmKind::DeepSeek ? data_.deepseek_add : data_.google_add;
+    std::string typed = lower_ascii(trim(f.text()));
+    if (typed.empty()) return;
+    const std::vector<std::string>& remote = kind == LlmKind::DeepSeek ? ds_remote_ : go_remote_;
+    const std::vector<std::string>& have = models_of(kind);
+    std::string inside;
+    for (const std::string& id : remote) {
+      if (std::find(have.begin(), have.end(), id) != have.end()) continue;
+      std::string l = lower_ascii(id);
+      if (l == typed) return;  // ya está escrito entero
+      if (starts_with(l, typed)) {
+        suggestion_ = id;
+        break;
+      }
+      if (inside.empty() && l.find(typed) != std::string::npos) inside = id;
+    }
+    if (!suggestion_.empty()) {
+      bool clean_end = f.text() == trim(f.text());  // con espacios al final, la flecha
+      f.ghost = clean_end ? suggestion_.substr(typed.size()) : "  \xE2\x86\x92 " + suggestion_;
+    } else if (!inside.empty()) {
+      suggestion_ = inside;
+      f.ghost = "  \xE2\x86\x92 " + inside;
+    }
+  }
+
   void add_model(LlmKind k) {
     TextEdit& f = k == LlmKind::DeepSeek ? data_.deepseek_add : k == LlmKind::Google ? data_.google_add : data_.nvidia_add;
     std::string m = trim(f.text());
+    if (k != LlmKind::Nvidia && !suggestion_.empty()) m = suggestion_;  // Enter acepta la sugerencia
     if (m.empty()) return;
     std::vector<std::string>& list = models_of(k);
     bool dup = false;
     for (const std::string& o : list) dup = dup || o == m;
     if (!dup) list.push_back(m);
     f.set_text("");
+    update_suggestion();
     data_.nvidia_models = cfg_.nvidia_models;
     data_.deepseek_models = cfg_.deepseek_models;
     data_.google_models = cfg_.google_models;
@@ -1776,6 +1844,7 @@ class App : public WindowHandler {
       case Z_FIELD_DSKEY: {
         std::string v = trim(data_.deepseek_key.text());
         bool changed = v != cfg_.deepseek_key;
+        if (changed) fill_ds_ = !v.empty();
         cfg_.deepseek_key = v;
         show_key();
         if (changed) {
@@ -1787,6 +1856,7 @@ class App : public WindowHandler {
       case Z_FIELD_GOKEY: {
         std::string v = trim(data_.google_key.text());
         bool changed = v != cfg_.google_key;
+        if (changed) fill_go_ = !v.empty();
         cfg_.google_key = v;
         show_key();
         if (changed) {
@@ -2204,6 +2274,7 @@ class App : public WindowHandler {
     bool ollama_ok = false, nvidia_ok = true, deepseek_ok = true, google_ok = true;
     std::string ollama_err, nvidia_err, deepseek_err, google_err;
     std::vector<std::string> names, sizes;    // modelos de Ollama y su tamaño
+    std::vector<std::string> ds_ids, go_ids;  // los de DeepSeek y Google
   };
   static constexpr const char* kThinking = "{gris|pensando\xE2\x80\xA6 (Esc corta)}";
   std::vector<std::unique_ptr<BrainJob>> jobs_;  // uno por chat que está pensando
@@ -2234,6 +2305,9 @@ class App : public WindowHandler {
   int64_t wiki_id_ = 0;  // la banda del panel, en la base
   bool check_again_ = false;
   std::string llm_check_err_;
+  std::vector<std::string> ds_remote_, go_remote_;  // los modelos que tienen DeepSeek y Google
+  bool fill_ds_ = false, fill_go_ = false;           // clave nueva: llenar su lista si está vacía
+  std::string suggestion_;                           // el modelo que se sugiere en el campo "+"
   std::vector<std::pair<std::string, std::string>> ollama_models_;  // nombre, tamaño ("4.0B")
   std::string ollama_auto_;    // el de Ollama que se usa en automático
   int64_t ago_tick_ = 0;       // minutos de la última respuesta, para redibujar su hora

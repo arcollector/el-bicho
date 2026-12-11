@@ -29,6 +29,7 @@ class TextEdit {
   bool multiline = true;   // Shift+Enter inserta un salto de línea
   int max_lines = 6;       // con wrap: crece hasta acá y después hace scroll
   std::string placeholder;
+  std::string ghost;       // en gris después del texto, con el foco (una sugerencia: la acepta quien la usa)
 
   void set_text(const std::string& utf8);  // borra el historial de deshacer
   const std::string& text() const { return text_; }
@@ -53,6 +54,7 @@ class TextEdit {
   bool has_selection() const { return caret_ != anchor_; }
   std::string selected_text() const;
   int caret() const { return caret_; }
+  bool caret_at_end() const { return caret_ == lay_.chars(); }
   // Línea del caret / cantidad de líneas (para el historial del prompt).
   int caret_line() const;
   int line_count() const { return (int)lay_.lines.size(); }

@@ -28,6 +28,8 @@ std::string mask_key(const std::string& key) {
   // El prefijo ("nvapi-") dice qué clave es y no es secreto; el resto va tapado.
   size_t dash = key.find('-');
   std::string out = dash != std::string::npos && dash < 10 ? key.substr(0, dash + 1) : "";
+  if (starts_with(key, "AQ.")) out = "AQ.";  // Google: "AQ." o "AIza"
+  else if (starts_with(key, "AIza")) out = "AIza";
   size_t n = 0, i = out.size();
   while (i < key.size()) {
     utf8_next(key, i);
