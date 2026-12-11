@@ -141,7 +141,7 @@ struct Painter : Gui {
     int act = Z_CHAT_ACT + CHAT_ACTIONS * i;
     bool active = st.screen == Screen::Chat && st.active_chat == i;
     const TextStyle& s = active ? ui.body_sm_medium : ui.body_sm;
-    ui.add_zone(Rect{x, (int)y, w, 26}, Z_CHAT_0 + i);
+    ui.add_zone(Rect{x, (int)y, w, 26}, Z_CHAT_ROW + i);
     if (d.renaming == i) {
       field(Z_FIELD_CHAT, (float)x, y + XS, (float)w);
       return;
@@ -157,7 +157,7 @@ struct Painter : Gui {
       ui.add_zone(Rect{(int)tx - 2, (int)y, (int)nw + 4, 26}, z_no);
       return;
     }
-    bool hot = st.hover == Z_CHAT_0 + i || (st.hover >= act && st.hover < act + CHAT_ACTIONS);
+    bool hot = st.hover == Z_CHAT_ROW + i || (st.hover >= act && st.hover < act + CHAT_ACTIONS);
     int icons = hot ? 3 : c.pinned ? 1 : 0;
     int text_w = w - icons * kSlot;
     text(s, (float)x, y + XS, ellipsize(s, c.title, (float)text_w), (active || hot) ? th.text : th.text2);
@@ -489,11 +489,28 @@ struct Painter : Gui {
     y += 16 + XS;
     hline(x, (int)y, w, th.line);
     y += 1 + XS + XS;
-    int max_chats = Z_SCAN - Z_CHAT_0;
-    for (int i = 0; i < (int)d.chats.size() && i < max_chats && y + 26 <= list_bottom; ++i) {
-      chat_row(i, x, y, w);
-      y += 26 + XS;
+    // Los que no entran se ven con la rueda (la zona de la lista va primero, debajo de las filas).
+    Rect lr{0, (int)y, kSidebarW - 1, std::max(0, list_bottom - (int)y)};
+    constexpr float kRow = 26 + XS;
+    float content = d.chats.empty() ? 0 : d.chats.size() * kRow - XS;
+    if (d.chats_reveal >= 0) {  // un chat nuevo: que quede a la vista
+      float top = d.chats_reveal * kRow;
+      if (top < d.chats_scroll) d.chats_scroll = top;
+      if (top + 26 > d.chats_scroll + lr.h) d.chats_scroll = top + 26 - lr.h;
+      d.chats_reveal = -1;
     }
+    d.chats_scroll = std::clamp(d.chats_scroll, 0.0f, std::max(0.0f, content - lr.h));
+    ui.add_zone(lr, Z_CHAT_LIST);
+    size_t first_zone = ui.zones_.size();
+    cv.push_clip(lr);
+    for (int i = 0; i < (int)d.chats.size(); ++i) {
+      float ry = lr.y + i * kRow - d.chats_scroll;
+      if (ry + 26 <= lr.y) continue;
+      if (ry >= lr.y + lr.h) break;
+      chat_row(i, x, std::round(ry), w);
+    }
+    cv.pop_clip();
+    ui.zones_.clip(first_zone, lr);
 
     hline(x, by - MD - 1, w, th.line);
     struct Item { const char* label; int id; Screen screen; };

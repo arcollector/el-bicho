@@ -355,7 +355,12 @@ class App : public WindowHandler {
       set_volume(data_.now.volume + (e.wheel > 0 ? 5 : -5));
       return;
     }
-    if ((data_.band.open || data_.album.open) && wz >= Z_BAND_PANEL && wz < Z_CHAT_ACT) {
+    if (wz >= Z_CHAT_LIST && wz < Z_MSG_ACT) {  // la columna de chats
+      data_.chats_scroll -= e.wheel * 48;
+      window_invalidate();
+      return;
+    }
+    if ((data_.band.open || data_.album.open) && wz >= Z_BAND_PANEL && wz < Z_CHAT_LIST) {
       (data_.band.open ? data_.band.scroll : data_.album.scroll) -= e.wheel * 48;
       window_invalidate();
       return;
@@ -446,7 +451,7 @@ class App : public WindowHandler {
       window_invalidate();
       return;
     }
-    if (z >= Z_BAND_PANEL && z < Z_CHAT_ACT) {
+    if (z >= Z_BAND_PANEL && z < Z_CHAT_LIST) {
       band_click(z);
       window_invalidate();
       return;
@@ -500,9 +505,10 @@ class App : public WindowHandler {
         chat.uid = ++uid_seq_;
         data_.chats.insert(data_.chats.begin() + at, std::move(chat));
       }
+      data_.chats_reveal = at;
       open_chat(at);
-    } else if (z >= Z_CHAT_0 && z < Z_SCAN) {
-      open_chat(z - Z_CHAT_0);
+    } else if (z >= Z_CHAT_ROW && z < Z_CHAT_ACT) {
+      open_chat(z - Z_CHAT_ROW);
     } else if (z >= Z_PLAY && z <= Z_NEXT) {
       PlayerCmd cmd = z == Z_PLAY ? PlayerCmd::Play : z == Z_PAUSE ? PlayerCmd::Pause : z == Z_PREV ? PlayerCmd::Prev : PlayerCmd::Next;
       monitor_.command(cmd);

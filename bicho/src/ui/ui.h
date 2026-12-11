@@ -17,7 +17,6 @@ enum class Screen { Chat, Scan, Settings };
 enum ZoneId {
   Z_NONE = 0,
   Z_NEW_CHAT,
-  Z_CHAT_0,        // Z_CHAT_0 + i: chat i de la columna (hasta Z_SCAN)
   Z_SCAN = 100,
   Z_SETTINGS,
   Z_PLAY,
@@ -74,6 +73,8 @@ enum ZoneId {
   Z_ALBUM_WIKI,                // "leer en wikipedia"
   Z_ALBUM_BAND,                // el artista: su panel
   Z_ALBUM_TRACK = 750100,      // Z_ALBUM_TRACK + i: suena el disco desde el tema i
+  Z_CHAT_LIST = 850000,  // la lista de chats de la columna (fondo: la rueda la mueve)
+  Z_CHAT_ROW,            // Z_CHAT_ROW + i: chat i de la columna
   Z_CHAT_ACT = 900000,   // Z_CHAT_ACT + CHAT_ACTIONS * chat + acción (fijar / renombrar / borrar / sí, borrar)
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
 };
@@ -217,6 +218,8 @@ struct AppData {
   BandPanel band;
   AlbumPanel album;  // abierto uno de los dos paneles a la vez
   float settings_scroll = 0;               // ajustes no entra en 800x600
+  float chats_scroll = 0;                  // la lista de chats de la columna, cuando no entran
+  int chats_reveal = -1;                   // un chat que tiene que quedar a la vista (el nuevo)
   std::string version;                     // arriba a la derecha de ajustes: "bicho 23 (2026-12-10 14:05 UTC)" (vacío en el demo)
   ScanView scan;
   NowView now;

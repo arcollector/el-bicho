@@ -38,6 +38,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Debajo de cada respuesta, los tokens que leyó el modelo (sumando todas las vueltas: instrucciones, chat y resultados) además de los que escribió: "15.240 → 824 tokens". Se guardan con el mensaje (columna `tokens_in`). El input es lo que más se paga en los de internet.
 - [x] Título del chat: "dame grindcore!!!!!!!!" quedaba "dame" (la palabra con tantos signos no entraba en 32 letras); los signos repetidos del final de una palabra quedan en uno. Autocompletar modelos: si lo escrito ya es un modelo que existe no sugiere otro ("openai/gpt-6-luna" no pasa a "-pro"), y entre los que empiezan igual sugiere el más corto. Probado por OpenRouter: `openai/gpt-6-luna` pone "my curse" y grindcore en ~6 s, ~6.700 tokens leídos por pedido.
 - [x] Título del chat: el pedido tal cual, sin minúsculas ni cortes ni signos sacados (la columna lo corta con "…" al dibujar). Los títulos automáticos de los chats viejos pasaron al pedido original.
+- [x] La columna de chats se mueve con la rueda cuando no entran (antes se veían solo los primeros, y había un tope de 98). "+ nuevo chat" lo deja a la vista.
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.
