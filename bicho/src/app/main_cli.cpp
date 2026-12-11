@@ -725,10 +725,8 @@ void selftest_scan() {
       cf.ollama_url.clear();
       expect(llm_config(cf, "ollama:qwen3-4b:latest").kind == LlmKind::None, "Ollama sin url: sin LLM");
     }
-    std::string tt = chat_title_from("Quiero metalcore para romper las paredes, dame los mejores");
-    std::string tg = chat_title_from("dame grindcore!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-    expect(tg == "dame grindcore", "t\xC3\xADtulo con muchos signos", tg);
-    expect(tt == "quiero metalcore para romper las", "t\xC3\xADtulo del chat", tt);
+    std::string tt = chat_title_from("dame grindcore!!!!!!!!!!!!!!!!!!!!");
+    expect(tt == "dame grindcore!!!!!!!!!!!!!!!!!!!!", "t\xC3\xADtulo del chat: el pedido tal cual", tt);
     expect(brain_tool_count() == 5, "las herramientas del LLM se leen (JSON v\xC3\xA1lido)", std::to_string(brain_tool_count()));
     std::string cl = brain_clean_links(
         "Che, [As I Lay Dying](bicho:artista/as i lay dyin), [Slayer](bicho:artista/Slayer) y [x](https://malo.com)", lib, se);

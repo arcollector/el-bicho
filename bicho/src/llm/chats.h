@@ -35,5 +35,5 @@ class ChatStore {
   Db db_;
 };
 
-// "Quiero metalcore para romper las paredes, dame..." → "quiero metalcore para romper las paredes"
+// El título de un chat nuevo: el pedido tal cual, sin tocar nada.
 std::string chat_title_from(const std::string& request);
