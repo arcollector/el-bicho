@@ -705,6 +705,17 @@ void selftest_scan() {
       expect(co.openai_key == "sk-proj-abc" && o1.kind == LlmKind::OpenAI && o1.model == "gpt-5.4-mini" &&
                  o1.base == "https://api.openai.com" && co.google_key == "AQ.abc",
              "openai en bicho.ini", co.openai_key + " | " + o1.model);
+      co.openrouter_key = "sk-or-v1-abc";
+      co.openrouter_models = {"google/gemma-4-31b-it:free"};
+      co.llm_choice = "openrouter:google/gemma-4-31b-it:free";
+      co.save();
+      Config cr;
+      cr.load(ini);
+      LlmConfig r1 = llm_config(cr);
+      expect(r1.kind == LlmKind::OpenRouter && r1.model == "google/gemma-4-31b-it:free" &&
+                 r1.base == "https://openrouter.ai/api" && llm_kind_from_key("sk-or-v1-x") == LlmKind::OpenRouter &&
+                 llm_kind_from_key("sk-proj-x") == LlmKind::OpenAI,
+             "openrouter en bicho.ini", cr.llm_choice + " | " + r1.model);
       LlmConfig a = llm_config(cf), b = llm_config(cf, "ollama:qwen3-4b:latest");
       expect(a.kind == LlmKind::Nvidia && a.model == "meta/x" && b.kind == LlmKind::Ollama && b.model == "qwen3-4b:latest",
              "elegir modelo");
@@ -1169,7 +1180,7 @@ LlmConfig cli_llm(std::vector<std::string>& args) {
   if (!host.empty()) return llm_make(LlmKind::Ollama, host, model);
   if (!key.empty()) return llm_make(prov == "deepseek" ? LlmKind::DeepSeek : llm_kind_from_key(key), key, model);
   if (starts_with(model, "ollama:") || starts_with(model, "nvidia:") || starts_with(model, "deepseek:") ||
-      starts_with(model, "google:") || starts_with(model, "openai:"))
+      starts_with(model, "google:") || starts_with(model, "openai:") || starts_with(model, "openrouter:"))
     return llm_config(cfg, model);
   LlmConfig c = llm_config(cfg);
   if (!model.empty()) c.model = model;

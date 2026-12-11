@@ -1649,7 +1649,7 @@ class App : public WindowHandler {
     refresh_models();
   }
 
-  // --- Proveedores de internet (NVIDIA, DeepSeek, Google, OpenAI) -----------------
+  // --- Proveedores de internet (NVIDIA, DeepSeek, Google, OpenAI, OpenRouter) -----
   // Todos iguales: una clave y una lista de modelos en ajustes; i es su lugar en kNetKind.
 
   std::string& net_key(int i) {
@@ -1657,7 +1657,8 @@ class App : public WindowHandler {
       case 0: return cfg_.nvidia_key;
       case 1: return cfg_.deepseek_key;
       case 2: return cfg_.google_key;
-      default: return cfg_.openai_key;
+      case 3: return cfg_.openai_key;
+      default: return cfg_.openrouter_key;
     }
   }
   std::vector<std::string>& net_models(int i) {
@@ -1665,7 +1666,8 @@ class App : public WindowHandler {
       case 0: return cfg_.nvidia_models;
       case 1: return cfg_.deepseek_models;
       case 2: return cfg_.google_models;
-      default: return cfg_.openai_models;
+      case 3: return cfg_.openai_models;
+      default: return cfg_.openrouter_models;
     }
   }
   TextEdit& net_key_field(int i) {
@@ -1673,7 +1675,8 @@ class App : public WindowHandler {
       case 0: return data_.nvidia_key;
       case 1: return data_.deepseek_key;
       case 2: return data_.google_key;
-      default: return data_.openai_key;
+      case 3: return data_.openai_key;
+      default: return data_.openrouter_key;
     }
   }
   TextEdit& net_add_field(int i) {
@@ -1681,7 +1684,8 @@ class App : public WindowHandler {
       case 0: return data_.nvidia_add;
       case 1: return data_.deepseek_add;
       case 2: return data_.google_add;
-      default: return data_.openai_add;
+      case 3: return data_.openai_add;
+      default: return data_.openrouter_add;
     }
   }
   // El proveedor de una zona de ajustes (su clave, su "+" o la × de un modelo), o -1.
@@ -1706,6 +1710,7 @@ class App : public WindowHandler {
     data_.deepseek_models = cfg_.deepseek_models;
     data_.google_models = cfg_.google_models;
     data_.openai_models = cfg_.openai_models;
+    data_.openrouter_models = cfg_.openrouter_models;
   }
 
   // Una clave nueva de un proveedor sin modelos: se cargan los que tiene (hasta 20, las × que hay).
@@ -2246,19 +2251,20 @@ class App : public WindowHandler {
     double started_ms = 0;  // cuándo se apretó Enter (para "15 s en responder")
   };
   // Los proveedores de internet, en el orden de ajustes. Solo DeepSeek y Google llenan su lista solos
-  // al poner la clave: Google dice cuáles son para charlar y DeepSeek tiene pocos; NVIDIA y OpenAI
+  // al poner la clave: Google dice cuáles son para charlar y DeepSeek tiene pocos; NVIDIA, OpenAI y OpenRouter
   // tienen cientos mezclados con los de voz, imagen y embeddings (esos solo autocompletan).
-  static constexpr int kNet = 4;
-  static constexpr LlmKind kNetKind[kNet] = {LlmKind::Nvidia, LlmKind::DeepSeek, LlmKind::Google, LlmKind::OpenAI};
-  static constexpr const char* kNetName[kNet] = {"nvidia", "deepseek", "google", "openai"};
-  static constexpr int kNetKeyZone[kNet] = {Z_FIELD_NVKEY, Z_FIELD_DSKEY, Z_FIELD_GOKEY, Z_FIELD_OAKEY};
-  static constexpr int kNetAddZone[kNet] = {Z_FIELD_NVADD, Z_FIELD_DSADD, Z_FIELD_GOADD, Z_FIELD_OAADD};
-  static constexpr int kNetDelZone[kNet] = {Z_NV_DEL, Z_DS_DEL, Z_GO_DEL, Z_OA_DEL};
-  static constexpr bool kNetFill[kNet] = {false, true, true, false};
-  static constexpr const char* kNetKeyHint[kNet] = {"nvapi-", "sk-", "AQ. o AIza", "sk-"};
+  static constexpr int kNet = 5;
+  static constexpr LlmKind kNetKind[kNet] = {LlmKind::Nvidia, LlmKind::DeepSeek, LlmKind::Google, LlmKind::OpenAI,
+                                             LlmKind::OpenRouter};
+  static constexpr const char* kNetName[kNet] = {"nvidia", "deepseek", "google", "openai", "openrouter"};
+  static constexpr int kNetKeyZone[kNet] = {Z_FIELD_NVKEY, Z_FIELD_DSKEY, Z_FIELD_GOKEY, Z_FIELD_OAKEY, Z_FIELD_ORKEY};
+  static constexpr int kNetAddZone[kNet] = {Z_FIELD_NVADD, Z_FIELD_DSADD, Z_FIELD_GOADD, Z_FIELD_OAADD, Z_FIELD_ORADD};
+  static constexpr int kNetDelZone[kNet] = {Z_NV_DEL, Z_DS_DEL, Z_GO_DEL, Z_OA_DEL, Z_OR_DEL};
+  static constexpr bool kNetFill[kNet] = {false, true, true, false, false};
+  static constexpr const char* kNetKeyHint[kNet] = {"nvapi-", "sk-", "AQ. o AIza", "sk-", "sk-or-"};
   static bool key_shape_ok(int i, const std::string& k) {
     if (i == 2) return starts_with(k, "AQ.") || starts_with(k, "AIza");
-    return starts_with(k, i == 0 ? "nvapi-" : "sk-");
+    return starts_with(k, i == 0 ? "nvapi-" : i == 4 ? "sk-or-" : "sk-");
   }
 
   // La prueba de conexión de los proveedores (ajustes y selector de modelo).
@@ -2266,7 +2272,7 @@ class App : public WindowHandler {
     Thread thread;
     std::atomic<bool> done{false};
     std::string url, keys[kNet];               // lo que se prueba
-    bool ollama_ok = false, ok[kNet] = {true, true, true, true};
+    bool ollama_ok = false, ok[kNet] = {true, true, true, true, true};
     std::string ollama_err, err[kNet];
     std::vector<std::string> names, sizes;     // modelos de Ollama y su tamaño
     std::vector<std::string> ids[kNet];        // los de cada proveedor de internet

@@ -132,6 +132,10 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   d.openai_key.placeholder = "sk-...";
   field(d.openai_add, ui.mono_sm, "");
   d.openai_add.placeholder = "escribir nombre del modelo y enter...";
+  field(d.openrouter_key, ui.mono_sm, "");
+  d.openrouter_key.placeholder = "sk-or-...";
+  field(d.openrouter_add, ui.mono_sm, "");
+  d.openrouter_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.chat_title, ui.body_sm, "");
 }
 

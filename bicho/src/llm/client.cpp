@@ -107,6 +107,7 @@ const char* llm_kind_name(LlmKind k) {
     case LlmKind::Anthropic: return "Anthropic";
     case LlmKind::DeepSeek: return "DeepSeek";
     case LlmKind::Google: return "Google AI";
+    case LlmKind::OpenRouter: return "OpenRouter";
     default: return "el LLM";
   }
 }
@@ -115,6 +116,7 @@ LlmKind llm_kind_from_key(const std::string& key) {
   if (starts_with(key, "nvapi-")) return LlmKind::Nvidia;
   if (starts_with(key, "AIza") || starts_with(key, "AQ.")) return LlmKind::Google;  // la vieja y la nueva
   if (starts_with(key, "sk-ant-")) return LlmKind::Anthropic;
+  if (starts_with(key, "sk-or-")) return LlmKind::OpenRouter;
   if (starts_with(key, "sk-")) return LlmKind::OpenAI;
   return LlmKind::None;
 }
@@ -127,6 +129,7 @@ const char* llm_kind_id(LlmKind k) {
     case LlmKind::Anthropic: return "anthropic";
     case LlmKind::DeepSeek: return "deepseek";
     case LlmKind::Google: return "google";
+    case LlmKind::OpenRouter: return "openrouter";
     default: return "";
   }
 }
@@ -165,6 +168,12 @@ LlmConfig llm_make(LlmKind kind, const std::string& where, const std::string& mo
       c.base = "https://generativelanguage.googleapis.com/v1beta/openai";
       if (c.model.empty()) c.model = "gemini-3.1-flash-lite";
       break;
+    case LlmKind::OpenRouter:
+      // Muchos proveedores detrás de una sola clave, estilo OpenAI.
+      c.key = where;
+      c.base = "https://openrouter.ai/api";
+      if (c.model.empty()) c.model = "nvidia/nemotron-3.5-lightning:free";
+      break;
     default:
       break;
   }
@@ -175,36 +184,28 @@ LlmConfig llm_make(LlmKind kind, const std::string& where, const std::string& mo
 LlmConfig llm_config(const Config& cfg, const std::string& choice_in) {
   std::string choice = choice_in.empty() ? cfg.llm_choice : choice_in;
   if (starts_with(choice, "ollama:")) return llm_make(LlmKind::Ollama, cfg.ollama_url, choice.substr(7));
-  if (starts_with(choice, "nvidia:")) {
-    std::string m = choice.substr(7);
-    if (m.empty() && !cfg.nvidia_models.empty()) m = cfg.nvidia_models[0];
-    return llm_make(LlmKind::Nvidia, cfg.nvidia_key, m);
+  // Los de internet: "<id>:<modelo>"; sin modelo, el primero de su lista. En automático, el local
+  // primero y después el primero que tenga clave, en este orden.
+  struct Net {
+    LlmKind kind;
+    const std::string& key;
+    const std::vector<std::string>& models;
+  };
+  const Net nets[] = {{LlmKind::Nvidia, cfg.nvidia_key, cfg.nvidia_models},
+                      {LlmKind::DeepSeek, cfg.deepseek_key, cfg.deepseek_models},
+                      {LlmKind::Google, cfg.google_key, cfg.google_models},
+                      {LlmKind::OpenAI, cfg.openai_key, cfg.openai_models},
+                      {LlmKind::OpenRouter, cfg.openrouter_key, cfg.openrouter_models}};
+  for (const Net& n : nets) {
+    std::string prefix = std::string(llm_kind_id(n.kind)) + ":";
+    if (!starts_with(choice, prefix)) continue;
+    std::string m = choice.substr(prefix.size());
+    if (m.empty() && !n.models.empty()) m = n.models[0];
+    return llm_make(n.kind, n.key, m);
   }
-  if (starts_with(choice, "deepseek:")) {
-    std::string m = choice.substr(9);
-    if (m.empty() && !cfg.deepseek_models.empty()) m = cfg.deepseek_models[0];
-    return llm_make(LlmKind::DeepSeek, cfg.deepseek_key, m);
-  }
-  if (starts_with(choice, "google:")) {
-    std::string m = choice.substr(7);
-    if (m.empty() && !cfg.google_models.empty()) m = cfg.google_models[0];
-    return llm_make(LlmKind::Google, cfg.google_key, m);
-  }
-  if (starts_with(choice, "openai:")) {
-    std::string m = choice.substr(7);
-    if (m.empty() && !cfg.openai_models.empty()) m = cfg.openai_models[0];
-    return llm_make(LlmKind::OpenAI, cfg.openai_key, m);
-  }
-  // Automático: el local primero.
   if (!cfg.ollama_url.empty()) return llm_make(LlmKind::Ollama, cfg.ollama_url, "");
-  if (!cfg.nvidia_key.empty())
-    return llm_make(LlmKind::Nvidia, cfg.nvidia_key, cfg.nvidia_models.empty() ? "" : cfg.nvidia_models[0]);
-  if (!cfg.deepseek_key.empty())
-    return llm_make(LlmKind::DeepSeek, cfg.deepseek_key, cfg.deepseek_models.empty() ? "" : cfg.deepseek_models[0]);
-  if (!cfg.google_key.empty())
-    return llm_make(LlmKind::Google, cfg.google_key, cfg.google_models.empty() ? "" : cfg.google_models[0]);
-  if (!cfg.openai_key.empty())
-    return llm_make(LlmKind::OpenAI, cfg.openai_key, cfg.openai_models.empty() ? "" : cfg.openai_models[0]);
+  for (const Net& n : nets)
+    if (!n.key.empty()) return llm_make(n.kind, n.key, n.models.empty() ? "" : n.models[0]);
   return LlmConfig();
 }
 
@@ -311,7 +312,7 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
     return false;
   }
   HttpOptions o;
-  o.max_body = 1 << 20;
+  o.max_body = 4 << 20;  // la de OpenRouter ronda 1 MB (cientos de modelos con su descripción)
   o.timeout_ms = timeout_ms;
   // Google: su propia puerta (no la "estilo OpenAI"), que dice qué sabe hacer cada modelo.
   bool google = c.kind == LlmKind::Google;
@@ -361,6 +362,15 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
         if (sizes) sizes->push_back(m["details"]["parameter_size"].str());
       }
     } else {
+      if (c.kind == LlmKind::OpenRouter) {
+        // OpenRouter dice qué acepta cada uno: el bicho necesita herramientas y que conteste texto.
+        const Json& params = m["supported_parameters"];
+        const Json& outs = m["architecture"]["output_modalities"];
+        bool tools = false, text_only = outs.size() > 0;
+        for (size_t k = 0; k < params.size(); ++k) tools = tools || params[k].str() == "tools";
+        for (size_t k = 0; k < outs.size(); ++k) text_only = text_only && outs[k].str() == "text";
+        if (!tools || !text_only) continue;
+      }
       out.push_back(m["id"].str());
       if (sizes) sizes->push_back("");
     }

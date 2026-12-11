@@ -30,6 +30,7 @@ std::string mask_key(const std::string& key) {
   std::string out = dash != std::string::npos && dash < 10 ? key.substr(0, dash + 1) : "";
   if (starts_with(key, "AQ.")) out = "AQ.";  // Google: "AQ." o "AIza"
   else if (starts_with(key, "AIza")) out = "AIza";
+  else if (starts_with(key, "sk-or-v1-")) out = "sk-or-v1-";  // OpenRouter
   size_t n = 0, i = out.size();
   while (i < key.size()) {
     utf8_next(key, i);
@@ -100,10 +101,16 @@ bool Config::load(const std::string& path) {
   openai_models.clear();
   for (const std::string& m : split(ini_.get("openai", "modelos"), ';'))
     if (!trim(m).empty()) openai_models.push_back(trim(m));
+  openrouter_key = trim(ini_.get("openrouter", "key"));
+  openrouter_models.clear();
+  for (const std::string& m : split(ini_.get("openrouter", "modelos"), ';'))
+    if (!trim(m).empty()) openrouter_models.push_back(trim(m));
   llm_choice = trim(ini_.get("llm", "modelo"));
-  if (!llm_choice.empty() && !starts_with(llm_choice, "ollama:") && !starts_with(llm_choice, "nvidia:") &&
-      !starts_with(llm_choice, "deepseek:") && !starts_with(llm_choice, "google:") && !starts_with(llm_choice, "openai:"))
-    llm_choice = (old_external && !nvidia_key.empty() ? "nvidia:" : "ollama:") + llm_choice;  // modelo a mano, viejo
+  bool known = false;  // "<proveedor>:<modelo>"; si no, es un modelo escrito a mano en el formato viejo
+  for (const char* p : {"ollama:", "nvidia:", "deepseek:", "google:", "openai:", "openrouter:"})
+    known = known || starts_with(llm_choice, p);
+  if (!llm_choice.empty() && !known)
+    llm_choice = (old_external && !nvidia_key.empty() ? "nvidia:" : "ollama:") + llm_choice;
   if (llm_choice.empty() && old_external && !nvidia_key.empty()) llm_choice = "nvidia:";
   roots = parse_roots(ini_.get("carpetas", "raices"));
   return true;
@@ -122,7 +129,7 @@ bool Config::save() const {
   std::string models;
   for (const std::string& m : nvidia_models) models += (models.empty() ? "" : "; ") + m;
   ini_.set("nvidia", "modelos", models);
-  // [deepseek], [google] y [openai] solo si se usan: los bicho.ini de los demás no cambian.
+  // [deepseek], [google], [openai] y [openrouter] solo si se usan: los bicho.ini de los demás no cambian.
   if (!deepseek_key.empty() || !deepseek_models.empty() || ini_.has("deepseek", "key")) {
     std::string ds;
     for (const std::string& m : deepseek_models) ds += (ds.empty() ? "" : "; ") + m;
@@ -140,6 +147,12 @@ bool Config::save() const {
     for (const std::string& m : openai_models) oa += (oa.empty() ? "" : "; ") + m;
     ini_.set("openai", "key", openai_key);
     ini_.set("openai", "modelos", oa);
+  }
+  if (!openrouter_key.empty() || !openrouter_models.empty() || ini_.has("openrouter", "key")) {
+    std::string orr;
+    for (const std::string& m : openrouter_models) orr += (orr.empty() ? "" : "; ") + m;
+    ini_.set("openrouter", "key", openrouter_key);
+    ini_.set("openrouter", "modelos", orr);
   }
   ini_.set("llm", "modelo", llm_choice);
   for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato viejo
