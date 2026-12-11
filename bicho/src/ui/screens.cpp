@@ -464,6 +464,15 @@ struct Painter : Gui {
     ui.add_zone(cb, Z_ALBUM_CLOSE);
   }
 
+  // Barra de scroll fina (como la de la conversación), solo si no entra todo. `track`: dónde va (x y ancho
+  // de la barra, y el alto que recorre); content / view / scroll en píxeles.
+  void scrollbar(Rect track, float content, float view, float scroll) {
+    if (content <= view + 0.5f || view <= 0 || track.h <= 0) return;
+    int bh = std::max(24, (int)std::round(track.h * (view / content)));
+    int by = track.y + (int)std::round((track.h - bh) * (scroll / (content - view)));
+    cv.fill_rect(Rect{track.x, by, track.w, bh}, th.line);
+  }
+
   void sidebar() {
     int H = cv.height();
     int y0 = kBarH;
@@ -511,6 +520,7 @@ struct Painter : Gui {
     }
     cv.pop_clip();
     ui.zones_.clip(first_zone, lr);
+    scrollbar(Rect{kSidebarW - 1 - MD / 2 - 1, lr.y, 3, lr.h}, content, lr.h, d.chats_scroll);
 
     hline(x, by - MD - 1, w, th.line);
     struct Item { const char* label; int id; Screen screen; };
@@ -874,6 +884,7 @@ struct Painter : Gui {
     cv.pop_clip();
     // Las zonas que quedaron fuera de la vista (con scroll) no se pueden clickear.
     ui.zones_.clip(first_zone, view);
+    scrollbar(Rect{m.x + m.w + 14, m.y, 3, m.h}, total, m.h, d.settings_scroll);
   }
 
   // "✓ conectado ⟳" alineado a la derecha en (right, top). Clic = probar de nuevo.
