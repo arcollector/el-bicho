@@ -27,6 +27,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Panel del disco: el modelo linkea siempre bandas y discos (antes los ponía en negrita) ([Meteora](bicho:disco/20)); clic → tapa, artista (link a su banda), año, género, sello, formato, duración; "poner disco", "encolar", "abrir carpeta"; Wikipedia (título = el disco y el artículo nombra a la banda); los temas (clic = suena desde ahí); Discogs. En el panel de la banda, clic en un disco abre su panel y el ▶ lo pone. `BICHO_DISCO=id` lo abre al arrancar.
 - [x] Corregir una banda desde el chat ("esta banda es power metal"): con un panel abierto, "esta banda" es la del panel (va junto al pedido); el modelo guarda lo que decís sin discutir; el panel se actualiza solo y dice "corregido por vos".
 - [x] El "sí" a "¿te pongo X?" tarda ~2 s en vez de 10-15: el modelo usa los ids que ya buscó, y si lo primero que hace es poner música (o pasar de tema) no hay otra vuelta solo para decir "te puse…". `play` solo cuando se lo pidieron, no mientras pregunta. Las celdas del SQL cortadas a 2000 no parten una letra.
+- [x] Varios chats pensando a la vez: un pedido por chat (antes uno para todo el programa: el Enter de otro chat no hacía nada). Si uno cambia la colección, se recarga cuando terminen todos.
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.

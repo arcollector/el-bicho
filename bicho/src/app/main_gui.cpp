@@ -70,10 +70,8 @@ class App : public WindowHandler {
  public:
   // El hilo del cerebro lee el índice: hay que cortarlo antes de que se destruya.
   ~App() {
-    if (job_) {
-      job_->cancel = true;
-      job_->thread.join();
-    }
+    for (auto& j : jobs_) j->cancel = true;
+    for (auto& j : jobs_) j->thread.join();
     if (check_) check_->thread.join();
   }
 
@@ -135,7 +133,9 @@ class App : public WindowHandler {
         scan_progress();
         tag_progress();  // después: el escaneo borra el texto de la barra al terminar
         now_playing();
-        if (job_ && job_->done) finish_brain();
+        for (size_t i = 0; i < jobs_.size();)
+          if (jobs_[i]->done) finish_brain(i);
+          else ++i;
         if (check_ && check_->done) finish_llm_check();
         if (wiki_ && wiki_->done) finish_wiki();
         break;
@@ -578,7 +578,7 @@ class App : public WindowHandler {
       case CHAT_DELETE_YES: {
         data_.confirm_delete = -1;
         ChatData& c = data_.chats[i];
-        if (job_ && job_->chat_uid == c.uid) job_->cancel = true;  // la respuesta que venía ya no tiene dónde ir
+        if (BrainJob* j = job_of(c.uid)) j->cancel = true;  // la respuesta que venía ya no tiene dónde ir
         if (c.uid == edit_chat_uid_) cancel_edit();
         if (c.id && !demo_) chats_.remove(c.id);
         bool was_active = c.uid == active_uid;
@@ -686,9 +686,9 @@ class App : public WindowHandler {
       return;
     }
     // Esc con el bicho pensando lo corta (si el prompt está vacío; si no, Esc borra lo escrito).
-    if (e.key == KEY_ESC && job_ && state_.screen == Screen::Chat &&
+    if (e.key == KEY_ESC && active_job() && state_.screen == Screen::Chat &&
         (state_.focus != Z_PROMPT || data_.prompt.text().empty())) {
-      job_->cancel = true;
+      active_job()->cancel = true;
       return;
     }
     // Esc corta el escaneo (el mock no tiene botón de cancelar).
@@ -823,7 +823,7 @@ class App : public WindowHandler {
       clipboard_set(c->answer_text(k));
       return;
     }
-    if (job_) return;  // pensando: no se toca la conversación hasta que conteste
+    if (active_job()) return;  // pensando: no se toca la conversación hasta que conteste
     ChatData& chat = data_.chats[state_.active_chat];
     int req = c->request_of(k);
     if (action == FOOT_EDIT) {
@@ -866,7 +866,8 @@ class App : public WindowHandler {
     std::string t = data_.prompt.text();
     while (!t.empty() && (t.back() == ' ' || t.back() == '\n')) t.pop_back();
     if (t.empty()) return;
-    if (job_) return;  // pensando: el pedido queda escrito hasta que termine (o Esc)
+    // Este chat pensando: el pedido queda escrito hasta que termine (o Esc). Los otros chats, libres.
+    if (active_job()) return;
     Conversation* c = convo();
     if (!c) return;
     ChatData& chat = data_.chats[state_.active_chat];
@@ -921,12 +922,12 @@ class App : public WindowHandler {
 
     // El cerebro en otro hilo: el LLM tarda segundos y la ventana tiene que seguir viva.
     tagger_.hold(true);  // el chat primero: el etiquetado espera
-    job_.reset(new BrainJob);
-    job_->chat_uid = chat.uid;
-    job_->text = t;
-    job_->llm = current_llm();
-    job_->started_ms = now_ms();
-    BrainJob* j = job_.get();
+    jobs_.emplace_back(new BrainJob);
+    BrainJob* j = jobs_.back().get();
+    j->chat_uid = chat.uid;
+    j->text = t;
+    j->llm = current_llm();
+    j->started_ms = now_ms();
     const Library* lib = &lib_;
     const Searcher* se = &searcher_;
     j->thread.start([j, lib, se, req] {
@@ -937,9 +938,10 @@ class App : public WindowHandler {
   }
 
   // Llegó la respuesta del cerebro: se reemplaza el "pensando…" y suena la lista.
-  void finish_brain() {
-    job_->thread.join();
-    std::unique_ptr<BrainJob> j = std::move(job_);
+  void finish_brain(size_t idx) {
+    jobs_[idx]->thread.join();
+    std::unique_ptr<BrainJob> j = std::move(jobs_[idx]);
+    jobs_.erase(jobs_.begin() + idx);
     BrainResult& r = j->result;
     // BICHO_LOG=archivo: el paso a paso del cerebro (como bicho-cli pedir -v), para las pruebas.
     if (const char* log = std::getenv("BICHO_LOG")) {
@@ -984,8 +986,10 @@ class App : public WindowHandler {
       }
       c.scroll_to_bottom();
     }
-    tagger_.hold(false);
-    if (reload_pending_ || r.library_changed) {
+    tagger_.hold(!jobs_.empty());
+    // La colección cambió: se recarga cuando ningún chat la esté leyendo (si no, al terminar el último).
+    if (r.library_changed) reload_pending_ = true;
+    if (reload_pending_ && jobs_.empty()) {
       load_library();
       // Una corrección: el panel abierto muestra lo nuevo (en el mismo lugar).
       if (data_.band.open) {
@@ -1042,7 +1046,7 @@ class App : public WindowHandler {
   // Clic en [Artista](bicho:artista/...): suena todo lo de ese artista, sin LLM.
   void play_artist(const std::string& name) {
     Conversation* c = convo();
-    if (!c || job_) return;
+    if (!c || active_job()) return;
     ChatData& chat = data_.chats[state_.active_chat];
     Message u;
     u.kind = Message::User;
@@ -1416,7 +1420,7 @@ class App : public WindowHandler {
   // Suena lo elegido en el panel y queda en el chat, como si se hubiera pedido.
   void play_from_panel(const std::vector<int>& tracks, const std::string& asked, const std::string& text,
                        bool enqueue = false) {
-    if (job_) return;
+    if (active_job()) return;
     state_.screen = Screen::Chat;
     Conversation* c = convo();
     if (!c) return;
@@ -2008,7 +2012,7 @@ class App : public WindowHandler {
 
   void load_library() {
     // El cerebro lee el índice desde su hilo: se recarga cuando termine.
-    if (job_) {
+    if (!jobs_.empty()) {
       reload_pending_ = true;
       return;
     }
@@ -2119,7 +2123,16 @@ class App : public WindowHandler {
     std::vector<std::string> names, sizes;    // modelos de Ollama y su tamaño
   };
   static constexpr const char* kThinking = "{gris|pensando\xE2\x80\xA6 (Esc corta)}";
-  std::unique_ptr<BrainJob> job_;
+  std::vector<std::unique_ptr<BrainJob>> jobs_;  // uno por chat que está pensando
+  BrainJob* job_of(int chat_uid) {
+    for (auto& j : jobs_)
+      if (j->chat_uid == chat_uid) return j.get();
+    return nullptr;
+  }
+  BrainJob* active_job() {
+    if (state_.active_chat < 0 || state_.active_chat >= (int)data_.chats.size()) return nullptr;
+    return job_of(data_.chats[state_.active_chat].uid);
+  }
   std::unique_ptr<LlmCheck> check_;
   // Wikipedia para el panel de la banda.
   struct WikiJob {
