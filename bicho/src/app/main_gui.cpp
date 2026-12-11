@@ -907,6 +907,13 @@ class App : public WindowHandler {
     req.now_playing = now_desc_;
     req.now_track = now_track_;
     req.db_path = db_path_;
+    {
+      NowPlaying np = monitor_.now();
+      if (np.state != NowPlaying::Stopped && !np.file.empty()) {
+        req.now_file = np.file;
+        req.now_pos_s = np.pos_s;
+      }
+    }
     if (data_.band.open) req.looking_at = "the band " + data_.band.name;
     else if (data_.album.open)
       req.looking_at = "the album " + data_.album.title + " (album:" + std::to_string(data_.album.id) + ") by " + data_.album.artist;
@@ -1032,8 +1039,10 @@ class App : public WindowHandler {
     b.src = a.text;
     if (!a.play.empty()) {
       std::string err;
-      if (play_tracks(a.play, enqueue, &err))
+      if (play_tracks(a.play, enqueue, &err)) {
         b.src += (enqueue ? " Lo encol\xC3\xA9 en " : " Ya suena en ") + monitor_.player_name() + ".";
+        if (!enqueue && a.start_s > 0) monitor_.seek_when_playing(a.play[0].path, a.start_s);
+      }
       else b.src += " " + player_error(err);
     }
     b.time = now;

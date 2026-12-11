@@ -57,7 +57,7 @@ int usage() {
                "  bicho-cli play [--db bicho.db] [--reproductor winamp|audacious] [--ruta exe] [--encolar] pedido...\n"
                "  bicho-cli sonando [--reproductor ...] [--ruta exe]\n"
                "  bicho-cli tapa carpeta [salida.png]\n"
-               "  bicho-cli pedir [-v] [--db bicho.db] [--host http://... | --key ... [--proveedor deepseek]] [--modelo m] [--suena tema] pedido...\n"
+               "  bicho-cli pedir [-v] [--db bicho.db] [--host http://... | --key ... [--proveedor deepseek]] [--modelo m] [--suena tema [--segundo N]] pedido...\n"
                "  bicho-cli probar [--db bicho.db] [--host ... | --key ...] [--modelo m] conversaciones.txt\n"
                "  bicho-cli modelos [--host http://... | --key ...]\n"
                "  bicho-cli chats [-v] [--db bicho.db]\n"
@@ -388,6 +388,16 @@ void selftest_scan() {
       d.exec("UPDATE artists SET tagged_at = NULL, tag_v = NULL WHERE name = 'Nasum'");
       std::string g = "black metal", real;
       bool fixed = d.fix_artist("icon of evil", &g, nullptr, nullptr, &real);
+      {
+        // Un momento guardado: el archivo y el segundo vuelven igual; lo que dijo el usuario, tal cual.
+        int64_t mid = d.add_moment("/m/Ti\xC3\xABsto - Essential Mix.mp3", 4360, "Ti\xC3\xABsto", "esta parte est\xC3\xA1 buen\xC3\xADsima!!!");
+        std::string mp;
+        int ms = -1;
+        bool got = mid > 0 && d.moment(mid, &mp, &ms);
+        expect(got && mp == "/m/Ti\xC3\xABsto - Essential Mix.mp3" && ms == 4360, "un momento guardado vuelve con su archivo y su segundo",
+               mp + " " + std::to_string(ms));
+        expect(!d.moment(mid + 99, &mp, &ms), "un momento que no existe no se encuentra");
+      }
       std::string g2 = "pop";
       d.set_artist_tags(d.artist_rows()[1].id, g2, "", "");  // Icon of Evil, ya corregida: no se pisa
       todo = d.artists_to_tag();
@@ -727,7 +737,7 @@ void selftest_scan() {
     }
     std::string tt = chat_title_from("dame grindcore!!!!!!!!!!!!!!!!!!!!");
     expect(tt == "dame grindcore!!!!!!!!!!!!!!!!!!!!", "t\xC3\xADtulo del chat: el pedido tal cual", tt);
-    expect(brain_tool_count() == 5, "las herramientas del LLM se leen (JSON v\xC3\xA1lido)", std::to_string(brain_tool_count()));
+    expect(brain_tool_count() == 6, "las herramientas del LLM se leen (JSON v\xC3\xA1lido)", std::to_string(brain_tool_count()));
     std::string cl = brain_clean_links(
         "Che, [As I Lay Dying](bicho:artista/as i lay dyin), [Slayer](bicho:artista/Slayer) y [x](https://malo.com)", lib, se);
     expect(cl == "Che, [As I Lay Dying](bicho:artista/As%20I%20Lay%20Dying), Slayer y x", "links del LLM: solo artistas del \xC3\xADndice",
@@ -1208,6 +1218,7 @@ int cmd_models(std::vector<std::string> args) {
 int cmd_ask(std::vector<std::string> args) {
   bool verbose = take_flag(args, "-v");
   std::string playing = take_opt(args, "--suena");  // simular lo que suena: un tema de la colección
+  std::string at = take_opt(args, "--segundo");      // y en qué segundo va (para save_moment)
   LlmConfig c = cli_llm(args);
   std::string db_path = arg_db(args);
   std::string query;
@@ -1233,6 +1244,8 @@ int cmd_ask(std::vector<std::string> args) {
     }
     req.now_track = r.tracks[0];
     req.now_playing = now_playing_desc(lib, req.now_track);
+    req.now_file = lib.track_path(req.now_track);
+    req.now_pos_s = at.empty() ? 0 : std::atoi(at.c_str());
     if (verbose) std::printf("suena: %s\n", req.now_playing.c_str());
   }
   double t0 = now_ms();
@@ -1241,6 +1254,7 @@ int cmd_ask(std::vector<std::string> args) {
   if (verbose) std::printf("%s---\n", r.log.c_str());
   std::printf("%s\n", r.answer.text.c_str());
   for (const std::string& l : r.answer.lines) std::printf("  %s\n", l.c_str());
+  if (r.answer.start_s >= 0) std::printf("  (arranca en %s)\n", format_time(r.answer.start_s).c_str());
   if (!r.llm_error.empty()) std::printf(r.llm_cut ? "(se cort\xC3\xB3 a mitad de camino: %s)\n" : "(sin LLM: %s)\n", r.llm_error.c_str());
   std::printf("(%s, modo %s, %.1f s)\n", r.used_llm ? llm_kind_name(c.kind) : "b\xC3\xBAsqueda directa", r.mode.c_str(),
               ms / 1000);

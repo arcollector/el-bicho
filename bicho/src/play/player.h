@@ -39,6 +39,8 @@ class Player {
   virtual bool command(PlayerCmd c) = 0;
   virtual NowPlaying status() = 0;
   virtual bool set_volume(int pct) { (void)pct; return false; }  // 0..100
+  // Salta a ese segundo del tema que suena (false: no suena nada o no se pudo).
+  virtual bool seek(int sec) { (void)sec; return false; }
 };
 
 // `kind`: PLAYER_WINAMP o PLAYER_AUDACIOUS (core/config.h). `exe`: la ruta de ajustes.

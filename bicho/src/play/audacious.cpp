@@ -30,6 +30,12 @@ class Audacious : public Player {
   }
 
   bool command(PlayerCmd c) override {
+    std::string out;
+    // playback-pause va y viene: pausar algo ya pausado lo haría seguir.
+    if (c == PlayerCmd::Pause) {
+      if (!run_capture(audtool_, {"playback-status"}, out, 2000)) return false;
+      if (trim(out) != "playing") return true;
+    }
     const char* cmd = "playback-play";
     switch (c) {
       case PlayerCmd::Play: cmd = "playback-play"; break;
@@ -38,7 +44,6 @@ class Audacious : public Player {
       case PlayerCmd::Next: cmd = "playlist-advance"; break;
       case PlayerCmd::Prev: cmd = "playlist-reverse"; break;
     }
-    std::string out;
     return run_capture(audtool_, {cmd}, out, 2000);
   }
 
@@ -68,6 +73,11 @@ class Audacious : public Player {
   bool set_volume(int pct) override {
     std::string out;
     return run_capture(audtool_, {"set-volume", std::to_string(pct < 0 ? 0 : pct > 100 ? 100 : pct)}, out, 2000);
+  }
+
+  bool seek(int sec) override {
+    std::string out;
+    return sec >= 0 && run_capture(audtool_, {"playback-seek", std::to_string(sec)}, out, 2000);
   }
 
  private:

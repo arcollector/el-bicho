@@ -11,6 +11,7 @@ struct DjAnswer {
   std::string text;                 // markup de la respuesta del bicho
   std::vector<std::string> lines;   // "01 Terror Rises — The Screams Of Widow's Son 04:02"
   std::vector<MsgTrack> play;
+  int start_s = -1;                 // el primero arranca en ese segundo (un momento guardado)
 };
 
 // `player` es el nombre del reproductor, para la respuesta ("Ya suena en Winamp").

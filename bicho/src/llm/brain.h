@@ -21,6 +21,8 @@ struct BrainRequest {
   int now_track = -1;                   // el tema que suena en la biblioteca (-1: nada o no está)
   std::string looking_at;               // el panel abierto: "the band Avril Lavigne", "the album Meteora (album:20) by Linkin Park"
   std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda
+  std::string now_file;                 // el archivo que suena y en qué segundo va (save_moment); vacío o -1 si nada
+  int now_pos_s = -1;
 };
 
 // "Icon of Evil — Locust Worship (2011): Locust [Death Metal]": lo que suena, para el LLM.

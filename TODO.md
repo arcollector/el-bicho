@@ -42,6 +42,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Prueba de los modelos de OpenAI por OpenRouter ([bicho/modelos-openai.md](bicho/modelos-openai.md)): `gpt-5.4-nano` y `gpt-6-luna` ponen las dos cosas en 4–6 s por menos de un tercio de centavo; los gpt-4.x fallan; los que razonan tardan 14–30 s.
 - [x] Barra de scroll fina (como la de la conversación) en la columna de chats y en ajustes, cuando no entra todo.
 - [x] El bicho solo hace música: si le piden otra cosa (código, tareas...) lo dice con onda y vuelve a la música (lo decide el LLM, por el prompt).
+- [x] Momentos: "esta parte está buenísima" guarda el tema y el segundo (save_moment, tabla moments); "poneme la parte buena" lo pone desde ahí (play moment:N, salta cuando arranca). Winamp: play en pausa ya no vuelve el tema a cero (sigue), y pausar algo pausado no lo hace seguir (Audacious igual).
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.

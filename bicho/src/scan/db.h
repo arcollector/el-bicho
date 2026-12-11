@@ -117,6 +117,10 @@ class Db {
                   const std::string* notes, std::string* real_name = nullptr);
   std::vector<ArtistRow> artist_rows();
 
+  // Momentos guardados ("esta parte está buenísima"): el archivo y el segundo. add_moment devuelve el id (0 si falló).
+  int64_t add_moment(const std::string& path, int pos_s, const std::string& title, const std::string& note);
+  bool moment(int64_t id, std::string* path, int* pos_s);
+
   // Lo que se sabe de una banda, para su panel. false si no hay una con ese nombre.
   struct BandInfo {
     int64_t id = 0;

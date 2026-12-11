@@ -29,6 +29,9 @@ class PlayerMonitor {
     want_volume_ = pct;
     poke_ = true;
   }
+  // Cuando `file` empiece a sonar, saltar a ese segundo (volver a un momento guardado). Se espera
+  // hasta 10 s a que el reproductor lo arranque.
+  void seek_when_playing(const std::string& file, int sec);
   std::string player_name();
 
  private:
@@ -40,4 +43,6 @@ class PlayerMonitor {
   std::function<void()> on_change_;
   std::atomic<bool> quit_{false}, poke_{false};
   std::atomic<int> want_volume_{-1};
+  std::string seek_file_;  // con mu_
+  int seek_sec_ = -1, seek_tries_ = 0;
 };

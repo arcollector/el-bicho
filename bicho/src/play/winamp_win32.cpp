@@ -18,6 +18,7 @@ constexpr WPARAM IPC_SETPLAYLISTPOS = 121;      // wparam: índice
 constexpr WPARAM IPC_SETVOLUME = 122;           // wparam: 0..255; -666 lo pregunta
 constexpr WPARAM IPC_ISPLAYING = 104;           // 1 sonando, 3 en pausa, 0 parado
 constexpr WPARAM IPC_GETOUTPUTTIME = 105;       // wparam 0: posición en ms; 1: largo en segundos
+constexpr WPARAM IPC_JUMPTOTIME = 106;          // wparam: ms; 0 bien, -1 no suena, 1 pasado el final
 constexpr WPARAM IPC_GETLISTPOS = 125;
 constexpr WPARAM IPC_GETPLAYLISTFILE = 211;     // char* dentro del proceso de Winamp
 constexpr WPARAM IPC_GETPLAYLISTFILEW = 214;    // wchar_t* (Winamp 5.13+)
@@ -53,13 +54,17 @@ class Winamp : public Player {
     HWND h = window();
     if (!h) return false;
     WPARAM id = 0;
+    // El botón de pausa de Winamp va y viene, y su play, en pausa, arranca el tema de cero (un mix de
+    // dos horas vuelve al principio). Seguir es la pausa otra vez; pausar algo ya pausado no hace nada.
+    LRESULT st = ipc(h, 0, IPC_ISPLAYING);
     switch (c) {
-      case PlayerCmd::Play: id = WINAMP_PLAY; break;
-      case PlayerCmd::Pause: id = WINAMP_PAUSE; break;
+      case PlayerCmd::Play: id = st == 3 ? WINAMP_PAUSE : st == 1 ? 0 : WINAMP_PLAY; break;
+      case PlayerCmd::Pause: id = st == 1 ? WINAMP_PAUSE : 0; break;
       case PlayerCmd::Stop: id = WINAMP_STOP; break;
       case PlayerCmd::Next: id = WINAMP_NEXT; break;
       case PlayerCmd::Prev: id = WINAMP_PREV; break;
     }
+    if (!id) return true;  // ya está como se pidió
     return PostMessageW(h, WM_COMMAND, id, 0) != 0;
   }
 
@@ -86,6 +91,12 @@ class Winamp : public Player {
     if (!h) return false;
     pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
     return ipc(h, (WPARAM)((pct * 255 + 50) / 100), IPC_SETVOLUME) >= 0;
+  }
+
+  bool seek(int sec) override {
+    HWND h = window();
+    if (!h || sec < 0) return false;
+    return ipc(h, (WPARAM)sec * 1000, IPC_JUMPTOTIME) == 0;
   }
 
  private:

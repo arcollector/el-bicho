@@ -39,6 +39,14 @@ CREATE TABLE IF NOT EXISTS tracks(
 );
 CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id);
 CREATE INDEX IF NOT EXISTS albums_artist ON albums(artist_id);
+CREATE TABLE IF NOT EXISTS moments(               -- "esta parte está buenísima": un momento de un tema
+  id INTEGER PRIMARY KEY,
+  path TEXT NOT NULL,                             -- el archivo (ruta completa, como la da el reproductor)
+  pos_s INTEGER NOT NULL,                         -- el segundo
+  title TEXT,                                     -- lo que sonaba ("Tiësto — Essential Mix")
+  note TEXT,                                      -- lo que dijo el usuario, tal cual
+  created INTEGER NOT NULL DEFAULT 0
+);
 PRAGMA user_version = 1;
 )SQL";
 
@@ -618,6 +626,27 @@ bool Db::fix_artist(const std::string& name, const std::string* genres, const st
   opt(4, notes);
   up.i64(5, (int64_t)std::time(nullptr));
   return up.run();
+}
+
+int64_t Db::add_moment(const std::string& path, int pos_s, const std::string& title, const std::string& note) {
+  Stmt q(prepare("INSERT INTO moments(path, pos_s, title, note, created) VALUES(?1, ?2, ?3, ?4, ?5)"));
+  if (!q) return 0;
+  q.text(1, path);
+  q.i64(2, pos_s);
+  q.text_or_null(3, title);
+  q.text_or_null(4, note);
+  q.i64(5, (int64_t)std::time(nullptr));
+  return q.run() ? sqlite3_last_insert_rowid(db_) : 0;
+}
+
+bool Db::moment(int64_t id, std::string* path, int* pos_s) {
+  Stmt q(prepare("SELECT path, pos_s FROM moments WHERE id = ?1"));
+  if (!q) return false;
+  q.i64(1, id);
+  if (!q.step_row()) return false;
+  *path = q.col_text(0);
+  *pos_s = (int)q.col_i64(1);
+  return true;
 }
 
 std::vector<ArtistRow> Db::artist_rows() {

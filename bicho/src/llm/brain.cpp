@@ -26,9 +26,10 @@ constexpr float kSureScore = 0.85f;    // sin LLM, la búsqueda directa solo val
 // Lo que el LLM puede hacer. Las descripciones van en inglés y sin ejemplos: el LLM decide qué usar
 // y contesta en el idioma del usuario.
 const char* kTools = R"J([
-{"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre [the file tag], rel_path); albums(id, artist, album, year, genre [the file tag], label, source, format, nfo_text [the .nfo text that came with the files], track_count, rel_path [the folder]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about the band, may be empty. artists.genres is the genre of the collection: the band was labeled with it, or the user set it. The genre tags of songs and albums come with the files and are often generic (Death Metal on a grindcore band), so for a genre go by artists.genres first]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
-{"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id> (the whole album)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
+{"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre [the file tag], rel_path); albums(id, artist, album, year, genre [the file tag], label, source, format, nfo_text [the .nfo text that came with the files], track_count, rel_path [the folder]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about the band, may be empty. artists.genres is the genre of the collection: the band was labeled with it, or the user set it. The genre tags of songs and albums come with the files and are often generic (Death Metal on a grindcore band), so for a genre go by artists.genres first]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]; moments(id, path, pos_s, title, note, created) [moments of songs the user saved: the file, the second, what was playing, what the user said; created is a unix time]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
+{"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id>, album:<albums.id> (the whole album) or moment:<moments.id> (a saved moment: its song starts at that second)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
+{"type":"function","function":{"name":"save_moment","description":"Save the moment of what is playing now: the song and the second it is at. For when the user says this part is great, or wants to remember it.","parameters":{"type":"object","properties":{"note":{"type":"string","description":"What the user said about it, as they said it"}},"required":["note"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
 {"type":"function","function":{"name":"correct_band","description":"Save what the user says about one of their bands: its genres and/or the country it is from. The user decides how their collection is labeled: save it as they say, without arguing, and it stays like that.","parameters":{"type":"object","properties":{"artist":{"type":"string"},"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}},"required":["artist"]}}}
 ])J";
@@ -40,6 +41,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - You are a music assistant, nothing else. If the user asks for something that has nothing to do with music (code, homework, recipes...), don't do it: say so in a friendly, playful way and steer back to their music.
+- When the user says the part that is playing is great, or asks you to remember it, save it with save_moment right away. To go back to a saved moment, find it in moments and play moment:<id>.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them.
 - Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artista/Band) and [Album](bicho:disco/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
 
@@ -117,6 +119,7 @@ struct Tools {
   const BrainRequest& req;
   BrainResult& res;
   std::vector<int> playing;       // lo último que pidió poner
+  int start_s = -1;               // el primero de `playing` arranca en ese segundo (un momento guardado)
   bool played = false;
   std::vector<std::string> used;  // herramientas usadas, en orden (para el modo)
   const std::atomic<bool>* cancel = nullptr;
@@ -126,6 +129,7 @@ struct Tools {
     if (name == "sql") return sql(args["query"].str());
     if (name == "play") return play(args["items"], args["query"].str());
     if (name == "player") return player(args["command"].str());
+    if (name == "save_moment") return save_moment(args["note"].str());
     if (name == "wikipedia") return wikipedia(args["query"].str(), args["lang"].str());
     if (name == "correct_band")
       return correct_band(args["artist"].str(), args.has("genres") ? &args["genres"] : nullptr, args["country"].str());
@@ -165,6 +169,17 @@ struct Tools {
     res.library_changed = true;
     return "Saved for " + real + (genres.empty() ? "" : ": genres " + genres) + (country.empty() ? "" : ", from " + country) +
            ". It stays like that.";
+  }
+
+  // "Esta parte está buenísima": el tema que suena y el segundo en que va, con lo que dijo el usuario.
+  std::string save_moment(const std::string& note) {
+    if (req.now_file.empty() || req.now_pos_s < 0) return "Nothing is playing: nothing was saved.";
+    std::string title = req.now_playing.empty() ? req.now_file : req.now_playing;
+    Db db;
+    int64_t id = 0;
+    if (req.db_path.empty() || !db.open(req.db_path) || !(id = db.add_moment(req.now_file, req.now_pos_s, title, note)))
+      return "Couldn't save it.";
+    return "Saved moment:" + std::to_string(id) + ": " + title + " at " + format_time(req.now_pos_s) + ".";
   }
 
   // "album:35" → 35; -1 si no.
@@ -339,6 +354,7 @@ struct Tools {
     std::set<std::string> seen_k;  // el mismo tema en dos carpetas (flac y mp3) suena una vez
     std::vector<std::string> bad;
     size_t left_out = 0;  // los que no entraron en la lista
+    int moment_t = -1, moment_s = -1;  // un momento guardado: su tema y su segundo
     auto add = [&](int t) {
       if (!seen_t.insert(t).second) return;
       if (tracks.size() >= kMaxPlay) {
@@ -366,6 +382,17 @@ struct Tools {
         for (int t : lib.albums[lib.album_index(n)].tracks) add(t);
       } else if ((n = id_of(it, "song:")) >= 0 && lib.track_index(n) >= 0) {
         add(lib.track_index(n));
+      } else if ((n = id_of(it, "moment:")) >= 0) {
+        Db db;
+        std::string path;
+        int pos = 0, t = -1;
+        if (!req.db_path.empty() && db.open(req.db_path) && db.moment(n, &path, &pos)) t = lib.find_path(path);
+        if (t < 0) {
+          bad.push_back(it + " (its file is not in the collection)");
+        } else {
+          if (moment_t < 0) moment_t = t, moment_s = pos;
+          add(t);
+        }
       } else {
         bad.push_back(it);
       }
@@ -376,12 +403,14 @@ struct Tools {
                          : bad.empty() ? std::string("no items") : "unknown item " + bad[0]) + ".";
     playing = tracks;
     played = true;
+    start_s = moment_t >= 0 && tracks[0] == moment_t ? moment_s : -1;
     std::string out = "Now playing " + std::to_string(tracks.size()) + (tracks.size() == 1 ? " song" : " songs") + ":";
     for (size_t i = 0; i < tracks.size() && i < 5; ++i) {
       const LibTrack& tr = lib.tracks[tracks[i]];
       out += (i ? "; " : " ") + track_artist(lib, tracks[i]) + kDash + (tr.title.empty() ? tr.rel_path : tr.title);
     }
     if (tracks.size() > 5) out += "; and " + std::to_string(tracks.size() - 5) + " more";
+    if (start_s >= 0) out += ". The first one starts at " + format_time(start_s);
     if (!bad.empty()) out += ". Not found: " + bad[0];
     if (left_out) out += ". A list holds at most " + std::to_string(kMaxPlay) + " songs: " + std::to_string(left_out) + " were left out, nothing is queued";
     return out + ".";
@@ -597,7 +626,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   else
     msgs.push_back({"user", req.text});
 
-  Tools run{lib, se, req, res, {}, false, {}, cancel};
+  Tools run{lib, se, req, res, {}, -1, false, {}, cancel};
   LlmOptions o;
   o.tools = &tools;
   o.max_tokens = 6000;  // los que razonan gastan buena parte en eso
@@ -690,7 +719,10 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     }
   }
 
-  if (run.played) dj_fill(lib, run.playing, res.answer);
+  if (run.played) {
+    dj_fill(lib, run.playing, res.answer);
+    res.answer.start_s = run.start_s;
+  }
   res.mode = run.used.empty() ? "chat" : "";
   for (size_t i = 0; i < run.used.size(); ++i) res.mode += (i ? "+" : "") + run.used[i];
   text = strip_ids(clean_answer(text));
