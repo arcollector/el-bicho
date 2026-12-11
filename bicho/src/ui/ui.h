@@ -240,7 +240,7 @@ class Ui {
 
   // DM Sans: una instancia por token, con el tamaño óptico de ese tamaño (como el navegador).
   Font dm_12, dm_12_medium, dm_12_bold, dm_14, dm_14_bold, dm_16, dm_16_bold, dm_18_bold, mono, mono_bold, icons, icons_600, icons_700;
-  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_md,
+  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_sm_bold, mono_md,
       icon_14, icon_12, icon_15,
       icon_15_semibold,  // botones de la barra (text-title-md: peso 600)
       icon_14_bold;      // "+" de "nuevo chat" (font-bold)

@@ -801,7 +801,7 @@ struct Painter : Gui {
     y += MD;
     float bx = x + 1 + MD;
     float top = y;
-    text(ui.mono_sm, bx, y, "ollama", th.text);
+    text(ui.mono_sm_bold, bx, y, "ollama", th.text);
     ollama_status(x + w, y);
     y += 16 + XS;
     row(bx, "url:", Z_FIELD_OLLAMA);
@@ -813,7 +813,7 @@ struct Painter : Gui {
                         int add_zone) {
       int n = (int)models.size();
       float ptop = y;
-      text(ui.mono_sm, bx, y, name, th.text);
+      text(ui.mono_sm_bold, bx, y, name, th.text);
       y += 16 + XS;
       row(bx, "api key:", key_zone);
       y += 2 * XS;

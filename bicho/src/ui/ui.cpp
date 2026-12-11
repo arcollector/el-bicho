@@ -39,6 +39,7 @@ bool Ui::init() {
   body_sm_medium = {&dm_12_medium, 12, 18};
   body_sm_bold = {&dm_12_bold, 12, 18};
   mono_sm = {&mono, 11, 16};
+  mono_sm_bold = {&mono_bold, 11, 16};  // los títulos de los proveedores en ajustes
   mono_md = {&mono, 13, 18};
   icon_14 = {&icons, 14, 14};
   icon_12 = {&icons, 12, 12};
