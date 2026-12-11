@@ -11,7 +11,7 @@
 
 struct Config;
 
-enum class LlmKind { None, Ollama, Nvidia, OpenAI, Anthropic, DeepSeek };
+enum class LlmKind { None, Ollama, Nvidia, OpenAI, Anthropic, DeepSeek, Google };
 
 struct LlmConfig {
   LlmKind kind = LlmKind::None;
@@ -50,6 +50,7 @@ struct LlmToolCall {
   std::string id;    // para devolverle el resultado (Ollama no lo manda: se inventa uno)
   std::string name;
   Json args;
+  Json extra;        // Google: extra_content (la firma de lo que pensó), se le devuelve tal cual
 };
 
 struct LlmMsg {

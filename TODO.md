@@ -31,6 +31,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] DeepSeek en ajustes, como tercer proveedor (clave y lista de modelos, como NVIDIA); su grupo en el selector de modelo; `bicho-cli ... --proveedor deepseek`. `deepseek-flash` contesta en ~1 s por vuelta ([bicho/modelos-nvidia.md](bicho/modelos-nvidia.md)).
 - [x] Géneros: el modelo busca por la etiqueta de la banda (`artists.genres`), no por el tag del disco, que suele ser genérico ("Death Metal" en una banda de grindcore); el resumen de la colección avisa que la lista de géneros está cortada. En la última vuelta, sin herramientas, no dice "te pongo…" si no puso nada. El selftest revisa que el JSON de las herramientas se lea.
 - [x] Ajustes: los títulos de los proveedores (ollama, nvidia, deepseek) en negrita.
+- [x] Google AI (Gemini) como cuarto proveedor: clave (`AQ.` o `AIza`) y modelos en ajustes, grupo "google" en el selector. Usa la puerta estilo OpenAI de Gemini y le devuelve la firma de cada llamada a herramientas (Gemini 3 la pide). Probado: `gemini-3.1-flash-lite` contesta en 3–6 s y pone grindcore; los flash grandes daban 503 (saturados) ese día.
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.

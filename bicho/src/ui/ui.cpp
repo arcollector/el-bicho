@@ -62,6 +62,8 @@ TextEdit* AppData::field(int zone) {
     case Z_FIELD_NVADD: return &nvidia_add;
     case Z_FIELD_DSKEY: return &deepseek_key;
     case Z_FIELD_DSADD: return &deepseek_add;
+    case Z_FIELD_GOKEY: return &google_key;
+    case Z_FIELD_GOADD: return &google_add;
     case Z_FIELD_CHAT: return &chat_title;
   }
   return nullptr;

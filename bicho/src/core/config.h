@@ -13,7 +13,9 @@ enum PlayerKind { PLAYER_WINAMP = 0, PLAYER_AUDACIOUS = 1 };
 //   [nvidia] modelos = nvidia/nemotron-3.5-lightning-30b-a3b; nvidia/nemotron-3.5-bolt-e4b
 //   [deepseek] key = sk-...
 //   [deepseek] modelos = deepseek-flash; deepseek-v4-pro
-//   [llm] modelo = ollama:qwen3-4b:latest   (o nvidia:meta/..., deepseek:...; vacío = automático)
+//   [google] key = AQ.... (o AIza...)
+//   [google] modelos = gemini-3.1-flash-lite; gemini-3.5-flash
+//   [llm] modelo = ollama:qwen3-4b:latest   (o nvidia:meta/..., deepseek:..., google:...; vacío = automático)
 // Los bicho.ini viejos ([llm] modo / host / key) se leen y se pasan al formato nuevo al guardar.
 struct Config {
   bool dark = false;
@@ -26,7 +28,9 @@ struct Config {
   std::vector<std::string> nvidia_models;
   std::string deepseek_key;
   std::vector<std::string> deepseek_models;
-  std::string llm_choice;       // "ollama:<modelo>" | "nvidia:<modelo>" | "deepseek:<modelo>" | ""| "nvidia:<modelo>" | "" (automático)
+  std::string google_key;
+  std::vector<std::string> google_models;
+  std::string llm_choice;       // "ollama:<modelo>" | "nvidia:<modelo>" | "deepseek:<modelo>" | "google:<modelo>" | "" (automático)
   std::vector<std::string> roots;
 
   // Lee el archivo. Si no existe deja los valores por defecto y devuelve true.

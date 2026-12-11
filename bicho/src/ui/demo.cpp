@@ -124,6 +124,10 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   d.deepseek_key.placeholder = "sk-...";
   field(d.deepseek_add, ui.mono_sm, "");
   d.deepseek_add.placeholder = "escribir nombre del modelo y enter...";
+  field(d.google_key, ui.mono_sm, "");
+  d.google_key.placeholder = "AQ....";
+  field(d.google_add, ui.mono_sm, "");
+  d.google_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.chat_title, ui.body_sm, "");
 }
 

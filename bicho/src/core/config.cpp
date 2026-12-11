@@ -90,9 +90,13 @@ bool Config::load(const std::string& path) {
   deepseek_models.clear();
   for (const std::string& m : split(ini_.get("deepseek", "modelos"), ';'))
     if (!trim(m).empty()) deepseek_models.push_back(trim(m));
+  google_key = trim(ini_.get("google", "key"));
+  google_models.clear();
+  for (const std::string& m : split(ini_.get("google", "modelos"), ';'))
+    if (!trim(m).empty()) google_models.push_back(trim(m));
   llm_choice = trim(ini_.get("llm", "modelo"));
   if (!llm_choice.empty() && !starts_with(llm_choice, "ollama:") && !starts_with(llm_choice, "nvidia:") &&
-      !starts_with(llm_choice, "deepseek:"))
+      !starts_with(llm_choice, "deepseek:") && !starts_with(llm_choice, "google:"))
     llm_choice = (old_external && !nvidia_key.empty() ? "nvidia:" : "ollama:") + llm_choice;  // modelo a mano, viejo
   if (llm_choice.empty() && old_external && !nvidia_key.empty()) llm_choice = "nvidia:";
   roots = parse_roots(ini_.get("carpetas", "raices"));
@@ -112,12 +116,18 @@ bool Config::save() const {
   std::string models;
   for (const std::string& m : nvidia_models) models += (models.empty() ? "" : "; ") + m;
   ini_.set("nvidia", "modelos", models);
-  // [deepseek] solo si se usa: los bicho.ini de los demás no cambian.
+  // [deepseek] y [google] solo si se usan: los bicho.ini de los demás no cambian.
   if (!deepseek_key.empty() || !deepseek_models.empty() || ini_.has("deepseek", "key")) {
     std::string ds;
     for (const std::string& m : deepseek_models) ds += (ds.empty() ? "" : "; ") + m;
     ini_.set("deepseek", "key", deepseek_key);
     ini_.set("deepseek", "modelos", ds);
+  }
+  if (!google_key.empty() || !google_models.empty() || ini_.has("google", "key")) {
+    std::string go;
+    for (const std::string& m : google_models) go += (go.empty() ? "" : "; ") + m;
+    ini_.set("google", "key", google_key);
+    ini_.set("google", "modelos", go);
   }
   ini_.set("llm", "modelo", llm_choice);
   for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato viejo

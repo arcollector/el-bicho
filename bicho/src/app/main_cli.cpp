@@ -674,8 +674,9 @@ void selftest_scan() {
       std::string txt;
       read_file(ini, txt, 1 << 16);
       expect(txt.find("modo") == std::string::npos && txt.find("modelos = meta/x; nvidia/y") != std::string::npos &&
-                 txt.find("[ollama]") != std::string::npos && txt.find("[deepseek]") == std::string::npos,
-             "bicho.ini guardado en el formato nuevo (sin [deepseek] si no se usa)", txt);
+                 txt.find("[ollama]") != std::string::npos && txt.find("[deepseek]") == std::string::npos &&
+                 txt.find("[google]") == std::string::npos,
+             "bicho.ini guardado en el formato nuevo (sin [deepseek] ni [google] si no se usan)", txt);
       cf.deepseek_key = "sk-abc";
       cf.deepseek_models = {"deepseek-flash", "deepseek-v4-pro"};
       cf.save();
@@ -685,6 +686,15 @@ void selftest_scan() {
       expect(cd.deepseek_key == "sk-abc" && cd.deepseek_models.size() == 2 && d1.kind == LlmKind::DeepSeek &&
                  d1.model == "deepseek-v4-pro" && d1.base == "https://api.deepseek.com" && d2.model == "deepseek-flash",
              "deepseek en bicho.ini", cd.deepseek_key + " | " + d1.model + " | " + d2.model);
+      cd.google_key = "AQ.abc";
+      cd.google_models = {"gemini-3.5-flash"};
+      cd.save();
+      Config cg;
+      cg.load(ini);
+      LlmConfig g1 = llm_config(cg, "google:");
+      expect(cg.google_key == "AQ.abc" && g1.kind == LlmKind::Google && g1.model == "gemini-3.5-flash" &&
+                 llm_kind_from_key("AIza-x") == LlmKind::Google,
+             "google en bicho.ini", cg.google_key + " | " + g1.model);
       LlmConfig a = llm_config(cf), b = llm_config(cf, "ollama:qwen3-4b:latest");
       expect(a.kind == LlmKind::Nvidia && a.model == "meta/x" && b.kind == LlmKind::Ollama && b.model == "qwen3-4b:latest",
              "elegir modelo");
@@ -1148,7 +1158,8 @@ LlmConfig cli_llm(std::vector<std::string>& args) {
   if (!ca.empty()) https_set_ca_file(ca);
   if (!host.empty()) return llm_make(LlmKind::Ollama, host, model);
   if (!key.empty()) return llm_make(prov == "deepseek" ? LlmKind::DeepSeek : llm_kind_from_key(key), key, model);
-  if (starts_with(model, "ollama:") || starts_with(model, "nvidia:") || starts_with(model, "deepseek:"))
+  if (starts_with(model, "ollama:") || starts_with(model, "nvidia:") || starts_with(model, "deepseek:") ||
+      starts_with(model, "google:"))
     return llm_config(cfg, model);
   LlmConfig c = llm_config(cfg);
   if (!model.empty()) c.model = model;

@@ -747,7 +747,8 @@ struct Painter : Gui {
       int n = (int)models;
       return 16 + XS + 16 + 2 * XS + (n ? n * 16.0f + (n - 1) * XS : 0) + 2 * XS + 16;
     };
-    float llm_h = 16 + MD + (16 + XS + 16) + MD + prov_h(d.nvidia_models.size()) + MD + prov_h(d.deepseek_models.size());
+    float llm_h = 16 + MD + (16 + XS + 16) + MD + prov_h(d.nvidia_models.size()) + MD + prov_h(d.deepseek_models.size()) +
+                  MD + prov_h(d.google_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
                   LG + 16;
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
@@ -796,7 +797,7 @@ struct Painter : Gui {
     row(x, "ruta:", Z_FIELD_PLAYER);
     divider();
 
-    // 2. Cerebro: Ollama, NVIDIA y DeepSeek, cada uno con una raya a la izquierda (border-l + pl-gutter-md).
+    // 2. Cerebro: Ollama, NVIDIA, DeepSeek y Google, cada uno con una raya a la izquierda (border-l + pl-gutter-md).
     header("cerebro (llm)", {}, 0, -1, SS_LLM);
     y += MD;
     float bx = x + 1 + MD;
@@ -831,6 +832,8 @@ struct Painter : Gui {
     provider("nvidia", Z_FIELD_NVKEY, d.nvidia_models, Z_NV_DEL, Z_FIELD_NVADD);
     y += MD;
     provider("deepseek", Z_FIELD_DSKEY, d.deepseek_models, Z_DS_DEL, Z_FIELD_DSADD);
+    y += MD;
+    provider("google", Z_FIELD_GOKEY, d.google_models, Z_GO_DEL, Z_FIELD_GOADD);
     divider();
 
     // 3. Fuente: carpetas, o un servidor (jellyfin / navidrome / plex: todavía no).

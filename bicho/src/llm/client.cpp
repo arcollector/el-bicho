@@ -72,6 +72,11 @@ std::vector<std::string> auth_headers(const LlmConfig& c) {
   return h;
 }
 
+// "/models", "/chat/completions": todos cuelgan de /v1 menos Google, que ya lo trae en la base.
+std::string api_url(const LlmConfig& c, const char* path) {
+  return c.base + (c.kind == LlmKind::Google ? "" : "/v1") + path;
+}
+
 }  // namespace
 
 const char* llm_kind_name(LlmKind k) {
@@ -81,12 +86,14 @@ const char* llm_kind_name(LlmKind k) {
     case LlmKind::OpenAI: return "OpenAI";
     case LlmKind::Anthropic: return "Anthropic";
     case LlmKind::DeepSeek: return "DeepSeek";
+    case LlmKind::Google: return "Google AI";
     default: return "el LLM";
   }
 }
 
 LlmKind llm_kind_from_key(const std::string& key) {
   if (starts_with(key, "nvapi-")) return LlmKind::Nvidia;
+  if (starts_with(key, "AIza") || starts_with(key, "AQ.")) return LlmKind::Google;  // la vieja y la nueva
   if (starts_with(key, "sk-ant-")) return LlmKind::Anthropic;
   if (starts_with(key, "sk-")) return LlmKind::OpenAI;
   return LlmKind::None;
@@ -99,6 +106,7 @@ const char* llm_kind_id(LlmKind k) {
     case LlmKind::OpenAI: return "openai";
     case LlmKind::Anthropic: return "anthropic";
     case LlmKind::DeepSeek: return "deepseek";
+    case LlmKind::Google: return "google";
     default: return "";
   }
 }
@@ -131,6 +139,12 @@ LlmConfig llm_make(LlmKind kind, const std::string& where, const std::string& mo
       c.base = "https://api.deepseek.com";
       if (c.model.empty()) c.model = "deepseek-flash";
       break;
+    case LlmKind::Google:
+      // La puerta "estilo OpenAI" de Gemini: sin el /v1 (ver api_url).
+      c.key = where;
+      c.base = "https://generativelanguage.googleapis.com/v1beta/openai";
+      if (c.model.empty()) c.model = "gemini-3.1-flash-lite";
+      break;
     default:
       break;
   }
@@ -151,12 +165,19 @@ LlmConfig llm_config(const Config& cfg, const std::string& choice_in) {
     if (m.empty() && !cfg.deepseek_models.empty()) m = cfg.deepseek_models[0];
     return llm_make(LlmKind::DeepSeek, cfg.deepseek_key, m);
   }
+  if (starts_with(choice, "google:")) {
+    std::string m = choice.substr(7);
+    if (m.empty() && !cfg.google_models.empty()) m = cfg.google_models[0];
+    return llm_make(LlmKind::Google, cfg.google_key, m);
+  }
   // Automático: el local primero.
   if (!cfg.ollama_url.empty()) return llm_make(LlmKind::Ollama, cfg.ollama_url, "");
   if (!cfg.nvidia_key.empty())
     return llm_make(LlmKind::Nvidia, cfg.nvidia_key, cfg.nvidia_models.empty() ? "" : cfg.nvidia_models[0]);
   if (!cfg.deepseek_key.empty())
     return llm_make(LlmKind::DeepSeek, cfg.deepseek_key, cfg.deepseek_models.empty() ? "" : cfg.deepseek_models[0]);
+  if (!cfg.google_key.empty())
+    return llm_make(LlmKind::Google, cfg.google_key, cfg.google_models.empty() ? "" : cfg.google_models[0]);
   return LlmConfig();
 }
 
@@ -265,7 +286,7 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
   HttpOptions o;
   o.max_body = 1 << 20;
   o.timeout_ms = timeout_ms;
-  std::string url = c.base + (c.kind == LlmKind::Ollama ? "/api/tags" : "/v1/models");
+  std::string url = c.kind == LlmKind::Ollama ? c.base + "/api/tags" : api_url(c, "/models");
   HttpsResult r = http_request("GET", url, auth_headers(c), "", o);
   if (!r.ok) {
     if (err) *err = std::string(llm_kind_name(c.kind)) + " no responde: " + r.error;
@@ -294,7 +315,9 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
         if (sizes) sizes->push_back(m["details"]["parameter_size"].str());
       }
     } else {
-      out.push_back(m["id"].str());
+      std::string id = m["id"].str();
+      if (id.compare(0, 7, "models/") == 0) id = id.substr(7);  // Google: "models/gemini-..."
+      out.push_back(id);
       if (sizes) sizes->push_back("");
     }
   }
@@ -372,6 +395,17 @@ Json messages_json(LlmKind kind, const std::vector<LlmMsg>& msgs, std::string& s
           t.set("type", "function");
         }
         t.set("function", f);
+        if (kind == LlmKind::Google) {
+          // Gemini 3 quiere de vuelta la firma de cada llamada; si se perdió (un chat viejo), el pase que ellos documentan.
+          Json ex = c.extra;
+          if (!ex.is_object()) {
+            Json g = Json::object();
+            g.set("thought_signature", "skip_thought_signature_validator");
+            ex = Json::object();
+            ex.set("google", g);
+          }
+          t.set("extra_content", ex);
+        }
         tc.push(t);
       }
       jm.set("tool_calls", tc);
@@ -453,7 +487,7 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
         body.set("temperature", (double)o.temperature);
         break;
       default:
-        url = c.base + "/v1/chat/completions";
+        url = api_url(c, "/chat/completions");
         body.set("max_tokens", o.max_tokens);
         body.set("temperature", (double)o.temperature);
         if (o.json && c.kind == LlmKind::OpenAI) {
@@ -521,7 +555,7 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
       for (size_t i = 0; i < blocks.size(); ++i) {
         const Json& b = blocks[i];
         if (b["type"].str() == "text") text += b["text"].str();
-        else if (b["type"].str() == "tool_use") rep.calls.push_back({b["id"].str(), b["name"].str(), args_of(b["input"])});
+        else if (b["type"].str() == "tool_use") rep.calls.push_back({b["id"].str(), b["name"].str(), args_of(b["input"]), Json()});
       }
     } else {
       const Json& msg = c.kind == LlmKind::Ollama ? j["message"] : j["choices"][0]["message"];
@@ -530,7 +564,8 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
       for (size_t i = 0; i < tc.size(); ++i) {
         std::string id = tc[i]["id"].str();
         if (id.empty()) id = "call_" + std::to_string(i);
-        rep.calls.push_back({id, tc[i]["function"]["name"].str(), args_of(tc[i]["function"]["arguments"])});
+        rep.calls.push_back({id, tc[i]["function"]["name"].str(), args_of(tc[i]["function"]["arguments"]),
+                             tc[i]["extra_content"]});
       }
     }
     rep.text = strip_think(text);
