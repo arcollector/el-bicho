@@ -27,7 +27,7 @@ constexpr float kSureScore = 0.85f;    // sin LLM, la búsqueda directa solo val
 // y contesta en el idioma del usuario.
 const char* kTools = R"J([
 {"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre, rel_path); albums(id, artist, album, year, genre, label, source, format, nfo_text [the .nfo text that came with the files], track_count, rel_path [the folder]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about it, may be empty]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
-{"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id> (the whole album)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
+{"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id> (the whole album)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
 {"type":"function","function":{"name":"correct_band","description":"Save what the user says about one of their bands: its genres and/or the country it is from. The user decides how their collection is labeled: save it as they say, without arguing, and it stays like that.","parameters":{"type":"object","properties":{"artist":{"type":"string"},"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}},"required":["artist"]}}}
@@ -36,6 +36,7 @@ const char* kTools = R"J([
 const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music player. The user's music collection is in a database you query with sql; play makes it sound.
 
 - When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
+- When the user says yes to something you offered, the ids are in your earlier tool results: play them right away, without searching again.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them.
@@ -302,7 +303,11 @@ struct Tools {
           std::string cell = v ? std::string((const char*)v, (size_t)sqlite3_column_bytes(st, c)) : "NULL";
           for (char& ch : cell)
             if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
-          if (cell.size() > 2000) cell = cell.substr(0, 2000) + "...";
+          if (cell.size() > 2000) {
+            size_t cut = 2000;  // sin partir una letra UTF-8 al medio
+            while (cut > 0 && ((unsigned char)cell[cut] & 0xC0) == 0x80) --cut;
+            cell = cell.substr(0, cut) + "...";
+          }
           line += (c ? " | " : "") + cell;
         }
         out += line + "\n";
@@ -641,6 +646,10 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     LlmMsg am = LlmMsg::assistant_calls(r.text, r.calls);
     msgs.push_back(am);
     res.steps.push_back(am);
+    // Solo puso música (o manejó el reproductor) y salió bien: si junto con la llamada ya escribió la
+    // respuesta, o si fue lo primero que hizo (un "sí" a lo que ofreció: ya había decidido todo), no
+    // hace falta otra vuelta entera para que diga "te puse…".
+    bool final_now = !trim(r.text).empty() || round == 0;
     for (const LlmToolCall& c : r.calls) {
       // La misma herramienta con lo mismo otra vez (hay modelos que se quedan en un bucle): no se
       // repite, se le devuelve lo de antes. Si insiste, la vuelta que sigue es sin herramientas.
@@ -657,6 +666,15 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       res.log += "  " + c.name + "(" + one_line(c.args.dump(), 160) + ") \xE2\x86\x92 " + one_line(out, 300) + "\n";
       msgs.push_back(LlmMsg::tool_result(c, out));
       res.steps.push_back(msgs.back());
+      bool clean = (c.name == "play" && out.compare(0, 12, "Now playing ") == 0 &&
+                    out.find(". Not found: ") == std::string::npos && out.find(" were left out") == std::string::npos) ||
+                   (c.name == "player" && out.compare(0, 7, "Unknown") != 0);
+      if (!clean) final_now = false;
+    }
+    if (final_now) {
+      text = r.text;
+      res.log += "  (sin otra vuelta)\n";
+      break;
     }
   }
 
@@ -668,7 +686,9 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     // El LLM no dijo nada: lo mínimo, según lo que hizo.
     const char* ctl[] = {"Dale.", "Pausa.", "Listo, parado.", "Va el que sigue.", "Va el anterior."};
     if (run.played)
-      text = run.playing.size() == 1 ? "Ahí va un tema." : "Ahí van " + std::to_string(run.playing.size()) + " temas.";
+      text = run.playing.size() == 1 && !lib.tracks[run.playing[0]].title.empty()
+                 ? "Dale, ahí va **" + lib.tracks[run.playing[0]].title + "**."
+                 : "Dale, ahí van " + std::to_string(run.playing.size()) + " temas.";
     else if (res.has_control) text = ctl[(int)res.control];
     else if (res.llm_cut) text = "Prob\xC3\xA1 de nuevo en un rato.";
     else text = "No me sali\xC3\xB3 una respuesta.";
