@@ -41,6 +41,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] La columna de chats se mueve con la rueda cuando no entran (antes se veían solo los primeros, y había un tope de 98). "+ nuevo chat" lo deja a la vista.
 - [x] Prueba de los modelos de OpenAI por OpenRouter ([bicho/modelos-openai.md](bicho/modelos-openai.md)): `gpt-5.4-nano` y `gpt-6-luna` ponen las dos cosas en 4–6 s por menos de un tercio de centavo; los gpt-4.x fallan; los que razonan tardan 14–30 s.
 - [x] Barra de scroll fina (como la de la conversación) en la columna de chats y en ajustes, cuando no entra todo.
+- [x] El bicho solo hace música: si le piden otra cosa (código, tareas...) lo dice con onda y vuelve a la música (lo decide el LLM, por el prompt).
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.
