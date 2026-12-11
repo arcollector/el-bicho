@@ -120,6 +120,10 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   d.nvidia_key.placeholder = "nvapi-...";
   field(d.nvidia_add, ui.mono_sm, "");
   d.nvidia_add.placeholder = "escribir nombre del modelo y enter...";
+  field(d.deepseek_key, ui.mono_sm, "");
+  d.deepseek_key.placeholder = "sk-...";
+  field(d.deepseek_add, ui.mono_sm, "");
+  d.deepseek_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.chat_title, ui.body_sm, "");
 }
 

@@ -20,6 +20,15 @@ Es una sola prueba con un solo pedido: alcanza para descartar modelos, no para e
 | `mistralai/mistral-large-4-1t-a52b` | 18 s | Puso la de estudio |
 | `thinkingmachines/inkling-2-small` | 31 s | Puso la de estudio. Anda, pero es muy lento |
 
+## DeepSeek (aparte: su propia clave, api.deepseek.com)
+
+Misma prueba, el mismo día. Además, "¿tengo algo de Queen?" → "sí" y "¿qué tengo de Tiesto?". Cada vuelta tarda alrededor de 1 s: es lo más rápido que probamos.
+
+| Modelo | "poneme my curse" | El "sí" | Qué hizo |
+|---|---|---|---|
+| `deepseek-flash` | 3,2 s | 0,7 s | Puso la de estudio y mencionó la en vivo. Respuestas buenas y con links |
+| `deepseek-v4-pro` | 6,8 s | 1,6 s | Igual de bien. Dos veces se cortó el TLS a mitad de camino (lo salvó el reintento) |
+
 ## A medias (3)
 
 - **`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`** (5,1 s): buscó `LIKE '%curse%'`, encontró 9 temas y preguntó si ponía todos. No se dio cuenta de que se le pedía uno solo.

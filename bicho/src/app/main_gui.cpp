@@ -200,6 +200,7 @@ class App : public WindowHandler {
     // Los campos de ajustes se guardan al salir de ellos; la clave se destapa al entrar.
     if (old != Z_PROMPT && is_field_zone(old)) commit_field(old);
     if (z == Z_FIELD_NVKEY) data_.nvidia_key.set_text(cfg_.nvidia_key);
+    if (z == Z_FIELD_DSKEY) data_.deepseek_key.set_text(cfg_.deepseek_key);
     if (z != Z_CONVO)
       if (Conversation* c = convo()) c->anchor = c->caret;  // un solo lugar con selección a la vez
     wake_caret();
@@ -481,8 +482,10 @@ class App : public WindowHandler {
       maybe_tag();
       band_view();
       window_invalidate();
-    } else if (z >= Z_NV_DEL && z < Z_MODEL_OPT) {
-      remove_nvidia_model(z - Z_NV_DEL);
+    } else if (z >= Z_NV_DEL && z < Z_DS_DEL) {
+      remove_model(LlmKind::Nvidia, z - Z_NV_DEL);
+    } else if (z >= Z_DS_DEL && z < Z_MODEL_OPT) {
+      remove_model(LlmKind::DeepSeek, z - Z_DS_DEL);
     } else if (z == Z_SCAN || z == Z_SCAN_STATUS) {
       state_.screen = Screen::Scan;
       set_focus(Z_FIELD_FOLDER);
@@ -749,8 +752,9 @@ class App : public WindowHandler {
         } else if (state_.focus == Z_FIELD_FOLDER) {
           commit_field(Z_FIELD_FOLDER);
           start_scan();
-        } else if (state_.focus == Z_FIELD_NVADD) {
-          add_nvidia_model();  // el campo queda con el foco, para agregar otro
+        } else if (state_.focus == Z_FIELD_NVADD || state_.focus == Z_FIELD_DSADD) {
+          // El campo queda con el foco, para agregar otro.
+          add_model(state_.focus == Z_FIELD_NVADD ? LlmKind::Nvidia : LlmKind::DeepSeek);
         } else if (state_.focus == Z_FIELD_CHAT) {
           set_focus(Z_PROMPT);  // al salir del campo se guarda el nombre
         } else {
@@ -1487,17 +1491,22 @@ class App : public WindowHandler {
     data_.ollama = cfg_.ollama_url.empty() ? Probe::None : Probe::Checking;
     if (cfg_.ollama_url.empty()) ollama_models_.clear();
     refresh_models();
-    if (cfg_.ollama_url.empty() && cfg_.nvidia_key.empty()) return;
+    if (cfg_.ollama_url.empty() && cfg_.nvidia_key.empty() && cfg_.deepseek_key.empty()) return;
     check_.reset(new LlmCheck);
     LlmCheck* k = check_.get();
     k->url = cfg_.ollama_url;
     k->key = cfg_.nvidia_key;
+    k->ds_key = cfg_.deepseek_key;
     k->thread.start([k] {
       if (!k->url.empty())
         k->ollama_ok = llm_models(llm_make(LlmKind::Ollama, k->url, ""), k->names, &k->ollama_err, 8000, &k->sizes);
       if (!k->key.empty()) {
         std::vector<std::string> ids;
         k->nvidia_ok = llm_models(llm_make(LlmKind::Nvidia, k->key, ""), ids, &k->nvidia_err);
+      }
+      if (!k->ds_key.empty()) {
+        std::vector<std::string> ids;
+        k->deepseek_ok = llm_models(llm_make(LlmKind::DeepSeek, k->ds_key, ""), ids, &k->deepseek_err);
       }
       k->done = true;
       window_wake();
@@ -1514,7 +1523,9 @@ class App : public WindowHandler {
         if (ollama_is_chat_model(k->names[i])) ollama_models_.push_back({k->names[i], i < k->sizes.size() ? k->sizes[i] : ""});
       ollama_auto_ = ollama_pick_model(k->names);
     }
-    llm_check_err_ = k->nvidia_ok ? "" : "nvidia: " + short_error(k->nvidia_err);
+    llm_check_err_ = !k->nvidia_ok     ? "nvidia: " + short_error(k->nvidia_err)
+                     : !k->deepseek_ok ? "deepseek: " + short_error(k->deepseek_err)
+                                       : "";
     validate_settings();  // los errores de formato mandan
     refresh_models();
     maybe_tag();  // con Ollama automático recién ahora se sabe qué modelo usar
@@ -1564,6 +1575,15 @@ class App : public WindowHandler {
       for (const std::string& m : cfg_.nvidia_models) {
         model_display(m, "", name, size);
         g.items.push_back({"nvidia:" + m, name, size});
+      }
+      if (g.items.empty()) g.items.push_back({"", "agreg\xC3\xA1 modelos en ajustes", ""});
+      mp.groups.push_back(g);
+    }
+    if (!cfg_.deepseek_key.empty()) {
+      ModelGroup g{"deepseek", {}};
+      for (const std::string& m : cfg_.deepseek_models) {
+        model_display(m, "", name, size);
+        g.items.push_back({"deepseek:" + m, name, size});
       }
       if (g.items.empty()) g.items.push_back({"", "agreg\xC3\xA1 modelos en ajustes", ""});
       mp.groups.push_back(g);
@@ -1625,23 +1645,33 @@ class App : public WindowHandler {
     refresh_models();
   }
 
-  void add_nvidia_model() {
-    std::string m = trim(data_.nvidia_add.text());
+  // La lista de modelos de un proveedor de internet (NVIDIA o DeepSeek).
+  std::vector<std::string>& models_of(LlmKind k) {
+    return k == LlmKind::DeepSeek ? cfg_.deepseek_models : cfg_.nvidia_models;
+  }
+
+  void add_model(LlmKind k) {
+    TextEdit& f = k == LlmKind::DeepSeek ? data_.deepseek_add : data_.nvidia_add;
+    std::string m = trim(f.text());
     if (m.empty()) return;
+    std::vector<std::string>& list = models_of(k);
     bool dup = false;
-    for (const std::string& o : cfg_.nvidia_models) dup = dup || o == m;
-    if (!dup) cfg_.nvidia_models.push_back(m);
-    data_.nvidia_add.set_text("");
+    for (const std::string& o : list) dup = dup || o == m;
+    if (!dup) list.push_back(m);
+    f.set_text("");
     data_.nvidia_models = cfg_.nvidia_models;
+    data_.deepseek_models = cfg_.deepseek_models;
     save_config();
     refresh_models();
   }
 
-  void remove_nvidia_model(int i) {
-    if (i < 0 || i >= (int)cfg_.nvidia_models.size()) return;
-    if (cfg_.llm_choice == "nvidia:" + cfg_.nvidia_models[i]) cfg_.llm_choice.clear();  // vuelve a automático
-    cfg_.nvidia_models.erase(cfg_.nvidia_models.begin() + i);
+  void remove_model(LlmKind k, int i) {
+    std::vector<std::string>& list = models_of(k);
+    if (i < 0 || i >= (int)list.size()) return;
+    if (cfg_.llm_choice == std::string(llm_kind_id(k)) + ":" + list[i]) cfg_.llm_choice.clear();  // vuelve a automático
+    list.erase(list.begin() + i);
     data_.nvidia_models = cfg_.nvidia_models;
+    data_.deepseek_models = cfg_.deepseek_models;
     save_config();
     refresh_models();
   }
@@ -1665,6 +1695,7 @@ class App : public WindowHandler {
     data_.ollama_url.set_text(cfg_.ollama_url);
     show_key();
     data_.nvidia_models = cfg_.nvidia_models;
+    data_.deepseek_models = cfg_.deepseek_models;
     data_.roots.set_text(join_roots(cfg_.roots));
     data_.roots.placeholder = "se agregan solas al escanear";
     data_.source = 0;
@@ -1675,6 +1706,7 @@ class App : public WindowHandler {
   // La clave de NVIDIA va tapada; se destapa mientras se edita.
   void show_key() {
     data_.nvidia_key.set_text(state_.focus == Z_FIELD_NVKEY ? cfg_.nvidia_key : mask_key(cfg_.nvidia_key));
+    data_.deepseek_key.set_text(state_.focus == Z_FIELD_DSKEY ? cfg_.deepseek_key : mask_key(cfg_.deepseek_key));
   }
 
   void save_config() {
@@ -1709,6 +1741,17 @@ class App : public WindowHandler {
         std::string v = trim(data_.nvidia_key.text());
         bool changed = v != cfg_.nvidia_key;
         cfg_.nvidia_key = v;
+        show_key();
+        if (changed) {
+          save_config();
+          start_llm_check();
+        }
+        return;
+      }
+      case Z_FIELD_DSKEY: {
+        std::string v = trim(data_.deepseek_key.text());
+        bool changed = v != cfg_.deepseek_key;
+        cfg_.deepseek_key = v;
         show_key();
         if (changed) {
           save_config();
@@ -1802,7 +1845,9 @@ class App : public WindowHandler {
       l = "la url de ollama tiene que empezar con http://";
     else if (!cfg_.nvidia_key.empty() && !starts_with(cfg_.nvidia_key, "nvapi-"))
       l = "la key de nvidia empieza con nvapi-";
-    if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de NVIDIA (Ollama tiene su "conectado")
+    else if (!cfg_.deepseek_key.empty() && !starts_with(cfg_.deepseek_key, "sk-"))
+      l = "la key de deepseek empieza con sk-";
+    if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de NVIDIA o DeepSeek (Ollama tiene su "conectado")
 
     std::string& r = data_.settings_err[SS_ROOTS];
     r.clear();
@@ -2117,9 +2162,9 @@ class App : public WindowHandler {
   struct LlmCheck {
     Thread thread;
     std::atomic<bool> done{false};
-    std::string url, key;                     // lo que se prueba
-    bool ollama_ok = false, nvidia_ok = true;
-    std::string ollama_err, nvidia_err;
+    std::string url, key, ds_key;             // lo que se prueba
+    bool ollama_ok = false, nvidia_ok = true, deepseek_ok = true;
+    std::string ollama_err, nvidia_err, deepseek_err;
     std::vector<std::string> names, sizes;    // modelos de Ollama y su tamaño
   };
   static constexpr const char* kThinking = "{gris|pensando\xE2\x80\xA6 (Esc corta)}";

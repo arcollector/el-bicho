@@ -7,11 +7,13 @@
 
 enum PlayerKind { PLAYER_WINAMP = 0, PLAYER_AUDACIOUS = 1 };
 
-// Los dos proveedores se configuran a la vez; el modelo se elige al lado del prompt.
+// Los proveedores se configuran a la vez; el modelo se elige al lado del prompt.
 //   [ollama] url = http://localhost:11434
 //   [nvidia] key = nvapi-...
 //   [nvidia] modelos = nvidia/nemotron-3.5-lightning-30b-a3b; nvidia/nemotron-3.5-bolt-e4b
-//   [llm] modelo = ollama:qwen3-4b:latest   (o nvidia:meta/...; vacío = automático)
+//   [deepseek] key = sk-...
+//   [deepseek] modelos = deepseek-flash; deepseek-v4-pro
+//   [llm] modelo = ollama:qwen3-4b:latest   (o nvidia:meta/..., deepseek:...; vacío = automático)
 // Los bicho.ini viejos ([llm] modo / host / key) se leen y se pasan al formato nuevo al guardar.
 struct Config {
   bool dark = false;
@@ -22,7 +24,9 @@ struct Config {
   std::string ollama_url;
   std::string nvidia_key;
   std::vector<std::string> nvidia_models;
-  std::string llm_choice;       // "ollama:<modelo>" | "nvidia:<modelo>" | "" (automático)
+  std::string deepseek_key;
+  std::vector<std::string> deepseek_models;
+  std::string llm_choice;       // "ollama:<modelo>" | "nvidia:<modelo>" | "deepseek:<modelo>" | ""| "nvidia:<modelo>" | "" (automático)
   std::vector<std::string> roots;
 
   // Lee el archivo. Si no existe deja los valores por defecto y devuelve true.

@@ -741,11 +741,13 @@ struct Painter : Gui {
   void settings() {
     Rect m = main_box();
     float x = m.x, w = m.w;
-    int n = (int)d.nvidia_models.size();
-    float list_h = n ? n * 16.0f + (n - 1) * XS : 0;
-    // Bloque de nvidia: título, key, (XS + pt-1) lista (XS + pt-1) y "+": 16+4+16 + 8 + lista + 8 + 16.
-    float nv_h = 16 + XS + 16 + 2 * XS + list_h + 2 * XS + 16;
-    float llm_h = 16 + MD + (16 + XS + 16) + MD + nv_h;
+    // Bloque de un proveedor de internet: título, key, (XS + pt-1) lista (XS + pt-1) y "+":
+    // 16+4+16 + 8 + lista + 8 + 16.
+    auto prov_h = [](size_t models) {
+      int n = (int)models;
+      return 16 + XS + 16 + 2 * XS + (n ? n * 16.0f + (n - 1) * XS : 0) + 2 * XS + 16;
+    };
+    float llm_h = 16 + MD + (16 + XS + 16) + MD + prov_h(d.nvidia_models.size()) + MD + prov_h(d.deepseek_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
                   LG + 16;
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
@@ -794,7 +796,7 @@ struct Painter : Gui {
     row(x, "ruta:", Z_FIELD_PLAYER);
     divider();
 
-    // 2. Cerebro: Ollama y NVIDIA, cada uno con una raya a la izquierda (border-l + pl-gutter-md).
+    // 2. Cerebro: Ollama, NVIDIA y DeepSeek, cada uno con una raya a la izquierda (border-l + pl-gutter-md).
     header("cerebro (llm)", {}, 0, -1, SS_LLM);
     y += MD;
     float bx = x + 1 + MD;
@@ -806,21 +808,29 @@ struct Painter : Gui {
     vline((int)x, (int)top, (int)(y - top), th.line);
     y += MD;
 
-    top = y;
-    text(ui.mono_sm, bx, y, "nvidia", th.text);
-    y += 16 + XS;
-    row(bx, "api key:", Z_FIELD_NVKEY);
-    y += 2 * XS;
-    for (int i = 0; i < n; ++i) {
-      text(ui.mono_sm, bx, y, ellipsize(ui.mono_sm, d.nvidia_models[i], x + w - bx - 12 - MD), th.text);
-      bool hot = st.hover == Z_NV_DEL + i;
-      icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.error : th.text2);
-      ui.add_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, Z_NV_DEL + i);
-      y += 16 + (i + 1 < n ? XS : 0);
-    }
-    y += 2 * XS;
-    row(bx, "+", Z_FIELD_NVADD);
-    vline((int)x, (int)top, (int)(y - top), th.line);
+    // Un proveedor de internet: su clave y la lista de modelos (cada uno con su ×), y "+" para agregar.
+    auto provider = [&](const char* name, int key_zone, const std::vector<std::string>& models, int del_zone,
+                        int add_zone) {
+      int n = (int)models.size();
+      float ptop = y;
+      text(ui.mono_sm, bx, y, name, th.text);
+      y += 16 + XS;
+      row(bx, "api key:", key_zone);
+      y += 2 * XS;
+      for (int i = 0; i < n; ++i) {
+        text(ui.mono_sm, bx, y, ellipsize(ui.mono_sm, models[i], x + w - bx - 12 - MD), th.text);
+        bool hot = st.hover == del_zone + i;
+        icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.error : th.text2);
+        ui.add_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, del_zone + i);
+        y += 16 + (i + 1 < n ? XS : 0);
+      }
+      y += 2 * XS;
+      row(bx, "+", add_zone);
+      vline((int)x, (int)ptop, (int)(y - ptop), th.line);
+    };
+    provider("nvidia", Z_FIELD_NVKEY, d.nvidia_models, Z_NV_DEL, Z_FIELD_NVADD);
+    y += MD;
+    provider("deepseek", Z_FIELD_DSKEY, d.deepseek_models, Z_DS_DEL, Z_FIELD_DSADD);
     divider();
 
     // 3. Fuente: carpetas, o un servidor (jellyfin / navidrome / plex: todavía no).

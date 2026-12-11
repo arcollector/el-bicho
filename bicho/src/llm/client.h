@@ -11,7 +11,7 @@
 
 struct Config;
 
-enum class LlmKind { None, Ollama, Nvidia, OpenAI, Anthropic };
+enum class LlmKind { None, Ollama, Nvidia, OpenAI, Anthropic, DeepSeek };
 
 struct LlmConfig {
   LlmKind kind = LlmKind::None;

@@ -42,10 +42,13 @@ enum ZoneId {
   Z_FIELD_ROOTS,
   Z_FIELD_NVKEY,
   Z_FIELD_NVADD,   // "+ escribir nombre del modelo y enter..."
+  Z_FIELD_DSKEY,
+  Z_FIELD_DSADD,   // lo mismo para DeepSeek
   Z_FIELD_CHAT,    // el nombre de un chat, mientras se lo renombra en la columna
   Z_FIELD_LAST = Z_FIELD_CHAT,
   Z_MODES = 400,         // Z_MODES + 10 * grupo + opción
   Z_NV_DEL = 500,        // Z_NV_DEL + i: la × del modelo i de NVIDIA
+  Z_DS_DEL = 560,        // Z_DS_DEL + i: la × del modelo i de DeepSeek
   Z_MODEL_OPT = 600,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
   Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
   Z_BAND_PANEL = 700000,  // el panel de una banda (fondo: los clics no pasan a lo de abajo; rueda)
@@ -112,7 +115,7 @@ struct NowView {
 
 enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_COUNT };
 
-// El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA) como un <optgroup>.
+// El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA, DEEPSEEK) como un <optgroup>.
 struct ModelItem {
   std::string choice;      // "ollama:qwen3-4b:latest"; vacío = renglón informativo (no se elige)
   std::string name, size;  // "qwen3", "4B"
@@ -187,12 +190,13 @@ struct AlbumPanel {
 // muestra (demo.cpp); más adelante sale de la base de datos y del LLM.
 struct AppData {
   std::vector<ChatData> chats;
-  TextEdit prompt, folder, player_path, ollama_url, roots, nvidia_key, nvidia_add, chat_title;
+  TextEdit prompt, folder, player_path, ollama_url, roots, nvidia_key, nvidia_add, deepseek_key, deepseek_add, chat_title;
   int renaming = -1;        // el chat que se está renombrando en la columna (-1: ninguno)
   int confirm_delete = -1;  // el chat que pide "¿borrar? sí / no"
   std::string prompt_note;  // arriba a la derecha del prompt: "editando el pedido · esc cancela"
   int scan_mode = 1, player = 0, source = 0;
   std::vector<std::string> nvidia_models;  // la lista de ajustes, con su ×
+  std::vector<std::string> deepseek_models;
   std::string server;                      // "server:" de la fuente (jellyfin...: todavía no)
   Probe ollama = Probe::None;
   ModelPicker models;

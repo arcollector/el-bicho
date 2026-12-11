@@ -80,6 +80,7 @@ const char* llm_kind_name(LlmKind k) {
     case LlmKind::Nvidia: return "NVIDIA";
     case LlmKind::OpenAI: return "OpenAI";
     case LlmKind::Anthropic: return "Anthropic";
+    case LlmKind::DeepSeek: return "DeepSeek";
     default: return "el LLM";
   }
 }
@@ -97,6 +98,7 @@ const char* llm_kind_id(LlmKind k) {
     case LlmKind::Nvidia: return "nvidia";
     case LlmKind::OpenAI: return "openai";
     case LlmKind::Anthropic: return "anthropic";
+    case LlmKind::DeepSeek: return "deepseek";
     default: return "";
   }
 }
@@ -124,6 +126,11 @@ LlmConfig llm_make(LlmKind kind, const std::string& where, const std::string& mo
       c.base = "https://api.anthropic.com";
       if (c.model.empty()) c.model = "claude-haiku-5-5";
       break;
+    case LlmKind::DeepSeek:
+      c.key = where;
+      c.base = "https://api.deepseek.com";
+      if (c.model.empty()) c.model = "deepseek-flash";
+      break;
     default:
       break;
   }
@@ -139,10 +146,17 @@ LlmConfig llm_config(const Config& cfg, const std::string& choice_in) {
     if (m.empty() && !cfg.nvidia_models.empty()) m = cfg.nvidia_models[0];
     return llm_make(LlmKind::Nvidia, cfg.nvidia_key, m);
   }
+  if (starts_with(choice, "deepseek:")) {
+    std::string m = choice.substr(9);
+    if (m.empty() && !cfg.deepseek_models.empty()) m = cfg.deepseek_models[0];
+    return llm_make(LlmKind::DeepSeek, cfg.deepseek_key, m);
+  }
   // Automático: el local primero.
   if (!cfg.ollama_url.empty()) return llm_make(LlmKind::Ollama, cfg.ollama_url, "");
   if (!cfg.nvidia_key.empty())
     return llm_make(LlmKind::Nvidia, cfg.nvidia_key, cfg.nvidia_models.empty() ? "" : cfg.nvidia_models[0]);
+  if (!cfg.deepseek_key.empty())
+    return llm_make(LlmKind::DeepSeek, cfg.deepseek_key, cfg.deepseek_models.empty() ? "" : cfg.deepseek_models[0]);
   return LlmConfig();
 }
 

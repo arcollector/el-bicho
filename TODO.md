@@ -28,6 +28,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Corregir una banda desde el chat ("esta banda es power metal"): con un panel abierto, "esta banda" es la del panel (va junto al pedido); el modelo guarda lo que decís sin discutir; el panel se actualiza solo y dice "corregido por vos".
 - [x] El "sí" a "¿te pongo X?" tarda ~2 s en vez de 10-15: el modelo usa los ids que ya buscó, y si lo primero que hace es poner música (o pasar de tema) no hay otra vuelta solo para decir "te puse…". `play` solo cuando se lo pidieron, no mientras pregunta. Las celdas del SQL cortadas a 2000 no parten una letra.
 - [x] Varios chats pensando a la vez: un pedido por chat (antes uno para todo el programa: el Enter de otro chat no hacía nada). Si uno cambia la colección, se recarga cuando terminen todos.
+- [x] DeepSeek en ajustes, como tercer proveedor (clave y lista de modelos, como NVIDIA); su grupo en el selector de modelo; `bicho-cli ... --proveedor deepseek`. `deepseek-flash` contesta en ~1 s por vuelta ([bicho/modelos-nvidia.md](bicho/modelos-nvidia.md)).
 ## Hecho (2026-12-10)
 
 - [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.
