@@ -128,6 +128,10 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   d.google_key.placeholder = "AQ....";
   field(d.google_add, ui.mono_sm, "");
   d.google_add.placeholder = "escribir nombre del modelo y enter...";
+  field(d.openai_key, ui.mono_sm, "");
+  d.openai_key.placeholder = "sk-...";
+  field(d.openai_add, ui.mono_sm, "");
+  d.openai_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.chat_title, ui.body_sm, "");
 }
 

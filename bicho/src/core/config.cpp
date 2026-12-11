@@ -96,9 +96,13 @@ bool Config::load(const std::string& path) {
   google_models.clear();
   for (const std::string& m : split(ini_.get("google", "modelos"), ';'))
     if (!trim(m).empty()) google_models.push_back(trim(m));
+  openai_key = trim(ini_.get("openai", "key"));
+  openai_models.clear();
+  for (const std::string& m : split(ini_.get("openai", "modelos"), ';'))
+    if (!trim(m).empty()) openai_models.push_back(trim(m));
   llm_choice = trim(ini_.get("llm", "modelo"));
   if (!llm_choice.empty() && !starts_with(llm_choice, "ollama:") && !starts_with(llm_choice, "nvidia:") &&
-      !starts_with(llm_choice, "deepseek:") && !starts_with(llm_choice, "google:"))
+      !starts_with(llm_choice, "deepseek:") && !starts_with(llm_choice, "google:") && !starts_with(llm_choice, "openai:"))
     llm_choice = (old_external && !nvidia_key.empty() ? "nvidia:" : "ollama:") + llm_choice;  // modelo a mano, viejo
   if (llm_choice.empty() && old_external && !nvidia_key.empty()) llm_choice = "nvidia:";
   roots = parse_roots(ini_.get("carpetas", "raices"));
@@ -118,7 +122,7 @@ bool Config::save() const {
   std::string models;
   for (const std::string& m : nvidia_models) models += (models.empty() ? "" : "; ") + m;
   ini_.set("nvidia", "modelos", models);
-  // [deepseek] y [google] solo si se usan: los bicho.ini de los demás no cambian.
+  // [deepseek], [google] y [openai] solo si se usan: los bicho.ini de los demás no cambian.
   if (!deepseek_key.empty() || !deepseek_models.empty() || ini_.has("deepseek", "key")) {
     std::string ds;
     for (const std::string& m : deepseek_models) ds += (ds.empty() ? "" : "; ") + m;
@@ -130,6 +134,12 @@ bool Config::save() const {
     for (const std::string& m : google_models) go += (go.empty() ? "" : "; ") + m;
     ini_.set("google", "key", google_key);
     ini_.set("google", "modelos", go);
+  }
+  if (!openai_key.empty() || !openai_models.empty() || ini_.has("openai", "key")) {
+    std::string oa;
+    for (const std::string& m : openai_models) oa += (oa.empty() ? "" : "; ") + m;
+    ini_.set("openai", "key", openai_key);
+    ini_.set("openai", "modelos", oa);
   }
   ini_.set("llm", "modelo", llm_choice);
   for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato viejo

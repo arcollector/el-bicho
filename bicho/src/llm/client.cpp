@@ -6,6 +6,8 @@
 #include "core/json.h"
 #include "core/strutil.h"
 #include "net/https.h"
+#include "os/thread.h"
+#include <set>
 
 namespace {
 
@@ -48,6 +50,11 @@ std::string server_message(const std::string& body) {
 std::string http_problem(const HttpsResult& r, const LlmConfig& c) {
   std::string who = llm_kind_name(c.kind);
   std::string msg = server_message(r.body);
+  // Sin saldo: OpenAI manda 429 con insufficient_quota; DeepSeek, 402 "Insufficient Balance".
+  std::string low = lower_ascii(r.body);
+  if (r.status == 402 || low.find("insufficient_quota") != std::string::npos ||
+      low.find("insufficient balance") != std::string::npos)
+    return who + " dice que no ten\xC3\xA9s saldo (" + std::to_string(r.status) + "): carg\xC3\xA1 cr\xC3\xA9" "dito en su p\xC3\xA1gina";
   switch (r.status) {
     case 401:
     case 403: return who + " no acepta la clave (" + std::to_string(r.status) + "): revis\xC3\xA1 la clave en ajustes";
@@ -70,6 +77,19 @@ std::vector<std::string> auth_headers(const LlmConfig& c) {
     h.push_back("Authorization: Bearer " + c.key);
   }
   return h;
+}
+
+// Los modelos que no aceptan otra temperatura (los que razonan de OpenAI): se aprende con el primer
+// 400 y no se vuelve a mandar, así cada vuelta no paga un pedido fallido.
+Mutex g_temp_mu;
+std::set<std::string> g_no_temp;  // "base modelo"
+bool temp_allowed(const LlmConfig& c) {
+  Lock l(g_temp_mu);
+  return !g_no_temp.count(c.base + " " + c.model);
+}
+void temp_refused(const LlmConfig& c) {
+  Lock l(g_temp_mu);
+  g_no_temp.insert(c.base + " " + c.model);
 }
 
 // "/models", "/chat/completions": todos cuelgan de /v1 menos Google, que ya lo trae en la base.
@@ -170,6 +190,11 @@ LlmConfig llm_config(const Config& cfg, const std::string& choice_in) {
     if (m.empty() && !cfg.google_models.empty()) m = cfg.google_models[0];
     return llm_make(LlmKind::Google, cfg.google_key, m);
   }
+  if (starts_with(choice, "openai:")) {
+    std::string m = choice.substr(7);
+    if (m.empty() && !cfg.openai_models.empty()) m = cfg.openai_models[0];
+    return llm_make(LlmKind::OpenAI, cfg.openai_key, m);
+  }
   // Automático: el local primero.
   if (!cfg.ollama_url.empty()) return llm_make(LlmKind::Ollama, cfg.ollama_url, "");
   if (!cfg.nvidia_key.empty())
@@ -178,6 +203,8 @@ LlmConfig llm_config(const Config& cfg, const std::string& choice_in) {
     return llm_make(LlmKind::DeepSeek, cfg.deepseek_key, cfg.deepseek_models.empty() ? "" : cfg.deepseek_models[0]);
   if (!cfg.google_key.empty())
     return llm_make(LlmKind::Google, cfg.google_key, cfg.google_models.empty() ? "" : cfg.google_models[0]);
+  if (!cfg.openai_key.empty())
+    return llm_make(LlmKind::OpenAI, cfg.openai_key, cfg.openai_models.empty() ? "" : cfg.openai_models[0]);
   return LlmConfig();
 }
 
@@ -477,7 +504,8 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
   body.set("model", c.model);
   std::string url;
   bool think_off = c.kind == LlmKind::Ollama;
-  for (int attempt = 0; attempt < 2; ++attempt) {
+  bool temp_ok = temp_allowed(c);  // los que razonan de OpenAI (gpt-5, o3) solo aceptan la de siempre
+  for (int attempt = 0; attempt < 3; ++attempt) {
     body = Json::object();
     body.set("model", c.model);
     std::string system;
@@ -505,8 +533,9 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
         break;
       default:
         url = api_url(c, "/chat/completions");
-        body.set("max_tokens", o.max_tokens);
-        body.set("temperature", (double)o.temperature);
+        // OpenAI cambió el nombre del tope (los nuevos no aceptan max_tokens; los viejos entienden los dos).
+        body.set(c.kind == LlmKind::OpenAI ? "max_completion_tokens" : "max_tokens", o.max_tokens);
+        if (temp_ok) body.set("temperature", (double)o.temperature);
         if (o.json && c.kind == LlmKind::OpenAI) {
           Json rf = Json::object();
           rf.set("type", "json_object");
@@ -535,6 +564,11 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
     if (r.status == 400 && think_off &&
         (lower_ascii(r.body).find("think") != std::string::npos || lower_ascii(r.body).find("template") != std::string::npos)) {
       think_off = false;
+      continue;
+    }
+    if (r.status == 400 && temp_ok && c.kind != LlmKind::Ollama && lower_ascii(r.body).find("temperature") != std::string::npos) {
+      temp_ok = false;
+      temp_refused(c);
       continue;
     }
     if (r.status != 200) {

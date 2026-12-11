@@ -199,9 +199,7 @@ class App : public WindowHandler {
     state_.focus = z;
     // Los campos de ajustes se guardan al salir de ellos; la clave se destapa al entrar.
     if (old != Z_PROMPT && is_field_zone(old)) commit_field(old);
-    if (z == Z_FIELD_NVKEY) data_.nvidia_key.set_text(cfg_.nvidia_key);
-    if (z == Z_FIELD_DSKEY) data_.deepseek_key.set_text(cfg_.deepseek_key);
-    if (z == Z_FIELD_GOKEY) data_.google_key.set_text(cfg_.google_key);
+    if (int ni = net_of_key_zone(z); ni >= 0) net_key_field(ni).set_text(net_key(ni));
     update_suggestion();
     if (z != Z_CONVO)
       if (Conversation* c = convo()) c->anchor = c->caret;  // un solo lugar con selección a la vez
@@ -484,12 +482,8 @@ class App : public WindowHandler {
       maybe_tag();
       band_view();
       window_invalidate();
-    } else if (z >= Z_NV_DEL && z < Z_DS_DEL) {
-      remove_model(LlmKind::Nvidia, z - Z_NV_DEL);
-    } else if (z >= Z_DS_DEL && z < Z_GO_DEL) {
-      remove_model(LlmKind::DeepSeek, z - Z_DS_DEL);
-    } else if (z >= Z_GO_DEL && z < Z_MODEL_OPT) {
-      remove_model(LlmKind::Google, z - Z_GO_DEL);
+    } else if (int ni = net_of_del_zone(z); ni >= 0) {
+      remove_model(ni, z - kNetDelZone[ni]);
     } else if (z == Z_SCAN || z == Z_SCAN_STATUS) {
       state_.screen = Screen::Scan;
       set_focus(Z_FIELD_FOLDER);
@@ -764,11 +758,8 @@ class App : public WindowHandler {
         } else if (state_.focus == Z_FIELD_FOLDER) {
           commit_field(Z_FIELD_FOLDER);
           start_scan();
-        } else if (state_.focus == Z_FIELD_NVADD || state_.focus == Z_FIELD_DSADD || state_.focus == Z_FIELD_GOADD) {
-          // El campo queda con el foco, para agregar otro.
-          add_model(state_.focus == Z_FIELD_NVADD   ? LlmKind::Nvidia
-                    : state_.focus == Z_FIELD_DSADD ? LlmKind::DeepSeek
-                                                    : LlmKind::Google);
+        } else if (net_of_add_zone(state_.focus) >= 0) {
+          add_model(net_of_add_zone(state_.focus));  // el campo queda con el foco, para agregar otro
         } else if (state_.focus == Z_FIELD_CHAT) {
           set_focus(Z_PROMPT);  // al salir del campo se guarda el nombre
         } else {
@@ -1498,7 +1489,8 @@ class App : public WindowHandler {
 
   // --- "No responde" del LLM en ajustes -----------------------------------------
 
-  // Prueba los dos proveedores en otro hilo: Ollama (y qué modelos tiene) y la clave de NVIDIA.
+  // Prueba los proveedores en otro hilo: Ollama (y qué modelos tiene) y la clave de cada uno de internet
+  // (y su lista de modelos, para autocompletar).
   void start_llm_check() {
     if (check_) {
       check_again_ = true;  // cambió algo mientras se probaba: se prueba de nuevo al terminar
@@ -1508,27 +1500,18 @@ class App : public WindowHandler {
     data_.ollama = cfg_.ollama_url.empty() ? Probe::None : Probe::Checking;
     if (cfg_.ollama_url.empty()) ollama_models_.clear();
     refresh_models();
-    if (cfg_.ollama_url.empty() && cfg_.nvidia_key.empty() && cfg_.deepseek_key.empty() && cfg_.google_key.empty())
-      return;
+    bool any = !cfg_.ollama_url.empty();
+    for (int i = 0; i < kNet; ++i) any = any || !net_key(i).empty();
+    if (!any) return;
     check_.reset(new LlmCheck);
     LlmCheck* k = check_.get();
     k->url = cfg_.ollama_url;
-    k->key = cfg_.nvidia_key;
-    k->ds_key = cfg_.deepseek_key;
-    k->go_key = cfg_.google_key;
+    for (int i = 0; i < kNet; ++i) k->keys[i] = net_key(i);
     k->thread.start([k] {
       if (!k->url.empty())
         k->ollama_ok = llm_models(llm_make(LlmKind::Ollama, k->url, ""), k->names, &k->ollama_err, 8000, &k->sizes);
-      if (!k->key.empty()) {
-        std::vector<std::string> ids;
-        k->nvidia_ok = llm_models(llm_make(LlmKind::Nvidia, k->key, ""), ids, &k->nvidia_err);
-      }
-      if (!k->ds_key.empty()) {
-        k->deepseek_ok = llm_models(llm_make(LlmKind::DeepSeek, k->ds_key, ""), k->ds_ids, &k->deepseek_err);
-      }
-      if (!k->go_key.empty()) {
-        k->google_ok = llm_models(llm_make(LlmKind::Google, k->go_key, ""), k->go_ids, &k->google_err);
-      }
+      for (int i = 0; i < kNet; ++i)
+        if (!k->keys[i].empty()) k->ok[i] = llm_models(llm_make(kNetKind[i], k->keys[i], ""), k->ids[i], &k->err[i]);
       k->done = true;
       window_wake();
     });
@@ -1544,22 +1527,17 @@ class App : public WindowHandler {
         if (ollama_is_chat_model(k->names[i])) ollama_models_.push_back({k->names[i], i < k->sizes.size() ? k->sizes[i] : ""});
       ollama_auto_ = ollama_pick_model(k->names);
     }
-    // La lista de cada proveedor, para autocompletar; y si se acaba de poner la clave y no tiene
-    // modelos, se llena sola (los de Google ya vienen filtrados: solo los de charlar).
-    if (!k->ds_key.empty() && k->deepseek_ok) ds_remote_ = k->ds_ids;
-    if (!k->go_key.empty() && k->google_ok) go_remote_ = k->go_ids;
-    if (k->ds_key == cfg_.deepseek_key) {  // si la clave cambió mientras se probaba, se prueba de nuevo
-      if (fill_ds_ && k->deepseek_ok) fill_models(LlmKind::DeepSeek, ds_remote_);
-      fill_ds_ = false;
+    // La lista de cada proveedor, para autocompletar; y si se acaba de poner la clave de DeepSeek o
+    // Google y no tiene modelos, se llena sola (los de Google ya vienen filtrados: solo los de charlar).
+    llm_check_err_.clear();
+    for (int i = 0; i < kNet; ++i) {
+      if (!k->keys[i].empty() && k->ok[i]) remote_[i] = k->ids[i];
+      if (k->keys[i] == net_key(i)) {  // si la clave cambió mientras se probaba, se prueba de nuevo
+        if (fill_[i] && k->ok[i] && kNetFill[i]) fill_models(i);
+        fill_[i] = false;
+      }
+      if (!k->ok[i] && llm_check_err_.empty()) llm_check_err_ = std::string(kNetName[i]) + ": " + short_error(k->err[i]);
     }
-    if (k->go_key == cfg_.google_key) {
-      if (fill_go_ && k->google_ok) fill_models(LlmKind::Google, go_remote_);
-      fill_go_ = false;
-    }
-    llm_check_err_ = !k->nvidia_ok     ? "nvidia: " + short_error(k->nvidia_err)
-                     : !k->deepseek_ok ? "deepseek: " + short_error(k->deepseek_err)
-                     : !k->google_ok   ? "google: " + short_error(k->google_err)
-                                       : "";
     validate_settings();  // los errores de formato mandan
     refresh_models();
     maybe_tag();  // con Ollama automático recién ahora se sabe qué modelo usar
@@ -1604,29 +1582,12 @@ class App : public WindowHandler {
       }
       mp.groups.push_back(g);
     }
-    if (!cfg_.nvidia_key.empty()) {
-      ModelGroup g{"nvidia", {}};
-      for (const std::string& m : cfg_.nvidia_models) {
+    for (int i = 0; i < kNet; ++i) {
+      if (net_key(i).empty()) continue;
+      ModelGroup g{kNetName[i], {}};
+      for (const std::string& m : net_models(i)) {
         model_display(m, "", name, size);
-        g.items.push_back({"nvidia:" + m, name, size});
-      }
-      if (g.items.empty()) g.items.push_back({"", "agreg\xC3\xA1 modelos en ajustes", ""});
-      mp.groups.push_back(g);
-    }
-    if (!cfg_.deepseek_key.empty()) {
-      ModelGroup g{"deepseek", {}};
-      for (const std::string& m : cfg_.deepseek_models) {
-        model_display(m, "", name, size);
-        g.items.push_back({"deepseek:" + m, name, size});
-      }
-      if (g.items.empty()) g.items.push_back({"", "agreg\xC3\xA1 modelos en ajustes", ""});
-      mp.groups.push_back(g);
-    }
-    if (!cfg_.google_key.empty()) {
-      ModelGroup g{"google", {}};
-      for (const std::string& m : cfg_.google_models) {
-        model_display(m, "", name, size);
-        g.items.push_back({"google:" + m, name, size});
+        g.items.push_back({std::string(kNetName[i]) + ":" + m, name, size});
       }
       if (g.items.empty()) g.items.push_back({"", "agreg\xC3\xA1 modelos en ajustes", ""});
       mp.groups.push_back(g);
@@ -1688,37 +1649,88 @@ class App : public WindowHandler {
     refresh_models();
   }
 
-  // La lista de modelos de un proveedor de internet (NVIDIA, DeepSeek o Google).
-  std::vector<std::string>& models_of(LlmKind k) {
-    return k == LlmKind::DeepSeek ? cfg_.deepseek_models : k == LlmKind::Google ? cfg_.google_models : cfg_.nvidia_models;
+  // --- Proveedores de internet (NVIDIA, DeepSeek, Google, OpenAI) -----------------
+  // Todos iguales: una clave y una lista de modelos en ajustes; i es su lugar en kNetKind.
+
+  std::string& net_key(int i) {
+    switch (i) {
+      case 0: return cfg_.nvidia_key;
+      case 1: return cfg_.deepseek_key;
+      case 2: return cfg_.google_key;
+      default: return cfg_.openai_key;
+    }
+  }
+  std::vector<std::string>& net_models(int i) {
+    switch (i) {
+      case 0: return cfg_.nvidia_models;
+      case 1: return cfg_.deepseek_models;
+      case 2: return cfg_.google_models;
+      default: return cfg_.openai_models;
+    }
+  }
+  TextEdit& net_key_field(int i) {
+    switch (i) {
+      case 0: return data_.nvidia_key;
+      case 1: return data_.deepseek_key;
+      case 2: return data_.google_key;
+      default: return data_.openai_key;
+    }
+  }
+  TextEdit& net_add_field(int i) {
+    switch (i) {
+      case 0: return data_.nvidia_add;
+      case 1: return data_.deepseek_add;
+      case 2: return data_.google_add;
+      default: return data_.openai_add;
+    }
+  }
+  // El proveedor de una zona de ajustes (su clave, su "+" o la × de un modelo), o -1.
+  static int net_of_key_zone(int z) {
+    for (int i = 0; i < kNet; ++i)
+      if (z == kNetKeyZone[i]) return i;
+    return -1;
+  }
+  static int net_of_add_zone(int z) {
+    for (int i = 0; i < kNet; ++i)
+      if (z == kNetAddZone[i]) return i;
+    return -1;
+  }
+  static int net_of_del_zone(int z) {
+    for (int i = 0; i < kNet; ++i)
+      if (z >= kNetDelZone[i] && z < (i + 1 < kNet ? kNetDelZone[i + 1] : Z_MODEL_OPT)) return i;
+    return -1;
+  }
+  // Lo que se ve en ajustes sale de cfg_.
+  void show_models() {
+    data_.nvidia_models = cfg_.nvidia_models;
+    data_.deepseek_models = cfg_.deepseek_models;
+    data_.google_models = cfg_.google_models;
+    data_.openai_models = cfg_.openai_models;
   }
 
   // Una clave nueva de un proveedor sin modelos: se cargan los que tiene (hasta 20, las × que hay).
-  void fill_models(LlmKind k, const std::vector<std::string>& ids) {
-    std::vector<std::string>& list = models_of(k);
-    if (!list.empty() || ids.empty()) return;
-    list.assign(ids.begin(), ids.begin() + std::min<size_t>(ids.size(), Z_GO_DEL - Z_DS_DEL));
-    data_.deepseek_models = cfg_.deepseek_models;
-    data_.google_models = cfg_.google_models;
+  void fill_models(int i) {
+    std::vector<std::string>& list = net_models(i);
+    if (!list.empty() || remote_[i].empty()) return;
+    list.assign(remote_[i].begin(), remote_[i].begin() + std::min<size_t>(remote_[i].size(), Z_GO_DEL - Z_DS_DEL));
+    show_models();
     save_config();
   }
 
-  // El campo "+" de DeepSeek o Google: sugiere, en gris, un modelo que el proveedor tiene y que no está
-  // en la lista. Primero los que empiezan con lo escrito ("gemini-3" → "gemini-3.5-flash"); si no, los
-  // que lo contienen ("3.5" → "  → gemini-3.5-flash").
+  // El campo "+": sugiere, en gris, un modelo que el proveedor tiene y que no está en la lista. Primero
+  // los que empiezan con lo escrito ("gemini-3" → "gemini-3.5-flash"); si no, los que lo contienen
+  // ("3.8" → "  → gemini-3.8-flash").
   void update_suggestion() {
     suggestion_.clear();
-    data_.deepseek_add.ghost.clear();
-    data_.google_add.ghost.clear();
-    if (state_.focus != Z_FIELD_DSADD && state_.focus != Z_FIELD_GOADD) return;
-    LlmKind kind = state_.focus == Z_FIELD_DSADD ? LlmKind::DeepSeek : LlmKind::Google;
-    TextEdit& f = kind == LlmKind::DeepSeek ? data_.deepseek_add : data_.google_add;
+    for (int i = 0; i < kNet; ++i) net_add_field(i).ghost.clear();
+    int i = net_of_add_zone(state_.focus);
+    if (i < 0) return;
+    TextEdit& f = net_add_field(i);
     std::string typed = lower_ascii(trim(f.text()));
     if (typed.empty()) return;
-    const std::vector<std::string>& remote = kind == LlmKind::DeepSeek ? ds_remote_ : go_remote_;
-    const std::vector<std::string>& have = models_of(kind);
+    const std::vector<std::string>& have = net_models(i);
     std::string inside;
-    for (const std::string& id : remote) {
+    for (const std::string& id : remote_[i]) {
       if (std::find(have.begin(), have.end(), id) != have.end()) continue;
       std::string l = lower_ascii(id);
       if (l == typed) return;  // ya está escrito entero
@@ -1737,32 +1749,25 @@ class App : public WindowHandler {
     }
   }
 
-  void add_model(LlmKind k) {
-    TextEdit& f = k == LlmKind::DeepSeek ? data_.deepseek_add : k == LlmKind::Google ? data_.google_add : data_.nvidia_add;
-    std::string m = trim(f.text());
-    if (k != LlmKind::Nvidia && !suggestion_.empty()) m = suggestion_;  // Enter acepta la sugerencia
+  void add_model(int i) {
+    TextEdit& f = net_add_field(i);
+    std::string m = suggestion_.empty() ? trim(f.text()) : suggestion_;  // Enter acepta la sugerencia
     if (m.empty()) return;
-    std::vector<std::string>& list = models_of(k);
-    bool dup = false;
-    for (const std::string& o : list) dup = dup || o == m;
-    if (!dup) list.push_back(m);
+    std::vector<std::string>& list = net_models(i);
+    if (std::find(list.begin(), list.end(), m) == list.end()) list.push_back(m);
     f.set_text("");
     update_suggestion();
-    data_.nvidia_models = cfg_.nvidia_models;
-    data_.deepseek_models = cfg_.deepseek_models;
-    data_.google_models = cfg_.google_models;
+    show_models();
     save_config();
     refresh_models();
   }
 
-  void remove_model(LlmKind k, int i) {
-    std::vector<std::string>& list = models_of(k);
-    if (i < 0 || i >= (int)list.size()) return;
-    if (cfg_.llm_choice == std::string(llm_kind_id(k)) + ":" + list[i]) cfg_.llm_choice.clear();  // vuelve a automático
-    list.erase(list.begin() + i);
-    data_.nvidia_models = cfg_.nvidia_models;
-    data_.deepseek_models = cfg_.deepseek_models;
-    data_.google_models = cfg_.google_models;
+  void remove_model(int i, int k) {
+    std::vector<std::string>& list = net_models(i);
+    if (k < 0 || k >= (int)list.size()) return;
+    if (cfg_.llm_choice == std::string(kNetName[i]) + ":" + list[k]) cfg_.llm_choice.clear();  // vuelve a automático
+    list.erase(list.begin() + k);
+    show_models();
     save_config();
     refresh_models();
   }
@@ -1785,9 +1790,7 @@ class App : public WindowHandler {
     data_.player_path.set_text(cfg_.player_path[cfg_.player]);
     data_.ollama_url.set_text(cfg_.ollama_url);
     show_key();
-    data_.nvidia_models = cfg_.nvidia_models;
-    data_.deepseek_models = cfg_.deepseek_models;
-    data_.google_models = cfg_.google_models;
+    show_models();
     data_.roots.set_text(join_roots(cfg_.roots));
     data_.roots.placeholder = "se agregan solas al escanear";
     data_.source = 0;
@@ -1795,11 +1798,10 @@ class App : public WindowHandler {
     refresh_models();
   }
 
-  // La clave de NVIDIA va tapada; se destapa mientras se edita.
+  // Las claves van tapadas; se destapan mientras se editan.
   void show_key() {
-    data_.nvidia_key.set_text(state_.focus == Z_FIELD_NVKEY ? cfg_.nvidia_key : mask_key(cfg_.nvidia_key));
-    data_.deepseek_key.set_text(state_.focus == Z_FIELD_DSKEY ? cfg_.deepseek_key : mask_key(cfg_.deepseek_key));
-    data_.google_key.set_text(state_.focus == Z_FIELD_GOKEY ? cfg_.google_key : mask_key(cfg_.google_key));
+    for (int i = 0; i < kNet; ++i)
+      net_key_field(i).set_text(state_.focus == kNetKeyZone[i] ? net_key(i) : mask_key(net_key(i)));
   }
 
   void save_config() {
@@ -1809,6 +1811,21 @@ class App : public WindowHandler {
   }
 
   void commit_field(int zone) {
+    // La clave de un proveedor de internet: si cambió se guarda y se prueba (y, si es nueva y no tiene
+    // modelos, la prueba llena la lista).
+    int ni = net_of_key_zone(zone);
+    if (ni >= 0) {
+      std::string v = trim(net_key_field(ni).text());
+      bool changed = v != net_key(ni);
+      if (changed) fill_[ni] = !v.empty();
+      net_key(ni) = v;
+      show_key();
+      if (changed) {
+        save_config();
+        start_llm_check();
+      }
+      return;
+    }
     switch (zone) {
       case Z_FIELD_CHAT:
         finish_rename(true);
@@ -1824,41 +1841,6 @@ class App : public WindowHandler {
         bool changed = v != cfg_.ollama_url;
         cfg_.ollama_url = v;
         data_.ollama_url.set_text(v);
-        if (changed) {
-          save_config();
-          start_llm_check();
-        }
-        return;
-      }
-      case Z_FIELD_NVKEY: {
-        std::string v = trim(data_.nvidia_key.text());
-        bool changed = v != cfg_.nvidia_key;
-        cfg_.nvidia_key = v;
-        show_key();
-        if (changed) {
-          save_config();
-          start_llm_check();
-        }
-        return;
-      }
-      case Z_FIELD_DSKEY: {
-        std::string v = trim(data_.deepseek_key.text());
-        bool changed = v != cfg_.deepseek_key;
-        if (changed) fill_ds_ = !v.empty();
-        cfg_.deepseek_key = v;
-        show_key();
-        if (changed) {
-          save_config();
-          start_llm_check();
-        }
-        return;
-      }
-      case Z_FIELD_GOKEY: {
-        std::string v = trim(data_.google_key.text());
-        bool changed = v != cfg_.google_key;
-        if (changed) fill_go_ = !v.empty();
-        cfg_.google_key = v;
-        show_key();
         if (changed) {
           save_config();
           start_llm_check();
@@ -1949,13 +1931,10 @@ class App : public WindowHandler {
     l.clear();
     if (!cfg_.ollama_url.empty() && !starts_with(cfg_.ollama_url, "http://") && !starts_with(cfg_.ollama_url, "https://"))
       l = "la url de ollama tiene que empezar con http://";
-    else if (!cfg_.nvidia_key.empty() && !starts_with(cfg_.nvidia_key, "nvapi-"))
-      l = "la key de nvidia empieza con nvapi-";
-    else if (!cfg_.deepseek_key.empty() && !starts_with(cfg_.deepseek_key, "sk-"))
-      l = "la key de deepseek empieza con sk-";
-    else if (!cfg_.google_key.empty() && !starts_with(cfg_.google_key, "AQ.") && !starts_with(cfg_.google_key, "AIza"))
-      l = "la key de google empieza con AQ. o AIza";
-    if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de NVIDIA, DeepSeek o Google (Ollama tiene su "conectado")
+    for (int i = 0; i < kNet && l.empty(); ++i)
+      if (!net_key(i).empty() && !key_shape_ok(i, net_key(i)))
+        l = std::string("la key de ") + kNetName[i] + " empieza con " + kNetKeyHint[i];
+    if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de los de internet (Ollama tiene su "conectado")
 
     std::string& r = data_.settings_err[SS_ROOTS];
     r.clear();
@@ -2266,15 +2245,31 @@ class App : public WindowHandler {
     std::string text;  // el pedido (para BICHO_LOG)
     double started_ms = 0;  // cuándo se apretó Enter (para "15 s en responder")
   };
-  // La prueba de conexión de los dos proveedores (ajustes y selector de modelo).
+  // Los proveedores de internet, en el orden de ajustes. Solo DeepSeek y Google llenan su lista solos
+  // al poner la clave: Google dice cuáles son para charlar y DeepSeek tiene pocos; NVIDIA y OpenAI
+  // tienen cientos mezclados con los de voz, imagen y embeddings (esos solo autocompletan).
+  static constexpr int kNet = 4;
+  static constexpr LlmKind kNetKind[kNet] = {LlmKind::Nvidia, LlmKind::DeepSeek, LlmKind::Google, LlmKind::OpenAI};
+  static constexpr const char* kNetName[kNet] = {"nvidia", "deepseek", "google", "openai"};
+  static constexpr int kNetKeyZone[kNet] = {Z_FIELD_NVKEY, Z_FIELD_DSKEY, Z_FIELD_GOKEY, Z_FIELD_OAKEY};
+  static constexpr int kNetAddZone[kNet] = {Z_FIELD_NVADD, Z_FIELD_DSADD, Z_FIELD_GOADD, Z_FIELD_OAADD};
+  static constexpr int kNetDelZone[kNet] = {Z_NV_DEL, Z_DS_DEL, Z_GO_DEL, Z_OA_DEL};
+  static constexpr bool kNetFill[kNet] = {false, true, true, false};
+  static constexpr const char* kNetKeyHint[kNet] = {"nvapi-", "sk-", "AQ. o AIza", "sk-"};
+  static bool key_shape_ok(int i, const std::string& k) {
+    if (i == 2) return starts_with(k, "AQ.") || starts_with(k, "AIza");
+    return starts_with(k, i == 0 ? "nvapi-" : "sk-");
+  }
+
+  // La prueba de conexión de los proveedores (ajustes y selector de modelo).
   struct LlmCheck {
     Thread thread;
     std::atomic<bool> done{false};
-    std::string url, key, ds_key, go_key;     // lo que se prueba
-    bool ollama_ok = false, nvidia_ok = true, deepseek_ok = true, google_ok = true;
-    std::string ollama_err, nvidia_err, deepseek_err, google_err;
-    std::vector<std::string> names, sizes;    // modelos de Ollama y su tamaño
-    std::vector<std::string> ds_ids, go_ids;  // los de DeepSeek y Google
+    std::string url, keys[kNet];               // lo que se prueba
+    bool ollama_ok = false, ok[kNet] = {true, true, true, true};
+    std::string ollama_err, err[kNet];
+    std::vector<std::string> names, sizes;     // modelos de Ollama y su tamaño
+    std::vector<std::string> ids[kNet];        // los de cada proveedor de internet
   };
   static constexpr const char* kThinking = "{gris|pensando\xE2\x80\xA6 (Esc corta)}";
   std::vector<std::unique_ptr<BrainJob>> jobs_;  // uno por chat que está pensando
@@ -2305,9 +2300,9 @@ class App : public WindowHandler {
   int64_t wiki_id_ = 0;  // la banda del panel, en la base
   bool check_again_ = false;
   std::string llm_check_err_;
-  std::vector<std::string> ds_remote_, go_remote_;  // los modelos que tienen DeepSeek y Google
-  bool fill_ds_ = false, fill_go_ = false;           // clave nueva: llenar su lista si está vacía
-  std::string suggestion_;                           // el modelo que se sugiere en el campo "+"
+  std::vector<std::string> remote_[kNet];  // los modelos que tiene cada proveedor de internet
+  bool fill_[kNet] = {};                   // clave nueva: llenar su lista si está vacía
+  std::string suggestion_;                 // el modelo que se sugiere en el campo "+"
   std::vector<std::pair<std::string, std::string>> ollama_models_;  // nombre, tamaño ("4.0B")
   std::string ollama_auto_;    // el de Ollama que se usa en automático
   int64_t ago_tick_ = 0;       // minutos de la última respuesta, para redibujar su hora

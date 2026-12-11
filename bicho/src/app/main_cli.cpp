@@ -696,6 +696,15 @@ void selftest_scan() {
       expect(cg.google_key == "AQ.abc" && g1.kind == LlmKind::Google && g1.model == "gemini-3.5-flash" &&
                  llm_kind_from_key("AIza-x") == LlmKind::Google,
              "google en bicho.ini", cg.google_key + " | " + g1.model);
+      cg.openai_key = "sk-proj-abc";
+      cg.openai_models = {"gpt-5.4-mini"};
+      cg.save();
+      Config co;
+      co.load(ini);
+      LlmConfig o1 = llm_config(co, "openai:");
+      expect(co.openai_key == "sk-proj-abc" && o1.kind == LlmKind::OpenAI && o1.model == "gpt-5.4-mini" &&
+                 o1.base == "https://api.openai.com" && co.google_key == "AQ.abc",
+             "openai en bicho.ini", co.openai_key + " | " + o1.model);
       LlmConfig a = llm_config(cf), b = llm_config(cf, "ollama:qwen3-4b:latest");
       expect(a.kind == LlmKind::Nvidia && a.model == "meta/x" && b.kind == LlmKind::Ollama && b.model == "qwen3-4b:latest",
              "elegir modelo");
@@ -1160,7 +1169,7 @@ LlmConfig cli_llm(std::vector<std::string>& args) {
   if (!host.empty()) return llm_make(LlmKind::Ollama, host, model);
   if (!key.empty()) return llm_make(prov == "deepseek" ? LlmKind::DeepSeek : llm_kind_from_key(key), key, model);
   if (starts_with(model, "ollama:") || starts_with(model, "nvidia:") || starts_with(model, "deepseek:") ||
-      starts_with(model, "google:"))
+      starts_with(model, "google:") || starts_with(model, "openai:"))
     return llm_config(cfg, model);
   LlmConfig c = llm_config(cfg);
   if (!model.empty()) c.model = model;
