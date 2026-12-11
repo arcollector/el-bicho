@@ -1,5 +1,6 @@
 #include "llm/chats.h"
 
+#include <cstring>
 #include <sqlite3.h>
 
 #include <algorithm>
@@ -253,7 +254,9 @@ std::string chat_title_from(const std::string& request) {
   // Primera línea, en minúsculas (solo ASCII; los acentos quedan), hasta ~32 caracteres sin cortar palabras.
   std::string t = trim(split(request, '\n')[0]);
   std::string out;
-  for (const std::string& w : split(t, ' ')) {
+  for (std::string w : split(t, ' ')) {
+    // "grindcore!!!!!!!!" es una palabra larga que no entra: los signos repetidos del final quedan en uno.
+    while (w.size() > 1 && std::strchr("!?.", w.back()) && std::strchr("!?.", w[w.size() - 2])) w.pop_back();
     if (w.empty()) continue;
     if (!out.empty() && out.size() + 1 + w.size() > 32) break;
     out += (out.empty() ? "" : " ") + w;

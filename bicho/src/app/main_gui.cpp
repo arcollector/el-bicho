@@ -1737,14 +1737,16 @@ class App : public WindowHandler {
     std::string typed = lower_ascii(trim(f.text()));
     if (typed.empty()) return;
     const std::vector<std::string>& have = net_models(i);
+    // Si lo escrito ya es un modelo que existe, no se sugiere otro ("gpt-6-luna" no es "gpt-6-luna-pro").
+    for (const std::string& id : remote_[i])
+      if (lower_ascii(id) == typed) return;
     std::string inside;
     for (const std::string& id : remote_[i]) {
       if (std::find(have.begin(), have.end(), id) != have.end()) continue;
       std::string l = lower_ascii(id);
-      if (l == typed) return;  // ya está escrito entero
-      if (starts_with(l, typed)) {
-        suggestion_ = id;
-        break;
+      if (starts_with(l, typed)) {  // el más corto: el más parecido a lo escrito
+        if (suggestion_.empty() || id.size() < suggestion_.size()) suggestion_ = id;
+        continue;
       }
       if (inside.empty() && l.find(typed) != std::string::npos) inside = id;
     }
