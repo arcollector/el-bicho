@@ -650,6 +650,8 @@ void selftest_scan() {
              "hora relativa", t1 + " | " + t50 + " | " + t1m + " | " + t12 + " | " + t3d + " | " + told);
       std::string r1 = tok_rate(824, 17250), r2 = tok_rate(824, 171000), r3 = tok_rate(0, 100);
       expect(r1 == "48 tok/s" && r2 == "4,8 tok/s" && r3.empty(), "tok/s", r1 + " | " + r2 + " | " + r3);
+      expect(tok_count(15240, 824) == "15.240 \xE2\x86\x92 824 tokens" && tok_count(0, 1234567) == "1.234.567 tokens",
+             "tokens leídos y escritos", tok_count(15240, 824));
       // El .nfo para el LLM: sin dibujos, sin datos técnicos ni la lista de temas.
       std::string nfo = "\xE2\x95\x94\xE2\x95\x90\xE2\x95\x90\xE2\x95\x90\xE2\x95\x97\n"  // ╔═══╗
                         "\xE2\x95\x91 Artist:      Despoil \xE2\x95\x91\n"
@@ -752,13 +754,15 @@ void selftest_scan() {
     ml.play = br.answer.play;
     ml.meta = "ollama \xC2\xB7 qwen3 4B";
     ml.tokens = 824;
+    ml.tokens_in = 15240;
     ml.gen_ms = 17250;
     expect(chat && st.add(chat, mu) && st.add(chat, ml) && ml.db_id && st.set_mode(ml.db_id, 1), "guardar mensajes");
     std::vector<Message> back_msgs = st.load(chat);
     expect(back_msgs.size() == 2 && back_msgs[0].src == "nasum shift" && back_msgs[1].kind == Message::Tracks &&
                back_msgs[1].play.size() == br.answer.play.size() && back_msgs[1].play[0].path == br.answer.play[0].path && back_msgs[1].mode == 1,
            "leer mensajes");
-    expect(back_msgs.size() == 2 && back_msgs[1].tokens == 824 && back_msgs[1].gen_ms == 17250 && back_msgs[0].tokens == 0,
+    expect(back_msgs.size() == 2 && back_msgs[1].tokens == 824 && back_msgs[1].gen_ms == 17250 && back_msgs[0].tokens == 0 &&
+               back_msgs[1].tokens_in == 15240,
            "tokens guardados");
     // Borrar un pedido con su respuesta (el tacho del pie).
     Message mu2 = mu;

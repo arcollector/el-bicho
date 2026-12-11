@@ -57,6 +57,7 @@ void demo_fill(AppData& d, const Ui& ui) {
   // En el mock la hora es fija (en el programa es "hace 3 minutos"): va entera en meta, sin time.
   t0.meta = "ollama \xC2\xB7 qwen3 4B \xC2\xB7 23:41";
   t0.tokens = 824;
+  t0.tokens_in = 15240;
   t0.gen_ms = 17250;
   t0.total_ms = 19400;
   c0.add(t0);
@@ -66,6 +67,7 @@ void demo_fill(AppData& d, const Ui& ui) {
                      "Decapitated.");
   b0.meta = "nvidia \xC2\xB7 qwen2.5 32B \xC2\xB7 23:44";
   b0.tokens = 212;
+  b0.tokens_in = 9870;
   b0.gen_ms = 1630;
   b0.total_ms = 2300;
   c0.add(b0);

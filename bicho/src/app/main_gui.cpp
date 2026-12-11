@@ -994,7 +994,8 @@ class App : public WindowHandler {
           c.add(e);
         }
         if (r.has_control) monitor_.command(r.control);
-        deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps), now_ms() - j->started_ms);
+        deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps), now_ms() - j->started_ms, false,
+                r.tokens_in);
       }
       c.scroll_to_bottom();
     }
@@ -1016,9 +1017,9 @@ class App : public WindowHandler {
   }
 
   // La respuesta y su lista en el chat (guardadas), y a sonar. La última parte lleva el modelo y la hora.
-  // `tokens` / `gen_ms`: lo que generó el LLM (para "48 tok/s · 824 tokens").
+  // `tokens` / `gen_ms`: lo que generó el LLM (para "48 tok/s · 824 tokens"); `tokens_in`, lo que leyó.
   void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta, int tokens = 0, double gen_ms = 0,
-               const std::string& steps = "", double total_ms = 0, bool enqueue = false) {
+               const std::string& steps = "", double total_ms = 0, bool enqueue = false, int tokens_in = 0) {
     int64_t now = (int64_t)std::time(nullptr);
     Message b;
     b.kind = Message::Bicho;
@@ -1034,6 +1035,7 @@ class App : public WindowHandler {
     if (a.lines.empty()) {
       b.meta = meta;
       b.tokens = tokens;
+      b.tokens_in = tokens_in;
       b.gen_ms = gen_ms;
       b.total_ms = total_ms;
     }
@@ -1048,6 +1050,7 @@ class App : public WindowHandler {
       tm.time = now;
       tm.meta = meta;
       tm.tokens = tokens;
+      tm.tokens_in = tokens_in;
       tm.gen_ms = gen_ms;
       tm.total_ms = total_ms;
       save_message(chat, tm);

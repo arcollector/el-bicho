@@ -57,6 +57,16 @@ std::string tok_rate(int tokens, double gen_ms) {
   return buf;
 }
 
+// "15.200 → 340 tokens": lo que leyó y lo que escribió (sin lo leído, "340 tokens"). Con punto de miles.
+std::string tok_count(int in, int out) {
+  auto group = [](int n) {
+    std::string s = std::to_string(n);
+    for (int i = (int)s.size() - 3; i > 0; i -= 3) s.insert((size_t)i, ".");
+    return s;
+  };
+  return (in > 0 ? group(in) + " \xE2\x86\x92 " : "") + group(out) + " tokens";
+}
+
 int Conversation::request_of(int k) const {
   for (int i = std::min(k, (int)msgs.size() - 1); i >= 0; --i)
     if (msgs[i].kind == Message::User) return i;
@@ -411,7 +421,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       if (!took.empty()) stats.push_back({ICON_TIMER, took});
       if (!rate.empty()) {
         stats.push_back({ICON_SPEED, rate});
-        stats.push_back({ICON_TOLL, std::to_string(m.tokens) + " tokens"});
+        stats.push_back({ICON_TOLL, tok_count(m.tokens_in, m.tokens)});
       }
       fy += 16 + kFootLine2;
       bl = std::round(baseline_for(ui.mono_sm, fy));

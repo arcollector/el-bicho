@@ -97,7 +97,8 @@ bool ChatStore::open(const std::string& db_path, std::string* err) {
     Q q(db_.raw(), "PRAGMA table_info(messages)");
     while (q && q.step_row()) cols.push_back(q.col_text(1));
   }
-  const char* add[][2] = {{"meta", "TEXT"}, {"tokens", "INTEGER"}, {"gen_ms", "REAL"}, {"steps", "TEXT"}, {"total_ms", "REAL"}};
+  const char* add[][2] = {{"meta", "TEXT"}, {"tokens", "INTEGER"}, {"gen_ms", "REAL"}, {"steps", "TEXT"}, {"total_ms", "REAL"},
+                          {"tokens_in", "INTEGER"}};
   for (const auto& c : add) {
     if (std::find(cols.begin(), cols.end(), c[0]) != cols.end()) continue;
     std::string sql = std::string("ALTER TABLE messages ADD COLUMN ") + c[0] + " " + c[1];
@@ -164,8 +165,8 @@ bool ChatStore::remove(int64_t chat) {
 bool ChatStore::add(int64_t chat, Message& m) {
   if (!db_.is_open() || !chat) return false;
   Q q(db_.raw(),
-      "INSERT INTO messages(chat_id, role, text, tracks_json, created_at, meta, tokens, gen_ms, steps, total_ms) "
-      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      "INSERT INTO messages(chat_id, role, text, tracks_json, created_at, meta, tokens, gen_ms, steps, total_ms, tokens_in) "
+      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   if (!q) return false;
   if (!m.time) m.time = now_s();
   q.i64(1, chat);
@@ -180,6 +181,7 @@ bool ChatStore::add(int64_t chat, Message& m) {
   }
   if (!m.steps.empty()) q.text(9, m.steps);
   if (m.total_ms > 0) sqlite3_bind_double(q.s, 10, m.total_ms);
+  if (m.tokens_in > 0) q.i64(11, m.tokens_in);
   if (!q.run()) return false;
   m.db_id = sqlite3_last_insert_rowid(db_.raw());
   Q u(db_.raw(), "UPDATE chats SET updated_at = ? WHERE id = ?");
@@ -222,7 +224,8 @@ bool ChatStore::set_mode(int64_t msg_id, int mode) {
 std::vector<Message> ChatStore::load(int64_t chat) {
   std::vector<Message> out;
   Q q(db_.raw(),
-      "SELECT id, role, text, tracks_json, created_at, meta, tokens, gen_ms, steps, total_ms FROM messages WHERE chat_id = ? ORDER BY id");
+      "SELECT id, role, text, tracks_json, created_at, meta, tokens, gen_ms, steps, total_ms, tokens_in FROM messages "
+      "WHERE chat_id = ? ORDER BY id");
   if (!q) return out;
   q.i64(1, chat);
   while (q.step_row()) {
@@ -234,6 +237,7 @@ std::vector<Message> ChatStore::load(int64_t chat) {
     m.gen_ms = sqlite3_column_double(q.s, 7);
     m.steps = q.col_text(8);
     m.total_ms = sqlite3_column_double(q.s, 9);
+    m.tokens_in = (int)q.col_i64(10);
     std::string role = q.col_text(1);
     if (role == "user") m.kind = Message::User;
     else if (role == "lista") m.kind = Message::Tracks;
