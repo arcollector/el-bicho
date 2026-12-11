@@ -26,7 +26,7 @@ constexpr float kSureScore = 0.85f;    // sin LLM, la búsqueda directa solo val
 // Lo que el LLM puede hacer. Las descripciones van en inglés y sin ejemplos: el LLM decide qué usar
 // y contesta en el idioma del usuario.
 const char* kTools = R"J([
-{"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre, rel_path); albums(id, artist, album, year, genre, label, source, format, nfo_text [the .nfo text that came with the files], track_count, rel_path [the folder]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about it, may be empty]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
+{"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre [the file tag], rel_path); albums(id, artist, album, year, genre [the file tag], label, source, format, nfo_text [the .nfo text that came with the files], track_count, rel_path [the folder]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about the band, may be empty. artists.genres is the genre of the collection: the band was labeled with it, or the user set it. The genre tags of songs and albums come with the files and are often generic (Death Metal on a grindcore band), so for a genre go by artists.genres first]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
 {"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id> (the whole album)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
@@ -101,7 +101,10 @@ std::string collection_overview(const Library& lib, const Searcher& se) {
   for (const auto& kv : countries) c.push_back({-(int)kv.second.size(), kv.first});
   std::string s = "The user's collection: " + std::to_string(se.artist_names().size()) + " artists, " +
                   std::to_string(lib.albums.size()) + " albums, " + std::to_string(lib.tracks.size()) + " songs.\n";
-  if (!g.empty()) s += "Genres (number of albums):" + top(g, 80) + "\n";
+  // Cortada: que no crea que un género que no está en la lista no está en la colección.
+  if (!g.empty())
+    s += "Genres (number of albums):" + top(g, 80) +
+         (g.size() > 80 ? ", and " + std::to_string(g.size() - 80) + " more that are not listed here (search for them with sql)" : "") + "\n";
   if (!c.empty()) s += "Countries the bands are from (number of bands):" + top(c, 40) + "\n";
   return s;
 }
@@ -608,7 +611,15 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     LlmOptions oo = o;
     // La última vuelta (o si actuó y no dijo nada): sin herramientas, para que conteste.
     if (round == kMaxRounds - 1 || asked_for_words) oo.tools = nullptr;
-    LlmReply r = llm_chat(llm, msgs, oo, cancel);
+    // Se le acabaron las vueltas: que no diga "te pongo…" si no llegó a poner nada.
+    std::vector<LlmMsg> last_msgs;
+    if (round == kMaxRounds - 1 && !asked_for_words) {
+      last_msgs = msgs;
+      last_msgs.push_back({"user", run.played ? "(No more tools: answer now with what you did.)"
+                                              : "(No more tools: answer now. Nothing has been played, so don't say you are "
+                                                "playing something; tell what you found and offer to play it.)"});
+    }
+    LlmReply r = llm_chat(llm, last_msgs.empty() ? msgs : last_msgs, oo, cancel);
     add_usage(res, r);
     res.log += std::to_string(round + 1) + ": " + std::to_string(r.ms) + " ms" + tok(r) + "\n";
     if (r.cancelled) {
@@ -695,6 +706,11 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   }
   res.answer.text = brain_clean_links(text, lib, se);
   return res;
+}
+
+size_t brain_tool_count() {
+  Json t;
+  return Json::parse(kTools, t) ? t.size() : 0;
 }
 
 std::string brain_steps_json(const std::vector<LlmMsg>& steps) {

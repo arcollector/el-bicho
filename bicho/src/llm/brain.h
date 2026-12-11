@@ -50,6 +50,8 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
                          const std::atomic<bool>* cancel = nullptr);
 
 // Los pasos de una respuesta, para guardarlos con ella (messages.steps) y volver a leerlos.
+// Cuántas herramientas tiene el LLM (0 si su JSON no se lee: el LLM se quedaría sin ninguna). Para el selftest.
+size_t brain_tool_count();
 std::string brain_steps_json(const std::vector<LlmMsg>& steps);
 std::vector<LlmMsg> brain_steps_parse(const std::string& json);
 

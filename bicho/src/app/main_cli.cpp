@@ -694,6 +694,7 @@ void selftest_scan() {
     }
     std::string tt = chat_title_from("Quiero metalcore para romper las paredes, dame los mejores");
     expect(tt == "quiero metalcore para romper las", "t\xC3\xADtulo del chat", tt);
+    expect(brain_tool_count() == 5, "las herramientas del LLM se leen (JSON v\xC3\xA1lido)", std::to_string(brain_tool_count()));
     std::string cl = brain_clean_links(
         "Che, [As I Lay Dying](bicho:artista/as i lay dyin), [Slayer](bicho:artista/Slayer) y [x](https://malo.com)", lib, se);
     expect(cl == "Che, [As I Lay Dying](bicho:artista/As%20I%20Lay%20Dying), Slayer y x", "links del LLM: solo artistas del \xC3\xADndice",
