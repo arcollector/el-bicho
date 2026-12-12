@@ -102,13 +102,12 @@ struct Painter : Gui {
       left_max = sx - LG;
     }
 
-    // Izquierda: la tapa como un CD que gira (44 con borde de 1, agujero de 10 en el medio),
+    // Izquierda: la tapa como un CD que gira (sin borde, agujero de 10 en el medio),
     // "Artista — Tema" (los tags del archivo; si es largo, carrusel) y el tiempo, separados por 16.
     constexpr int kDisc = 44;
     float dcx = x + kDisc / 2.0f, dcy = y0 + (kBarH - 1) / 2.0f;
     const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
     cv.draw_disc(cover, dcx, dcy, now.angle);
-    cv.fill_ring(dcx, dcy, kDisc / 2.0f - 1, kDisc / 2.0f, th.disc_line);
     cv.fill_ring(dcx, dcy, 0, 5, th.bar_bg);
     cv.fill_ring(dcx, dcy, 4, 5, th.line);
     float lx = x + kDisc + MD;

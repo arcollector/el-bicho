@@ -17,6 +17,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
 - [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
 
+- [x] El CD que gira de la barra va sin borde.
 - [x] Logo nuevo (el bicho con la punta amarilla): ícono del .exe y la cara en las respuestas.
 - [x] Look nuevo (los mocks de `bicho/mockups`): un solo tema oscuro con acento amarillo #FFE600, Nunito + IBM Plex Mono, barra de título de Windows oscura. Globos para tus mensajes, la cara del bicho en las respuestas, la lista en una tarjeta con el tema que suena en amarillo, botón amarillo de enviar, menú ⋮ por chat (pinnear, renombrar, borrar). Se fueron el tema claro, F12 y DM Sans/Space Mono. Goldens: `tests/golden/{chat,selector,escanear,ajustes}.png`.
 - [x] El modelo puede pasarle a play la consulta en vez de copiar los números de los temas: "dame todo el metal" bajó de 4 minutos a 40 segundos con Ultra.

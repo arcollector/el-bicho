@@ -27,7 +27,7 @@ Theme make_bicho() {
   t.bar_bg = 0x1B1511;      // la barra de reproducción, como la columna
   t.bar_fg = 0xF7EFE6;
   t.bar_line = 0x3C2E24;
-  t.disc_line = 0xFFE600;   // el CD lleva borde amarillo
+  t.disc_line = 0xFFE600;   // sin uso: el CD va sin borde
   t.accent_bg = 0x2D2507;   // primary-container
   t.accent_fg = 0xFFF380;   // on-primary-container
   t.on_accent = 0x141002;   // on-primary
