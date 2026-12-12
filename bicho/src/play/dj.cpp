@@ -72,7 +72,8 @@ DjAnswer dj_answer(const Library& lib, const SearchResult& r, const std::string&
   }
   if (r.kind == SearchResult::None || r.tracks.empty()) {
     a.text = "No encontr\xC3\xA9 nada parecido a `" + esc(query) + "` en tu colecci\xC3\xB3n. Prob\xC3\xA1 con "
-             "\"artista tema\" o \"artista disco\".";
+             "\"artista tema\" o \"artista disco\"." +
+             " O buscalo en " + web_links(query) + ".";
     return a;
   }
   dj_fill(lib, r.tracks, a);
@@ -104,4 +105,42 @@ DjAnswer dj_answer(const Library& lib, const SearchResult& r, const std::string&
       break;
   }
   return a;
+}
+
+namespace {
+// Todo lo que no es letra, número o -._~ va como %XX (en UTF-8, byte a byte).
+std::string pct(const std::string& s, bool keep_unreserved) {
+  static const char* hex = "0123456789ABCDEF";
+  std::string u;
+  for (unsigned char c : s) {
+    bool plain = keep_unreserved ? ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                                    c == '-' || c == '.' || c == '_' || c == '~')
+                                 : !(c <= ' ' || c == '%' || c == '(' || c == ')' || c == '[' || c == ']');
+    if (plain) {
+      u += (char)c;
+    } else {
+      u += '%';
+      u += hex[c >> 4];
+      u += hex[c & 15];
+    }
+  }
+  return u;
+}
+}  // namespace
+
+std::string web_search_url(const std::string& service, const std::string& query) {
+  std::string q = pct(query, true);
+  if (service == "ytmusic") return "https://music.youtube.com/search?q=" + q;
+  if (service == "spotify") return "https://open.spotify.com/search/" + q;
+  if (service == "youtube") return "https://www.youtube.com/results?search_query=" + q;
+  return "";
+}
+
+std::string web_link(const std::string& service, const std::string& query) {
+  return "bicho:web/" + service + "/" + pct(query, false);
+}
+
+std::string web_links(const std::string& query) {
+  return "[YouTube Music](" + web_link("ytmusic", query) + ") \xC2\xB7 [Spotify](" + web_link("spotify", query) +
+         ") \xC2\xB7 [YouTube](" + web_link("youtube", query) + ")";
 }

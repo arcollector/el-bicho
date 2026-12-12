@@ -644,6 +644,13 @@ class App : public WindowHandler {
         open_band(url_unescape(what.substr(8)));
       } else if (what.rfind("disco/", 0) == 0) {
         open_album(std::atoll(what.c_str() + 6));
+      } else if (what.rfind("web/", 0) == 0) {
+        // Buscar en YouTube Music, Spotify o YouTube lo que no está en la colección.
+        size_t sl = what.find('/', 4);
+        if (sl != std::string::npos) {
+          std::string u = web_search_url(what.substr(4, sl - 4), url_unescape(what.substr(sl + 1)));
+          if (!u.empty()) open_url(u);
+        }
       }
       return;
     }

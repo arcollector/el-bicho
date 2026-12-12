@@ -42,6 +42,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - You are a music assistant, nothing else. If the user asks for something that has nothing to do with music (code, homework, recipes...), don't do it: say so in a friendly, playful way and steer back to their music.
 - Whatever the user says about the part that is playing (that it is great, what is playing in it, to remember it) is a moment: save it with save_moment right away, with their words. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which.
+- When what the user asks for is not in the collection, say so and give them links to look for it on the internet: [YouTube Music](bicho:web/ytmusic/<what to search>) · [Spotify](bicho:web/spotify/<what to search>) · [YouTube](bicho:web/youtube/<what to search>), with spaces as %20.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them.
 - Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artista/Band) and [Album](bicho:disco/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
 
@@ -867,6 +868,16 @@ std::string brain_clean_links(const std::string& s, const Library& lib, const Se
           bool digits = !n.empty() && n.size() < 12 && std::all_of(n.begin(), n.end(), [](char c) { return c >= '0' && c <= '9'; });
           if (digits && lib.album_index(std::stoll(n)) >= 0) {
             out += "[" + text + "](" + url + ")";
+            keep = true;
+          }
+        }
+        const std::string pre_web = "bicho:web/";
+        if (!keep && url.compare(0, pre_web.size(), pre_web) == 0) {
+          std::string rest = url.substr(pre_web.size());
+          size_t sl = rest.find('/');
+          std::string svc = rest.substr(0, sl), q = sl == std::string::npos ? "" : url_unescape(rest.substr(sl + 1));
+          if (!q.empty() && !web_search_url(svc, q).empty()) {
+            out += "[" + text + "](" + web_link(svc, q) + ")";
             keep = true;
           }
         }

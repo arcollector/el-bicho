@@ -760,6 +760,11 @@ void selftest_scan() {
     std::string disco = "bicho:disco/" + std::to_string(lib.albums.empty() ? 0 : lib.albums[0].id);
     cl = brain_clean_links("[Uno](" + disco + ") y [Otro](bicho:disco/999999) y [Raro](bicho:disco/12x)", lib, se);
     expect(cl == "[Uno](" + disco + ") y Otro y Raro", "links del LLM: solo discos del \xC3\xADndice", cl);
+    // Lo que no está: links de búsqueda en YouTube Music, Spotify y YouTube, con el pedido tal cual.
+    cl = brain_clean_links("[YT](bicho:web/youtube/Daft Punk) [S](bicho:web/spotify/Ti%C3%ABsto) [N](bicho:web/napster/x)", lib, se);
+    expect(cl == "[YT](bicho:web/youtube/Daft%20Punk) [S](bicho:web/spotify/Ti\xC3\xABsto) N", "links del LLM: b\xC3\xBAsquedas en internet", cl);
+    std::string wu = web_search_url("ytmusic", "Ti\xC3\xABsto & Friends!!!");
+    expect(wu == "https://music.youtube.com/search?q=Ti%C3%ABsto%20%26%20Friends%21%21%21", "URL de b\xC3\xBAsqueda en YouTube Music", wu);
     LlmConfig none;
     BrainRequest breq;
     breq.text = "nasum shift";
