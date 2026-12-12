@@ -738,6 +738,21 @@ void selftest_scan() {
     std::string tt = chat_title_from("dame grindcore!!!!!!!!!!!!!!!!!!!!");
     expect(tt == "dame grindcore!!!!!!!!!!!!!!!!!!!!", "t\xC3\xADtulo del chat: el pedido tal cual", tt);
     expect(brain_tool_count() == 6, "las herramientas del LLM se leen (JSON v\xC3\xA1lido)", std::to_string(brain_tool_count()));
+#ifndef _WIN32
+    {
+      // Arrancar con el sistema: el .desktop aparece y se va (en una carpeta de prueba, no la del usuario).
+      std::string xdg = join_path(temp_dir(), "bicho-autostart-test");
+      const char* old = std::getenv("XDG_CONFIG_HOME");
+      std::string keep = old ? old : "";
+      setenv("XDG_CONFIG_HOME", xdg.c_str(), 1);
+      bool on = set_autostart(true) && autostart_enabled();
+      bool off = set_autostart(false) && !autostart_enabled();
+      if (old) setenv("XDG_CONFIG_HOME", keep.c_str(), 1);
+      else unsetenv("XDG_CONFIG_HOME");
+      remove_tree(xdg);
+      expect(on && off, "arrancar con el sistema: se prende y se apaga", std::string(on ? "on " : "") + (off ? "off" : ""));
+    }
+#endif
     std::string cl = brain_clean_links(
         "Che, [As I Lay Dying](bicho:artista/as i lay dyin), [Slayer](bicho:artista/Slayer) y [x](https://malo.com)", lib, se);
     expect(cl == "Che, [As I Lay Dying](bicho:artista/As%20I%20Lay%20Dying), Slayer y x", "links del LLM: solo artistas del \xC3\xADndice",

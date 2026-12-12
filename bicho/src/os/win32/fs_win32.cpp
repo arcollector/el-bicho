@@ -351,3 +351,35 @@ std::string temp_dir() {
   DWORD n = GetTempPathW(MAX_PATH + 1, buf);
   return clean_path(narrow(buf, n));
 }
+
+namespace {
+const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const wchar_t* kRunName = L"El Bicho Musical";
+}  // namespace
+
+bool autostart_enabled() {
+  HKEY k;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) return false;
+  bool on = RegQueryValueExW(k, kRunName, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+  RegCloseKey(k);
+  return on;
+}
+
+bool set_autostart(bool on) {
+  HKEY k;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kRunKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) != ERROR_SUCCESS)
+    return false;
+  LONG r;
+  if (on) {
+    // Entre comillas: la ruta puede tener espacios.
+    wchar_t exe[MAX_PATH * 2];
+    DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH * 2);
+    std::wstring cmd = L"\"" + std::wstring(exe, n) + L"\"";
+    r = RegSetValueExW(k, kRunName, 0, REG_SZ, (const BYTE*)cmd.c_str(), (DWORD)((cmd.size() + 1) * sizeof(wchar_t)));
+  } else {
+    r = RegDeleteValueW(k, kRunName);
+    if (r == ERROR_FILE_NOT_FOUND) r = ERROR_SUCCESS;
+  }
+  RegCloseKey(k);
+  return r == ERROR_SUCCESS;
+}

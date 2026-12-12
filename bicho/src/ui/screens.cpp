@@ -778,7 +778,7 @@ struct Painter : Gui {
                   MD + prov_h(d.google_models.size()) + MD + prov_h(d.openai_models.size()) + MD +
                   prov_h(d.openrouter_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
-                  LG + 16;
+                  LG + 16 + LG + 1 + LG + 16;
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
     Rect view{kSidebarW, kBarH, cv.width() - kSidebarW, cv.height() - kBarH};
     float max_scroll = std::max(0.0f, total - m.h);
@@ -880,6 +880,10 @@ struct Painter : Gui {
 
     // 4. Tema (no está en el mock: es de la ventana).
     header("tema", {"claro", "oscuro"}, st.dark ? 1 : 0, MG_THEME, SS_THEME);
+    divider();
+
+    // 5. Arrancar con el sistema (registro de Windows / autostart de Linux).
+    header("arrancar al prender la compu", {"no", "s\xC3\xAD"}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
 
     cv.pop_clip();
     // Las zonas que quedaron fuera de la vista (con scroll) no se pueden clickear.

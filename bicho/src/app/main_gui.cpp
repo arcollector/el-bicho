@@ -540,6 +540,11 @@ class App : public WindowHandler {
           if (opt == 1) data_.settings_err[SS_ROOTS] = "jellyfin / navidrome / plex: m\xC3\xA1s adelante";
           break;
         case MG_THEME: set_dark(opt == 1); break;
+        case MG_AUTOSTART:
+          if (demo_) data_.autostart = opt;
+          else if (set_autostart(opt == 1)) data_.autostart = autostart_enabled() ? 1 : 0;
+          else data_.settings_err[SS_AUTOSTART] = "no pude cambiarlo";
+          break;
       }
     }
     window_invalidate();
@@ -1820,6 +1825,7 @@ class App : public WindowHandler {
     data_.roots.placeholder = "se agregan solas al escanear";
     data_.source = 0;
     data_.server = "m\xC3\xA1s adelante";
+    data_.autostart = !demo_ && autostart_enabled() ? 1 : 0;
     refresh_models();
   }
 

@@ -63,6 +63,11 @@ std::string exe_dir();
 std::string data_dir();
 std::string home_dir();
 
+// Arrancar con el sistema: en Windows, el valor "El Bicho Musical" en HKCU\...\Run; en Linux,
+// ~/.config/autostart/bicho.desktop. Apunta a este ejecutable.
+bool autostart_enabled();
+bool set_autostart(bool on);
+
 // "Escanear todo el hdd": en Windows, las unidades fijas (C:\, D:\...); en Linux, $HOME y lo
 // montado en /mnt y /media.
 std::vector<std::string> all_disk_roots();

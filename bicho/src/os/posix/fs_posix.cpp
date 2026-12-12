@@ -320,3 +320,22 @@ std::string temp_dir() {
   const char* t = std::getenv("TMPDIR");
   return t && *t ? clean_path(t) : "/tmp";
 }
+
+namespace {
+std::string autostart_file() {
+  const char* x = std::getenv("XDG_CONFIG_HOME");
+  std::string dir = x && *x ? std::string(x) : join_path(home_dir(), ".config");
+  return join_path(join_path(dir, "autostart"), "bicho.desktop");
+}
+}  // namespace
+
+bool autostart_enabled() { return file_info(autostart_file()).exists; }
+
+bool set_autostart(bool on) {
+  std::string f = autostart_file();
+  if (!on) return !file_info(f).exists || remove_file(f);
+  if (!make_dirs(path_parent(f))) return false;
+  std::string exe = join_path(exe_dir(), "bicho");
+  return write_file_atomic(f, "[Desktop Entry]\nType=Application\nName=El Bicho Musical\nExec=\"" + exe +
+                                  "\"\nX-GNOME-Autostart-enabled=true\n");
+}
