@@ -18,6 +18,7 @@ os.makedirs(OUT, exist_ok=True)
 # Íconos usados (nombre -> codepoint), ver assets/fonts/MaterialSymbolsOutlined.codepoints
 ICONS = {
     "add": 0xE145,
+    "arrow_forward": 0xE5C8,
     "album": 0xE019,
     "check": 0xE668,
     "close": 0xE5CD,
@@ -27,6 +28,7 @@ ICONS = {
     "edit": 0xF097,
     "expand_less": 0xE5CE,
     "expand_more": 0xE5CF,
+    "more_vert": 0xE5D4,
     "pause": 0xE034,
     "play_arrow": 0xE037,
     "push_pin": 0xF10D,
@@ -45,7 +47,7 @@ ICONS = {
 # En el mock los íconos heredan el peso del texto (la fuente es variable): los botones de la barra
 # (text-title-md, 600) y el "+" de "nuevo chat" (font-bold, 700) salen más gruesos.
 ICONS_HEAVY = {
-    600: ["play_arrow", "pause", "skip_next", "skip_previous", "volume_up", "volume_off"],
+    600: ["play_arrow", "pause", "skip_next", "skip_previous", "volume_up", "volume_off", "arrow_forward"],
     700: ["add"],
 }
 
@@ -70,26 +72,17 @@ def icons_font():
         print(name, os.path.getsize(dst), "bytes")
 
 
-# DM Sans: el navegador usa la fuente variable con tamaño óptico automático (opsz = font-size).
-# stb_truetype no maneja fuentes variables, así que se genera una instancia estática por token.
-DMSANS = [  # (tamaño = opsz, peso)
-    (12, 400),  # body-sm
-    (12, 500),  # body-sm medium (chat o pantalla activa)
-    (12, 700),  # body-sm en negrita ("nuevo chat")
-    (14, 400),  # body-md
-    (14, 700),  # body-md en negrita (markup **...** en las respuestas)
-    (16, 400),  # body-lg
-    (16, 700),  # body-lg en negrita
-    (18, 700),  # title-lg
-]
+# Nunito: la fuente variable no tiene tamaño óptico, solo peso. stb_truetype no maneja fuentes variables,
+# así que se genera una instancia estática por peso (cada una sirve para todos los tamaños).
+NUNITO = [400, 600, 800]  # texto, semibold (lo activo, lo que suena) y extrabold (títulos, negritas, botones)
 
 
-def dmsans():
-    src = os.path.join(FONTS, "DMSans-Variable.ttf")
-    for size, wght in DMSANS:
+def nunito():
+    src = os.path.join(FONTS, "Nunito-Variable.ttf")
+    for wght in NUNITO:
         font = TTFont(src)
-        inst = instancer.instantiateVariableFont(font, {"opsz": size, "wght": wght})
-        dst = os.path.join(OUT, "DMSans-%d-%d.ttf" % (size, wght))
+        inst = instancer.instantiateVariableFont(font, {"wght": wght})
+        dst = os.path.join(OUT, "Nunito-%d.ttf" % wght)
         inst.save(dst)
         print(os.path.basename(dst), os.path.getsize(dst), "bytes")
 
@@ -106,6 +99,10 @@ def logo():
     # resolución), y todos en BMP: XP no sabe leer íconos guardados como PNG (eso es de Vista en adelante).
     write_ico(img, os.path.join(OUT, "bicho.ico"), (16, 20, 24, 32, 40, 48, 64, 96, 128, 256))
     print("bicho.ico")
+    # La carita del bicho al lado de las respuestas (32 px en un círculo de 40): se guarda a 64, para
+    # achicarla bien.
+    img.resize((64, 64), Image.LANCZOS).save(os.path.join(OUT, "bicho-64.png"), optimize=True)
+    print("bicho-64.png")
 
 
 def write_ico(img, path, sizes):
@@ -146,5 +143,5 @@ def write_ico(img, path, sizes):
 
 if __name__ == "__main__":
     icons_font()
-    dmsans()
+    nunito()
     logo()

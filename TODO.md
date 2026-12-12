@@ -6,7 +6,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 
 - [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli probar` con cada modelo antes de recomendar uno. Primera pasada, un solo pedido: [bicho/modelos-nvidia.md](bicho/modelos-nvidia.md) (9 de 32 sirven).
 - [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
-- [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual.
+- [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual. Con el look nuevo cambiaron de lugar los botones: revisar las coordenadas de los clics.
 - [ ] **Hablarle al bicho con el micrófono** ("¡dame metalcore!"):
   1. Botón de micrófono al lado del campo de texto (y una tecla): hablás y corta solo tras 1-2 s de silencio.
   2. Mientras grabás, baja el volumen de la música (si no, el micrófono escucha a la banda) y después lo devuelve.
@@ -17,6 +17,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
 - [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
 
+- [x] Look nuevo (los mocks de `bicho/mockups`): un solo tema oscuro con acento amarillo #FFE600, Nunito + IBM Plex Mono, barra de título de Windows oscura. Globos para tus mensajes, la cara del bicho en las respuestas, la lista en una tarjeta con el tema que suena en amarillo, botón amarillo de enviar, menú ⋮ por chat (pinnear, renombrar, borrar). Se fueron el tema claro, F12 y DM Sans/Space Mono. Goldens: `tests/golden/{chat,selector,escanear,ajustes}.png`.
 - [x] El modelo puede pasarle a play la consulta en vez de copiar los números de los temas: "dame todo el metal" bajó de 4 minutos a 40 segundos con Ultra.
 - [x] El pie de cada respuesta va en dos líneas: arriba modelo y hora; abajo "15 s en responder", tok/s y tokens.
 - [x] Chats: con el mouse encima aparecen fijar, renombrar y borrar. Los fijados van arriba con un alfiler; renombrar es en el mismo renglón (Enter o un clic en cualquier otro lado guarda, Esc no); borrar pregunta "¿borrar? sí / no".
@@ -93,4 +94,4 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
   - [ ] Editor de texto en pedazos (en 16 bits ningún bloque pasa de 64 KB).
   - [ ] Decidir cómo habla con el LLM (Winsock 1.1, sin HTTPS práctico: proxy en la red local o LLM local por HTTP).
   - [ ] Open Watcom en Docker y una VM con Windows 3.11 para probar.
-- [ ] (Opcional) Achicar los .exe: `-Os` y `--gc-sections`, una sola DM Sans, el ícono de 256 en PNG. De 5,4 MB a unos 2,5-3 MB.
+- [ ] (Opcional) Achicar los .exe: `-Os` y `--gc-sections`, menos pesos de Nunito, el ícono de 256 en PNG. De 5,4 MB a unos 2,5-3 MB.

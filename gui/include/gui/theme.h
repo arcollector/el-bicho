@@ -22,6 +22,10 @@ struct Theme {
   Color bar_fg;
   Color bar_line;
   Color disc_line;   // borde del CD de la barra
+  Color accent_bg;   // fondo de lo resaltado en acento (el tema que suena, la opción elegida)
+  Color accent_fg;   // texto sobre accent_bg
+  Color on_accent;   // texto e íconos sobre el acento lleno (botones)
+  Color raised;      // cajas sobre el fondo: burbujas, el campo del chat
   uint8_t text_lut[256];  // corrección de cobertura del texto ("gamma"), distinta en claro y oscuro
 };
 

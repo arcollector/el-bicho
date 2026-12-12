@@ -38,7 +38,10 @@ class Parser {
     auto flush = [&]() {
       if (buf.empty()) return;
       const TextStyle& ts = state.bold ? st_.bold : st_.normal;
-      out_.append(buf, ts, state.link >= 0 ? InkRole::Accent : state.role, state.link);
+      InkRole role = state.link >= 0 ? InkRole::Accent
+                     : state.bold && st_.bold_accent && state.role == st_.role ? InkRole::Accent
+                                                                           : state.role;
+      out_.append(buf, ts, role, state.link);
       buf.clear();
     };
     while (i < s.size()) {

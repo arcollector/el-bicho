@@ -1,6 +1,5 @@
 #pragma once
-// La paleta del bicho (crema y marrón), clara y oscura: los valores de los roles de gui/theme.h.
+// La paleta del bicho (oscura, con el acento amarillo): los valores de los roles de gui/theme.h.
 #include "gui/theme.h"
 
-const Theme& theme_light();
-const Theme& theme_dark();
+const Theme& theme_bicho();

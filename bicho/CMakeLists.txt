@@ -16,19 +16,15 @@ endif()
 
 # --- Assets embebidos -------------------------------------------------------
 set(EMBED_FILES
-  assets/gen/DMSans-12-400.ttf
-  assets/gen/DMSans-12-500.ttf
-  assets/gen/DMSans-12-700.ttf
-  assets/gen/DMSans-14-400.ttf
-  assets/gen/DMSans-14-700.ttf
-  assets/gen/DMSans-16-400.ttf
-  assets/gen/DMSans-16-700.ttf
-  assets/gen/DMSans-18-700.ttf
-  assets/fonts/SpaceMono-Regular.ttf
-  assets/fonts/SpaceMono-Bold.ttf
+  assets/gen/Nunito-400.ttf
+  assets/gen/Nunito-600.ttf
+  assets/gen/Nunito-800.ttf
+  assets/fonts/IBMPlexMono-Regular.ttf
+  assets/fonts/IBMPlexMono-Medium.ttf
   assets/gen/icons.ttf
   assets/gen/icons-600.ttf
   assets/gen/icons-700.ttf
+  assets/gen/bicho-64.png
   assets/cacert.pem
 )
 set(EMBED_DEPS "")

@@ -22,7 +22,6 @@ enum PlayerKind { PLAYER_WINAMP = 0, PLAYER_AUDACIOUS = 1 };
 //   [llm] modelo = ollama:qwen3-4b:latest   (o nvidia:meta/..., deepseek:..., google:..., openai:..., openrouter:...; vacío = automático)
 // Los bicho.ini viejos ([llm] modo / host / key) se leen y se pasan al formato nuevo al guardar.
 struct Config {
-  bool dark = false;
   int scan_mode = 1;            // 0 = todo el hdd, 1 = la carpeta de "folder:"
   std::string folder;           // última carpeta escaneada a mano
   int player = 0;               // PlayerKind

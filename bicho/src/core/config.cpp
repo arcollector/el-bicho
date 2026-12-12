@@ -71,7 +71,6 @@ bool Config::load(const std::string& path) {
   if (!file_info(path).exists) return true;
   if (!read_file(path, text, 1 << 20)) return false;
   ini_.parse(text);
-  dark = ini_.get("general", "tema") == "oscuro";
   scan_mode = ini_.get("general", "escanear") == "todo" ? 0 : 1;
   folder = ini_.get("general", "folder");
   std::string p = ini_.get("reproductor", "usar");
@@ -118,7 +117,6 @@ bool Config::load(const std::string& path) {
 
 bool Config::save() const {
   if (path_.empty()) return false;
-  ini_.set("general", "tema", dark ? "oscuro" : "claro");
   ini_.set("general", "escanear", scan_mode == 0 ? "todo" : "folder");
   ini_.set("general", "folder", folder);
   ini_.set("reproductor", "usar", player == PLAYER_WINAMP ? "winamp" : "audacious");

@@ -48,6 +48,18 @@ class Canvas {
   void draw_disc(const Image& img, float cx, float cy, float angle, float opacity = 1.0f);
   // Anillo entre los radios r_in y r_out (r_in = 0: círculo lleno), con antialiasing.
   void fill_ring(float cx, float cy, float r_in, float r_out, Color c, float opacity = 1.0f);
+  // Rectángulo con las esquinas redondeadas, con antialiasing. Radios: arriba a la izquierda, arriba a la
+  // derecha, abajo a la derecha y abajo a la izquierda.
+  void fill_round_rect(const Rect& r, float tl, float tr, float br, float bl, Color c, float opacity = 1.0f);
+  void fill_round_rect(const Rect& r, float radius, Color c, float opacity = 1.0f) {
+    fill_round_rect(r, radius, radius, radius, radius, c, opacity);
+  }
+  // Solo el borde (de `width` px, por dentro), con las mismas esquinas.
+  void stroke_round_rect(const Rect& r, float tl, float tr, float br, float bl, Color c, float width = 1.0f,
+                         float opacity = 1.0f);
+  void stroke_round_rect(const Rect& r, float radius, Color c, float width = 1.0f, float opacity = 1.0f) {
+    stroke_round_rect(r, radius, radius, radius, radius, c, width, opacity);
+  }
 
  private:
   int w_ = 0, h_ = 0;

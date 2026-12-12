@@ -55,6 +55,7 @@ void demo_fill(AppData& d, const Ui& ui) {
                        "04 Nothing Left \xE2\x80\x94 As I Lay Dying 03:43",
                        "05 The Sound of Truth \xE2\x80\x94 As I Lay Dying 04:20"});
   // En el mock la hora es fija (en el programa es "hace 3 minutos"): va entera en meta, sin time.
+  t0.play = {{"D:\\Flac_Under\\As I Lay Dying\\01 94 Hours.flac", "As I Lay Dying - 94 Hours", 191}};
   t0.meta = "ollama \xC2\xB7 qwen3 4B \xC2\xB7 23:41";
   t0.tokens = 824;
   t0.tokens_in = 15240;
@@ -111,7 +112,7 @@ void demo_fill(AppData& d, const Ui& ui) {
 
 // Campos con los valores del mock. Se llama aparte porque necesita los estilos de Ui.
 void ui_fields_init(AppData& d, const Ui& ui) {
-  field(d.prompt, ui.body_lg, "", true);
+  field(d.prompt, ui.body_md, "", true);
   d.prompt.placeholder = "pedile algo al bicho...";
   field(d.folder, ui.mono_md, "");
   field(d.player_path, ui.mono_sm, "");
@@ -168,6 +169,7 @@ static void demo_fields(AppData& d, const Ui& ui) {
   d.now.time = "02:14";
   d.now.cover = ui.cover42;
   d.now.playing = true;
+  d.now.file = "D:\\Flac_Under\\As I Lay Dying\\01 94 Hours.flac";  // se resalta en la lista del chat
   d.now.volume = 70;
 
   // El escaneo a mitad de camino, como en el mock.

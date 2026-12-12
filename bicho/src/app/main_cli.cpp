@@ -1,6 +1,6 @@
 // bicho-cli(.exe): herramientas de consola para desarrollar.
 //   bicho-cli --version
-//   bicho-cli render-mock chat[0-3]|selector|escanear|ajustes claro|oscuro salida.png [ancho alto]
+//   bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto]
 #include <sqlite3.h>
 #include <zlib.h>
 
@@ -46,7 +46,7 @@ int usage() {
   std::fprintf(stderr,
                "uso:\n"
                "  bicho-cli --version\n"
-               "  bicho-cli render-mock chat[0-3]|selector|escanear|ajustes claro|oscuro salida.png [ancho alto]\n"
+               "  bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (motor de texto, editor, selección)\n"
                "  bicho-cli bench         (chat de 300 mensajes)\n"
@@ -834,7 +834,7 @@ int selftest() {
   markup_append(rt, "hola **negrita** `mono` [link](bicho:x) {acento|verde} https://a.com/b. fin **sin cerrar", ms);
   expect(rt.text == "hola negrita mono link verde https://a.com/b. fin **sin cerrar", "markup texto", rt.text);
   expect(rt.links.size() == 2 && rt.links[0] == "bicho:x" && rt.links[1] == "https://a.com/b", "markup links");
-  expect(rt.run_at(5).style.font == &ui.dm_14_bold, "markup negrita");
+  expect(rt.run_at(5).style.font == &ui.sans_800, "markup negrita");
   expect(rt.run_at(13).style.font == &ui.mono, "markup mono");
   expect(rt.run_at(18).link == 0 && rt.run_at(18).role == InkRole::Accent, "markup link");
   expect(rt.run_at(23).role == InkRole::Accent && rt.run_at(23).link < 0, "markup color");
@@ -858,7 +858,7 @@ int selftest() {
   expect(L.lines.size() > 3, "layout parte palabra larga");
   RichText e;
   L = layout_rich(e, ui.body_md, 100);
-  expect(L.lines.size() == 1 && L.height == 21, "layout vacío");
+  expect(L.lines.size() == 1 && L.height == ui.body_md.line_height, "layout vacío");
 
   // Editor.
   TextEdit t;
@@ -993,11 +993,11 @@ int bench() {
 }
 
 int render_mock(int argc, char** argv) {
-  if (argc < 5) return usage();
+  if (argc < 4) return usage();
   UiState st;
   font_system_fallback(false);  // el dibujo no depende de las fuentes de la máquina
   st.focus = Z_NONE;  // sin caret, como el mock
-  std::string screen = argv[2], theme = argv[3];
+  std::string screen = argv[2];
   bool menu = screen == "selector";  // el chat con el menú de modelos abierto
   if (menu) {
     st.screen = Screen::Chat;
@@ -1007,12 +1007,9 @@ int render_mock(int argc, char** argv) {
   } else if (screen == "escanear") st.screen = Screen::Scan;
   else if (screen == "ajustes") st.screen = Screen::Settings;
   else return usage();
-  if (theme == "claro") st.dark = false;
-  else if (theme == "oscuro") st.dark = true;
-  else return usage();
-  int w = argc >= 7 ? std::atoi(argv[5]) : 1000;
-  int h = argc >= 7 ? std::atoi(argv[6]) : 700;
-  const char* out = argv[4];
+  int w = argc >= 6 ? std::atoi(argv[4]) : 1000;
+  int h = argc >= 6 ? std::atoi(argv[5]) : 700;
+  const char* out = argv[3];
 
   Ui ui;
   if (!ui.init()) {

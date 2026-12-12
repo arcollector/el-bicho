@@ -144,9 +144,9 @@ class App : public WindowHandler {
 
   const Canvas& on_paint(int w, int h) override {
     if (canvas_.width() != w || canvas_.height() != h) canvas_.resize(w, h);
-    if (state_.dark != native_dark_) {  // la barra de título del sistema sigue al tema
-      native_dark_ = state_.dark;
-      window_set_dark(native_dark_);
+    if (!native_dark_) {  // la barra de título del sistema, oscura como el bicho
+      native_dark_ = true;
+      window_set_dark(true);
     }
     ui_.draw(canvas_, state_, data_);
     dump_zones();
@@ -444,6 +444,14 @@ class App : public WindowHandler {
   }
 
   void click(int z) {
+    // El menú ⋮ de un chat se cierra con cualquier clic que no sea en él (el ⋮ mismo lo abre y lo cierra).
+    if (data_.chat_menu >= 0 && z != Z_CHAT_MENU && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) data_.chat_menu = -1;
+    if (z == Z_CHAT_MENU) return;
+    if (z == Z_SEND) {
+      send_prompt();
+      window_invalidate();
+      return;
+    }
     // "¿borrar? sí / no": cualquier otro clic lo deja como estaba.
     if (data_.confirm_delete >= 0 && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) data_.confirm_delete = -1;
     if (z >= Z_CHAT_ACT && z < Z_MSG_ACT) {
@@ -539,7 +547,6 @@ class App : public WindowHandler {
           // Jellyfin / Navidrome / Plex vienen más adelante: por ahora solo carpetas.
           if (opt == 1) data_.settings_err[SS_ROOTS] = "jellyfin / navidrome / plex: m\xC3\xA1s adelante";
           break;
-        case MG_THEME: set_dark(opt == 1); break;
         case MG_AUTOSTART:
           if (demo_) data_.autostart = opt;
           else if (set_autostart(opt == 1)) data_.autostart = autostart_enabled() ? 1 : 0;
@@ -559,6 +566,11 @@ class App : public WindowHandler {
       for (int k = 0; k < (int)data_.chats.size(); ++k)
         if (data_.chats[k].uid == active_uid) state_.active_chat = k;
     };
+    if (a == CHAT_MENU) {
+      data_.chat_menu = data_.chat_menu == i ? -1 : i;
+      return;
+    }
+    data_.chat_menu = -1;
     if (a != CHAT_RENAME && state_.focus == Z_FIELD_CHAT) set_focus(Z_NONE);
     switch (a) {
       case CHAT_PIN: {
@@ -661,10 +673,6 @@ class App : public WindowHandler {
 
   void key(const WinEvent& e) {
     bool ctrl = e.mods & KMOD_CTRL;
-    if (e.key == KEY_F12) {
-      set_dark(!state_.dark);
-      return;
-    }
     wake_caret();
 
     // Menú de modelos abierto: flechas, Enter y Esc son de él; cualquier otra tecla lo cierra.
@@ -681,6 +689,12 @@ class App : public WindowHandler {
       if (e.key == KEY_ESC) return;
     }
 
+    // Esc cierra el menú ⋮ de un chat.
+    if (e.key == KEY_ESC && data_.chat_menu >= 0) {
+      data_.chat_menu = -1;
+      window_invalidate();
+      return;
+    }
     // Esc cierra el panel de la banda.
     if (e.key == KEY_ESC && (data_.band.open || data_.album.open)) {
       data_.band.open = false;
@@ -1819,7 +1833,6 @@ class App : public WindowHandler {
   // --- Configuración ------------------------------------------------------------
 
   void load_config_into_ui() {
-    state_.dark = cfg_.dark;
     data_.scan_mode = cfg_.scan_mode;
     data_.player = cfg_.player;
     data_.folder.placeholder = home_dir();
@@ -1949,12 +1962,6 @@ class App : public WindowHandler {
     cfg_.player = data_.player = opt;
     data_.player_path.set_text(cfg_.player_path[opt]);
     save_config();
-  }
-
-  void set_dark(bool dark) {
-    state_.dark = cfg_.dark = dark;
-    save_config();
-    window_invalidate();
   }
 
   // Avisos cortos al lado del título de cada sección de ajustes. "No responde" del LLM es de la fase 5.
@@ -2225,6 +2232,7 @@ class App : public WindowHandler {
     NowView old = v;
     v.title.clear();
     v.time.clear();
+    v.file.clear();
     now_desc_.clear();
     now_track_ = -1;
     if (np.running && (!np.file.empty() || !np.title.empty())) {
@@ -2254,6 +2262,7 @@ class App : public WindowHandler {
       }
       shown_file_ = np.file;
       if (np.pos_s >= 0) v.time = format_time(np.pos_s);
+      v.file = np.file;
     } else {
       v.cover = Image();
       shown_file_.clear();

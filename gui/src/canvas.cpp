@@ -153,3 +153,61 @@ void Canvas::draw_image(const Image& img, int x, int y, int radius, float opacit
     }
   }
 }
+
+namespace {
+// Cuánto del píxel (px, py) (su centro) cae adentro del rectángulo [x0, x1) x [y0, y1) con esas esquinas.
+float round_cover(float px, float py, float x0, float y0, float x1, float y1, const float rad[4]) {
+  if (px < x0 || px > x1 || py < y0 || py > y1) return 0;
+  // La esquina en la que cae, si cae en una: su radio y el centro del arco.
+  float r = 0, cx = 0, cy = 0;
+  if (px < x0 + rad[0] && py < y0 + rad[0]) r = rad[0], cx = x0 + r, cy = y0 + r;
+  else if (px > x1 - rad[1] && py < y0 + rad[1]) r = rad[1], cx = x1 - r, cy = y0 + r;
+  else if (px > x1 - rad[2] && py > y1 - rad[2]) r = rad[2], cx = x1 - r, cy = y1 - r;
+  else if (px < x0 + rad[3] && py > y1 - rad[3]) r = rad[3], cx = x0 + r, cy = y1 - r;
+  float edge = std::min(std::min(px - x0, x1 - px), std::min(py - y0, y1 - py)) + 0.5f;
+  float cover = std::clamp(edge, 0.0f, 1.0f);
+  if (r > 0) {
+    float dx = px - cx, dy = py - cy;
+    cover = std::min(cover, std::clamp(r - std::sqrt(dx * dx + dy * dy) + 0.5f, 0.0f, 1.0f));
+  }
+  return cover;
+}
+}  // namespace
+
+void Canvas::fill_round_rect(const Rect& r, float tl, float tr, float br, float bl, Color c, float opacity) {
+  Rect d = r.intersect(clip());
+  if (d.w <= 0 || d.h <= 0) return;
+  float half = std::min(r.w, r.h) / 2.0f;
+  const float rad[4] = {std::min(tl, half), std::min(tr, half), std::min(br, half), std::min(bl, half)};
+  float op = std::clamp(opacity, 0.0f, 1.0f);
+  for (int yy = d.y; yy < d.bottom(); ++yy) {
+    uint32_t* row = &px_[(size_t)yy * w_];
+    for (int xx = d.x; xx < d.right(); ++xx) {
+      float a = round_cover(xx + 0.5f, yy + 0.5f, (float)r.x, (float)r.y, (float)r.right(), (float)r.bottom(), rad) * op;
+      if (a <= 0) continue;
+      row[xx] = a >= 1 ? (c & 0xFFFFFF) : mix(row[xx], c, (unsigned)std::lround(a * 256));
+    }
+  }
+}
+
+void Canvas::stroke_round_rect(const Rect& r, float tl, float tr, float br, float bl, Color c, float width,
+                               float opacity) {
+  Rect d = r.intersect(clip());
+  if (d.w <= 0 || d.h <= 0) return;
+  float half = std::min(r.w, r.h) / 2.0f;
+  const float out[4] = {std::min(tl, half), std::min(tr, half), std::min(br, half), std::min(bl, half)};
+  float in[4];
+  for (int i = 0; i < 4; ++i) in[i] = std::max(0.0f, out[i] - width);
+  float op = std::clamp(opacity, 0.0f, 1.0f);
+  for (int yy = d.y; yy < d.bottom(); ++yy) {
+    uint32_t* row = &px_[(size_t)yy * w_];
+    for (int xx = d.x; xx < d.right(); ++xx) {
+      float px = xx + 0.5f, py = yy + 0.5f;
+      float a = round_cover(px, py, (float)r.x, (float)r.y, (float)r.right(), (float)r.bottom(), out) -
+                round_cover(px, py, r.x + width, r.y + width, r.right() - width, r.bottom() - width, in);
+      a *= op;
+      if (a <= 0) continue;
+      row[xx] = a >= 1 ? (c & 0xFFFFFF) : mix(row[xx], c, (unsigned)std::lround(a * 256));
+    }
+  }
+}

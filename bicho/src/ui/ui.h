@@ -33,6 +33,8 @@ enum ZoneId {
   Z_SETTINGS_VIEW, // el contenido de ajustes (rueda)
   Z_SCAN_GO,       // "✓ escaneado ⟳" a la derecha del folder: escanear (de nuevo)
   Z_TAG_GO,        // "etiquetar ⟳" en la sección de las bandas: arrancar el etiquetado
+  Z_SEND,          // el botón amarillo de mandar, al lado del campo del chat
+  Z_CHAT_MENU,     // el menú ⋮ de un chat (fondo: los clics no pasan a lo de abajo)
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -79,10 +81,10 @@ enum ZoneId {
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
 };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_THEME, MG_AUTOSTART };
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART };
 
 // Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
-enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_ACTIONS };
+enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_MENU, CHAT_ACTIONS };
 
 inline bool is_field_zone(int z) { return z >= Z_PROMPT && z <= Z_FIELD_LAST; }
 
@@ -116,6 +118,7 @@ struct ScanView {
 struct NowView {
   std::string title;   // "Artista — Tema", como dicen los tags; vacío = nada sonando
   std::string time;    // "02:14"
+  std::string file;    // el archivo que suena (se resalta en las listas del chat)
   Image cover;         // 42x42 (se dibuja como CD), o vacía si el disco no tiene tapa
   bool playing = false;  // el CD gira solo mientras suena
   float angle = 0;       // giro del CD, en radianes
@@ -123,7 +126,7 @@ struct NowView {
   double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
 };
 
-enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_THEME, SS_AUTOSTART, SS_COUNT };
+enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_COUNT };
 
 // El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA, DEEPSEEK) como un <optgroup>.
 struct ModelItem {
@@ -205,6 +208,7 @@ struct AppData {
       openrouter_key, openrouter_add;
   int renaming = -1;        // el chat que se está renombrando en la columna (-1: ninguno)
   int confirm_delete = -1;  // el chat que pide "¿borrar? sí / no"
+  int chat_menu = -1;       // el chat con el menú ⋮ abierto (fijar / renombrar / borrar)
   std::string prompt_note;  // arriba a la derecha del prompt: "editando el pedido · esc cancela"
   int scan_mode = 1, player = 0, source = 0;
   int autostart = 0;  // 1: arranca al prender la compu
@@ -233,7 +237,6 @@ struct AppData {
 // Estado de la ventana que afecta cómo se dibuja.
 struct UiState {
   Screen screen = Screen::Chat;
-  bool dark = false;
   int hover = Z_NONE;     // zona bajo el mouse
   int active_chat = 0;
   int focus = Z_PROMPT;   // campo con el teclado, o Z_CONVO, o Z_NONE
@@ -245,7 +248,7 @@ class Ui {
  public:
   bool init();
 
-  const Theme& theme(const UiState& s) const { return s.dark ? theme_dark() : theme_light(); }
+  const Theme& theme(const UiState&) const { return theme_bicho(); }
 
   // Dibuja la ventana entera en `cv` según `s` y recalcula las zonas.
   void draw(Canvas& cv, const UiState& s, AppData& data);
@@ -256,13 +259,14 @@ class Ui {
   const std::vector<Zone>& zones() const { return zones_.all(); }
 
 
-  // DM Sans: una instancia por token, con el tamaño óptico de ese tamaño (como el navegador).
-  Font dm_12, dm_12_medium, dm_12_bold, dm_14, dm_14_bold, dm_16, dm_16_bold, dm_18_bold, mono, mono_bold, icons, icons_600, icons_700;
+  // Nunito (400, 600 y 800: una instancia por peso) e IBM Plex Mono (400 y 500).
+  Font sans, sans_600, sans_800, mono, mono_medium, icons, icons_600, icons_700;
   TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_sm_bold, mono_md,
       icon_14, icon_12, icon_15,
       icon_15_semibold,  // botones de la barra (text-title-md: peso 600)
       icon_14_bold;      // "+" de "nuevo chat" (font-bold)
   Image cover42;  // tapa de mentira (demo y discos sin tapa)
+  Image avatar;   // la carita del bicho al lado de las respuestas (32 px)
 
   // Usado por las pantallas mientras dibujan.
   void add_zone(const Rect& r, int id) { zones_.add(r, id); }

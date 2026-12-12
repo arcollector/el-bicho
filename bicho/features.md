@@ -107,13 +107,12 @@ Se configuran en Ajustes, y en el chat se cambia de modelo con un menú:
 - **Reproductor:** Winamp o Audacious, con la ruta del programa.
 - **Cerebro:** la URL de Ollama, y la clave y los modelos de cada proveedor.
 - **Fuente:** las carpetas de tu música.
-- **Tema:** claro u oscuro.
 - **Arrancar al prender la compu:** sí o no.
 
 ## La ventana
 
-- Paleta **crema y marrón**, en tema claro y oscuro.
-- **Chats en la columna izquierda:** el más nuevo arriba. Con el mouse encima, **fijar** (alfiler), **renombrar** o **borrar**.
+- **Un solo look oscuro** con acento amarillo: letra Nunito y los datos en IBM Plex Mono. La barra de título de Windows queda oscura. Tu mensaje va en un globo a la derecha; las respuestas, con la cara del bicho; el tema que suena se resalta en amarillo en la lista.
+- **Chats en la columna izquierda:** el más nuevo arriba. Con el botón ⋮ de cada chat, **pinnear** (alfiler), **renombrar** o **borrar**.
 - **Scroll con la rueda y barras finas** en el chat, la columna de chats y Ajustes.
 - **Texto como en un editor de verdad:**
   - seleccionar con el mouse, también a lo largo de varios mensajes;

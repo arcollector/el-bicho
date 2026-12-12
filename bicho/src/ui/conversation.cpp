@@ -117,9 +117,17 @@ std::string time_ago(int64_t t, int64_t now) {
 namespace {
 
 constexpr float MD = 16, XL = 32, SM = 8, XS = 4;
-constexpr float kTrackLine = 20;  // mono-sm (16) + gap-1 (4) entre temas
 constexpr float kModesH = 16;
 constexpr float kWheelStep = 48;  // píxeles por muesca de la rueda
+// Medidas del mock (mockups/el_bicho_dj_cola_winamp.html).
+constexpr float kAvatar = 40;                     // la carita del bicho: w-10 h-10, redonda
+constexpr float kIndent = kAvatar + MD;           // las respuestas, a la derecha de la carita (gap-md)
+constexpr float kBubbleMax = 512;                 // tu mensaje: max-w-lg
+constexpr float kBubblePadX = 16, kBubblePadY = 10;  // px-4 py-2.5
+constexpr float kCardPad = 12;                    // la tarjeta de los temas: p-3
+constexpr float kRowPadX = 8;                     // cada tema: px-2
+constexpr float kRowPitch = 26;                   // cada tema: 22 de alto (py-0.5 y el resaltado py-1) + gap 4
+constexpr float kRowBox = 22;
 
 // Separación entre un mensaje y el siguiente (sacada del mock).
 float gap_between(const Message& a, const Message& b) {
@@ -153,53 +161,81 @@ void Conversation::clear() {
   dirty_ = true;
 }
 
+void Conversation::set_now(const std::string& file) {
+  if (file == now_) return;
+  now_ = file;
+  // Las listas se vuelven a armar: el tema que suena va en otro color.
+  for (Message& m : msgs)
+    if (m.kind == Message::Tracks) m.rich.clear();
+  dirty_ = true;
+}
+
 void Conversation::layout(const Ui& ui, float width) {
   if (!dirty_ && width == width_) return;
   bool stick = at_bottom() || scroll >= 1e8f;
   width_ = width;
   dirty_ = false;
 
-  MarkupStyles bicho{ui.body_md, ui.body_md_bold, ui.mono_md, InkRole::Text2};
-  float user_w = std::min(width, 65 * ch_width(ui.body_lg));  // max-w-prose
-  float bicho_w = std::min(width, 65 * ch_width(ui.body_md));
-  float mark_w = text_width(ui.mono_sm, ">") + SM;
+  // Lo del bicho en gris, con las negritas en amarillo (font-extrabold text-primary del mock).
+  MarkupStyles bicho{ui.body_md, ui.body_md_bold, ui.mono_md, InkRole::Text2, true};
+  float body_w = std::max(80.0f, width - kIndent);
+  float user_max = std::min(kBubbleMax, width) - 2 * (kBubblePadX + 1);
+  float bicho_w = std::min(body_w, 65 * ch_width(ui.body_md));  // max-w-prose
   TextStyle track = ui.mono_sm;
-  track.line_height = kTrackLine;
+  track.line_height = kRowPitch;
 
   float y = 0;
+  bool answer_starts = true;  // lo que viene es la primera parte de una respuesta
   for (size_t i = 0; i < msgs.size(); ++i) {
     Message& m = msgs[i];
     if (m.rich.chars == 0 || m.rich.text.empty()) {
       m.rich.clear();
       switch (m.kind) {
         case Message::User:
-          m.rich.append(m.src, ui.body_lg, InkRole::Text);
+          m.rich.append(m.src, ui.body_md, InkRole::Text);
           break;
         case Message::Bicho:
           markup_append(m.rich, m.src, bicho);
           break;
         case Message::Tracks:
           for (size_t k = 0; k < m.tracks.size(); ++k) {
-            m.rich.append(m.tracks[k], track, InkRole::Text);
-            if (k + 1 < m.tracks.size()) m.rich.append("\n", track, InkRole::Text);
+            bool now = !now_.empty() && k < m.play.size() && m.play[k].path == now_;
+            InkRole role = now ? InkRole::Accent : InkRole::Text2;
+            m.rich.append(m.tracks[k], track, role);
+            if (k + 1 < m.tracks.size()) m.rich.append("\n", track, role);
           }
           break;
       }
     }
+    m.avatar = m.kind != Message::User && answer_starts;
+    answer_starts = m.kind == Message::User;
     switch (m.kind) {
       case Message::User:
-        m.lay = layout_rich(m.rich, ui.body_lg, user_w, mark_w);
-        m.text_h = m.h = m.lay.height;
+        // Burbuja a la derecha, del ancho del texto (hasta max-w-lg), con borde de 1.
+        m.lay = layout_rich(m.rich, ui.body_md, user_max);
+        m.box_w = std::ceil(std::min(user_max, m.lay.width)) + 2 * (kBubblePadX + 1);
+        m.tx = width - m.box_w + 1 + kBubblePadX;
+        m.ty = 1 + kBubblePadY;
+        m.text_h = m.h = m.lay.height + 2 * (kBubblePadY + 1);
         break;
       case Message::Bicho:
         m.lay = layout_rich(m.rich, ui.body_md, bicho_w);
+        m.tx = kIndent;
+        m.ty = 0;
         m.text_h = m.h = m.lay.height;
         break;
-      case Message::Tracks:
-        m.lay = layout_rich(m.rich, track, width);
-        m.text_h = m.lay.height - (kTrackLine - 16);  // la última línea no lleva el gap de abajo
-        m.h = m.text_h + MD + kModesH;
+      case Message::Tracks: {
+        // Tarjeta con borde (p-3) y cada tema en un renglón de 22, separados por 4.
+        float inner = 1 + kCardPad + kRowPadX;
+        m.lay = layout_rich(m.rich, track, std::max(40.0f, body_w - 2 * inner));
+        m.box_w = body_w;
+        m.tx = kIndent + inner;
+        m.ty = 1 + kCardPad - (kRowPitch - kRowBox) / 2;
+        float card_h = 2 * (1 + kCardPad) + m.lay.height - (kRowPitch - kRowBox);
+        m.text_h = card_h;
+        m.h = card_h + MD + kModesH;
         break;
+      }
     }
     // Modelo y hora, debajo de la última parte de cada respuesta (gap-md después de los modos,
     // gap-xs pegado al texto).
@@ -211,6 +247,7 @@ void Conversation::layout(const Ui& ui, float width) {
       // Segunda línea: cuánto tardó, tok/s y tokens.
       if (m.total_ms > 0 || !tok_rate(m.tokens, m.gen_ms).empty()) m.h += kFootLine2 + 16;
     }
+    if (m.avatar) m.h = std::max(m.h, kAvatar);
     if (i > 0) y += gap_between(msgs[i - 1], m);
     m.y = y;
     y += m.h;
@@ -248,12 +285,6 @@ void Conversation::scroll_to_bottom() {
 
 // --- Hit-test y selección --------------------------------------------------------
 
-namespace {
-// Las listas de temas se dibujan 2 px más arriba: el interlineado de 20 centra el texto,
-// pero en el mock cada tema es una línea de 16 con 4 de separación debajo.
-float text_dy(const Message& m) { return m.kind == Message::Tracks ? -(kTrackLine - 16) / 2 : 0; }
-}  // namespace
-
 ConvoPos Conversation::hit(float x, float y) const {
   float cy = y + scroll;
   if (msgs.empty()) return {};
@@ -266,7 +297,7 @@ ConvoPos Conversation::hit(float x, float y) const {
     }
     if (cy < m.y + m.h) {
       if (cy >= m.y + m.text_h) return {k, m.lay.chars()};  // fila de modos
-      return {k, m.lay.hit(x, cy - m.y - text_dy(m))};
+      return {k, m.lay.hit(x - m.tx, cy - m.y - m.ty)};
     }
   }
   return {(int)msgs.size() - 1, msgs.back().lay.chars()};
@@ -277,7 +308,7 @@ std::string Conversation::link_at(float x, float y, int* msg, int* link) const {
   for (int k = 0; k < (int)msgs.size(); ++k) {
     const Message& m = msgs[k];
     if (cy < m.y || cy >= m.y + m.text_h || m.rich.links.empty()) continue;
-    int ch = m.lay.char_at(x, cy - m.y - text_dy(m));
+    int ch = m.lay.char_at(x - m.tx, cy - m.y - m.ty);
     if (ch < 0) return {};
     int l = m.rich.run_at(ch).link;
     if (l < 0) return {};
@@ -291,7 +322,7 @@ std::string Conversation::link_at(float x, float y, int* msg, int* link) const {
 bool Conversation::text_at(float x, float y) const {
   float cy = y + scroll;
   for (const Message& m : msgs)
-    if (cy >= m.y && cy < m.y + m.text_h) return x >= 0 && x < m.lay.max_w;
+    if (cy >= m.y && cy < m.y + m.text_h) return x >= m.tx && x < m.tx + m.lay.max_w;
   return false;
 }
 
@@ -372,24 +403,50 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
     }
     if (k == hover_msg) d.hover_link = hover_link;
 
-    if (m.kind == Message::User) {
-      // ">" en mono, gris, sobre la línea base de la primera línea.
-      draw_text(cv, ui.mono_sm, x, top + m.lay.lines[0].baseline, ">", Ink{th.text2, 1.0f, th.text_lut});
+    if (m.avatar) {
+      // La carita del bicho en un círculo (bg-surface-container-high, p-1).
+      float cx = x + kAvatar / 2, cy = top + kAvatar / 2;
+      cv.fill_ring(cx, cy, 0, kAvatar / 2, th.raised);
+      if (!ui.avatar.empty())
+        cv.draw_image(ui.avatar, (int)std::round(cx - ui.avatar.w / 2.0f), (int)std::round(cy - ui.avatar.h / 2.0f));
     }
-    draw_rich(cv, m.rich, m.lay, x, top + text_dy(m), d);
+    if (m.kind == Message::User) {
+      // Tu mensaje: burbuja a la derecha, redondeada salvo la esquina de abajo a la derecha (rounded-br-sm).
+      Rect box{(int)std::round(x + width_ - m.box_w), (int)std::round(top), (int)m.box_w, (int)std::round(m.text_h)};
+      cv.fill_round_rect(box, 16, 16, 4, 16, th.raised);
+      cv.stroke_round_rect(box, 16, 16, 4, 16, th.line);
+    } else if (m.kind == Message::Tracks) {
+      // La tarjeta (rounded-lg, borde) y, detrás del tema que suena, el resaltado: fondo amarillo oscuro,
+      // raya amarilla a la izquierda y redondeado a la derecha.
+      Rect card{(int)std::round(x + kIndent), (int)std::round(top), (int)m.box_w, (int)std::round(m.text_h)};
+      cv.fill_round_rect(card, 12, th.sidebar);
+      cv.stroke_round_rect(card, 12, th.line);
+      int track = 0;
+      for (const RichLayout::Line& ln : m.lay.lines) {
+        bool now = !now_.empty() && track < (int)m.play.size() && m.play[track].path == now_;
+        if (now) {
+          float ry = top + m.ty + ln.top + (ln.height - kRowBox) / 2;
+          Rect row{card.x + 1 + (int)kCardPad, (int)std::round(ry), card.w - 2 * (1 + (int)kCardPad), (int)kRowBox};
+          cv.fill_round_rect(row, 0, 4, 4, 0, th.accent_bg);
+          cv.fill_rect(Rect{row.x, row.y, 2, row.h}, th.accent);
+        }
+        if (ln.last > ln.first && m.lay.cps[ln.last - 1] == '\n') ++track;
+      }
+    }
+    draw_rich(cv, m.rich, m.lay, x + m.tx, top + m.ty, d);
 
     if (m.kind == Message::Tracks) {
       float my = top + m.text_h + MD;
       float bl = std::round(baseline_for(ui.mono_sm, my));
       Gui g{cv, th, ui.zones_, hover_zone};
-      g.modes(ui.mono_sm, x, bl, {kModes[0], kModes[1]}, m.mode, false, zone_base + 2 * k);
+      g.modes(ui.mono_sm, x + kIndent, bl, {kModes[0], kModes[1]}, m.mode, false, zone_base + 2 * k);
     }
     if (m.foot_y >= 0) {
       // Copiar · editar el pedido · borrar, después "ollama · qwen3 4B · hace un instante"; abajo, alineado
       // con el modelo, "⏱ 15 s en responder  ⏲ 48 tok/s  ◎ 824 tokens". Líneas de 16, en gris (los íconos
       // se oscurecen con el mouse).
       float fy = top + m.foot_y;
-      float fx = x;
+      float fx = x + kIndent;  // debajo de la respuesta, a la derecha de la carita
       // Los íconos van centrados con el medio de las cifras del texto (no con la caja de la línea: así
       // quedan a la altura de lo que se lee).
       float bl = std::round(baseline_for(ui.mono_sm, fy));
@@ -431,7 +488,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
         for (size_t s = 0; s < stats.size(); ++s) w += (s ? kFootStatGap : 0) + 12 + XS + text_width(ui.mono_sm, stats[s].second);
         return w;
       };
-      while (stats.size() > 1 && stats_w() > width_) stats.pop_back();
+      while (stats.size() > 1 && stats_w() > width_ - kIndent) stats.pop_back();
       fx = right - stats_w();
       for (size_t s = 0; s < stats.size(); ++s) {
         if (s) fx += kFootStatGap;

@@ -16,7 +16,9 @@ namespace {
 constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, ICON_CHECK = 0xE668,
                    ICON_SKIP_NEXT = 0xE044, ICON_SKIP_PREV = 0xE045,
                    ICON_VOLUME_UP = 0xE050, ICON_VOLUME_OFF = 0xE04F,
-                   ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE;
+                   ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE,
+                   ICON_MORE_VERT = 0xE5D4, ICON_ARROW_FORWARD = 0xE5C8, ICON_PIN = 0xF10D, ICON_EDIT = 0xF097,
+                   ICON_DELETE = 0xE92E;
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
@@ -53,23 +55,23 @@ struct Painter : Gui {
     int cy = y0 + (kBarH - kRow) / 2;
 
     // Derecha de todo: raya, parlante y la barra de volumen (72 de largo, perilla de 12).
-    constexpr int kSlider = 72, kKnob = 6;
+    constexpr int kSlider = 80, kKnob = 6;  // w-20, la perilla en amarillo (accent-primary)
     const NowView& now = d.now;
     {
       bool known = now.volume >= 0;
       float op = known ? 1.0f : 0.5f;
       int sx = right - kKnob - kSlider;
       int ix = sx - kKnob - SM - (4 + 15 + 4);
-      cv.fill_rect(Rect{ix - LG, cy + 6, 1, kRow - 12}, th.bar_fg, 0.5f);
+      cv.fill_rect(Rect{ix - LG, cy + 6, 1, kRow - 12}, th.line);
       Rect ir{ix, cy, 4 + 15 + 4, kRow};
-      icon_centered(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir, th.bar_fg,
-                    st.hover == Z_VOL_ICON && known ? 0.75f : op);
+      icon_centered(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir,
+                    st.hover == Z_VOL_ICON && known ? th.accent : th.text2, op);
       ui.add_zone(ir, Z_VOL_ICON);
       float p = known ? now.volume / 100.0f : 0;
       int ty = cy + kRow / 2 - 1;
-      cv.fill_rect(Rect{sx, ty, kSlider, 2}, th.bar_fg, 0.35f * op);
-      cv.fill_rect(Rect{sx, ty, (int)std::round(kSlider * p), 2}, th.bar_fg, op);
-      if (known) cv.fill_ring(sx + kSlider * p, cy + kRow / 2.0f, 0, (float)kKnob, th.bar_fg);
+      cv.fill_round_rect(Rect{sx, ty - 1, kSlider, 4}, 2, th.line, op);
+      if (p > 0) cv.fill_round_rect(Rect{sx, ty - 1, std::max(4, (int)std::round(kSlider * p)), 4}, 2, th.accent, op);
+      if (known) cv.fill_ring(sx + kSlider * p, cy + kRow / 2.0f, 0, (float)kKnob, th.accent);
       ui.add_zone(Rect{sx - kKnob, cy, kSlider + 2 * kKnob, kRow}, Z_VOLUME);
       right = ix - LG - 1 - LG;
     }
@@ -80,9 +82,12 @@ struct Painter : Gui {
     const Btn btns[4] = {{ICON_SKIP_PREV, Z_PREV}, {ICON_PLAY, Z_PLAY}, {ICON_PAUSE, Z_PAUSE}, {ICON_SKIP_NEXT, Z_NEXT}};
     int bx = right - 4 * bw - 3 * XS;
     int left_max = bx - MD;
+    // Lo que se puede hacer ahora va en amarillo: pausa mientras suena, play si no.
+    int primary = now.playing ? Z_PAUSE : Z_PLAY;
     for (const Btn& b : btns) {
       Rect r{bx, cy, bw, kRow};
-      icon_centered(b.icon, ui.icon_15_semibold, r, th.bar_fg, st.hover == b.zone ? 0.75f : 1.0f);
+      Color c = b.zone == primary || st.hover == b.zone ? th.accent : th.text2;
+      icon_centered(b.icon, ui.icon_15_semibold, r, c, st.hover == b.zone && b.zone == primary ? 0.8f : 1.0f);
       ui.add_zone(r, b.zone);
       bx += bw + XS;
     }
@@ -92,7 +97,7 @@ struct Painter : Gui {
       float sw = text_width(ui.mono_sm, d.scan.bar);
       int sx = (int)std::round(left_max - sw);
       bool hot = st.hover == Z_SCAN_STATUS;
-      text(ui.mono_sm, (float)sx, cy + (kRow - 16) / 2.0f, d.scan.bar, th.bar_fg, hot ? 1.0f : 0.75f);
+      text(ui.mono_sm, (float)sx, cy + (kRow - 16) / 2.0f, d.scan.bar, hot ? th.accent : th.text2);
       ui.add_zone(Rect{sx, cy, (int)std::ceil(sw), kRow}, Z_SCAN_STATUS);
       left_max = sx - LG;
     }
@@ -105,13 +110,14 @@ struct Painter : Gui {
     cv.draw_disc(cover, dcx, dcy, now.angle);
     cv.fill_ring(dcx, dcy, kDisc / 2.0f - 1, kDisc / 2.0f, th.disc_line);
     cv.fill_ring(dcx, dcy, 0, 5, th.bar_bg);
-    cv.fill_ring(dcx, dcy, 4, 5, th.disc_line);
+    cv.fill_ring(dcx, dcy, 4, 5, th.line);
     float lx = x + kDisc + MD;
     bool idle = now.title.empty();
     const std::string& label = idle ? std::string("nada sonando") : now.title;
     float tw = now.time.empty() ? 0 : text_width(ui.mono_sm, now.time) + MD;
     float avail = left_max - lx - tw, ty = cy + (kRow - 18) / 2.0f;
-    float full = text_width(ui.body_sm, label);
+    const TextStyle& ts = ui.body_sm_medium;  // font-semibold
+    float full = text_width(ts, label);
     // Si no entra, mientras suena: quieto (con "…") un rato, después se corre a la izquierda hasta que
     // la copia que viene atrás llega al principio, y otra vez.
     constexpr double kWaitMs = 2500, kPxPerMs = 0.03;
@@ -121,58 +127,95 @@ struct Painter : Gui {
     if (!idle && now.playing && full > avail && avail > 0 && t >= kWaitMs) {
       float off = (float)((t - kWaitMs) * kPxPerMs);
       cv.push_clip(Rect{(int)lx, cy, (int)avail, kRow});
-      text(ui.body_sm, std::round(lx - off), ty, label, th.bar_fg);
-      text(ui.body_sm, std::round(lx - off + full + kGap), ty, label, th.bar_fg);
+      text(ts, std::round(lx - off), ty, label, th.text);
+      text(ts, std::round(lx - off + full + kGap), ty, label, th.text);
       cv.pop_clip();
       lx += avail + MD;
     } else {
-      std::string title = ellipsize(ui.body_sm, label, avail);
-      lx += text(ui.body_sm, lx, ty, title, th.bar_fg, idle ? 0.75f : 1.0f) + MD;
+      std::string title = ellipsize(ts, label, avail);
+      lx += text(ts, lx, ty, title, idle ? th.text2 : th.text) + MD;
     }
-    if (!now.time.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, now.time, th.bar_fg, 0.75f);
+    if (!now.time.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, now.time, th.text2);
   }
 
-  // Un chat de la columna. Con el mouse encima: fijar, renombrar y borrar a la derecha. Fijado: un
-  // alfiler. Renombrando: el campo. Borrando: "¿borrar? sí  no".
+  // Un chat de la columna (mockups: py-1.5, pl-2.5). El activo: fondo, raya amarilla a la izquierda y
+  // semibold. Fijado: alfiler amarillo antes del título. A la derecha, ⋮ abre el menú (fijar, renombrar,
+  // borrar). Renombrando: el campo. Borrando: "¿borrar? sí  no".
   void chat_row(int i, int x, float y, int w) {
-    constexpr uint32_t ICON_PIN = 0xF10D, ICON_EDIT = 0xF097, ICON_DELETE = 0xE92E;
-    constexpr int kSlot = 14 + XS;
+    constexpr int kH = 30, kPadL = 10, kDots = 21;
     const ChatData& c = d.chats[i];
     int act = Z_CHAT_ACT + CHAT_ACTIONS * i;
     bool active = st.screen == Screen::Chat && st.active_chat == i;
+    bool hot = st.hover == Z_CHAT_ROW + i || (st.hover >= act && st.hover < act + CHAT_ACTIONS);
+    Rect row{x, (int)y, w, kH};
+    if (active) {
+      cv.fill_round_rect(row, 0, 8, 8, 0, th.hover);
+      cv.fill_rect(Rect{x, (int)y, 2, kH}, th.accent);
+    } else if (hot || d.chat_menu == i) {
+      cv.fill_round_rect(row, 0, 8, 8, 0, th.hover, 0.5f);
+    }
+    ui.add_zone(row, Z_CHAT_ROW + i);
     const TextStyle& s = active ? ui.body_sm_medium : ui.body_sm;
-    ui.add_zone(Rect{x, (int)y, w, 26}, Z_CHAT_ROW + i);
+    float tx = (float)(x + kPadL), ty = y + (kH - 18) / 2.0f;
     if (d.renaming == i) {
-      field(Z_FIELD_CHAT, (float)x, y + XS, (float)w);
+      field(Z_FIELD_CHAT, tx, ty, (float)(w - kPadL - SM));
       return;
     }
     if (d.confirm_delete == i) {
-      float tx = x + text(s, (float)x, y + XS, "\xC2\xBF" "borrar?", th.text);
+      tx += text(s, tx, ty, "\xC2\xBF" "borrar?", th.text);
       tx += SM;
       int z_yes = act + CHAT_DELETE_YES, z_no = act + CHAT_DELETE_NO;
-      float yw = text(ui.body_sm_bold, tx, y + XS, "s\xC3\xAD", th.error, st.hover == z_yes ? 0.75f : 1.0f);
-      ui.add_zone(Rect{(int)tx - 2, (int)y, (int)yw + 4, 26}, z_yes);
+      float yw = text(ui.body_sm_bold, tx, ty, "s\xC3\xAD", th.error, st.hover == z_yes ? 0.75f : 1.0f);
+      ui.add_zone(Rect{(int)tx - 2, (int)y, (int)yw + 4, kH}, z_yes);
       tx += yw + SM;
-      float nw = text(s, tx, y + XS, "no", st.hover == z_no ? th.text : th.text2);
-      ui.add_zone(Rect{(int)tx - 2, (int)y, (int)nw + 4, 26}, z_no);
+      float nw = text(s, tx, ty, "no", st.hover == z_no ? th.text : th.text2);
+      ui.add_zone(Rect{(int)tx - 2, (int)y, (int)nw + 4, kH}, z_no);
       return;
     }
-    bool hot = st.hover == Z_CHAT_ROW + i || (st.hover >= act && st.hover < act + CHAT_ACTIONS);
-    int icons = hot ? 3 : c.pinned ? 1 : 0;
-    int text_w = w - icons * kSlot;
-    text(s, (float)x, y + XS, ellipsize(s, c.title, (float)text_w), (active || hot) ? th.text : th.text2);
-    float iy = y + (26 - 14) / 2.0f;
-    if (!hot) {
-      if (c.pinned) icon(ICON_PIN, ui.icon_14, (float)(x + w - 14), iy, th.text2);
-      return;
+    if (c.pinned) {
+      icon(ICON_PIN, ui.icon_14, tx - 1, y + (kH - 14) / 2.0f, th.accent);
+      tx += 13 + XS;
     }
-    const uint32_t cps[3] = {ICON_PIN, ICON_EDIT, ICON_DELETE};
-    for (int a = 0; a < 3; ++a) {
-      int ix = x + w - (3 - a) * kSlot + XS;
-      int z = act + a;
-      Color col = st.hover == z ? th.text : (a == CHAT_PIN && c.pinned) ? th.accent : th.text2;
-      icon(cps[a], ui.icon_14, (float)ix, iy, col);
-      ui.add_zone(Rect{ix - 2, (int)y, 14 + 4, 26}, z);
+    // ⋮ (p-1 mr-1): amarillo con el mouse encima o con el menú abierto.
+    Rect dots{x + w - XS - kDots, (int)y + (kH - kDots) / 2, kDots, kDots};
+    int zd = act + CHAT_MENU;
+    bool dots_on = st.hover == zd || d.chat_menu == i;
+    icon_centered(ICON_MORE_VERT, ui.icon_14, dots, dots_on ? th.accent : th.text2);
+    float tw = dots.x - SM - tx;
+    text(s, tx, ty, ellipsize(s, c.title, tw), (active || hot) ? th.text : th.text2);
+    ui.add_zone(dots, zd);
+  }
+
+  // El menú ⋮ de un chat, debajo de su fila (o arriba, si no entra): fijar, renombrar y borrar.
+  void chat_menu(int i, int row_right, float row_y, float row_h) {
+    constexpr int kW = 144, kItem = 30, kPadY = 4;
+    const ChatData& c = d.chats[i];
+    int h = 2 * kPadY + 3 * kItem + 2;
+    int top = (int)std::round(row_y + row_h + XS);
+    if (top + h > cv.height() - SM) top = (int)std::round(row_y - XS - h);
+    Rect box{row_right - kW, top, kW, h};
+    // Sombra (shadow-2xl), apenas: el fondo es casi negro.
+    cv.fill_round_rect(Rect{box.x - 2, box.y + 2, box.w + 4, box.h + 6}, 18, 0x000000, 0.35f);
+    cv.fill_round_rect(box, 16, th.sidebar);
+    cv.stroke_round_rect(box, 16, th.line);
+    ui.add_zone(box, Z_CHAT_MENU);
+    struct Item { uint32_t icon; const char* label; int action; };
+    const Item items[3] = {{ICON_PIN, c.pinned ? "Despinnear" : "Pinnear", CHAT_PIN},
+                           {ICON_EDIT, "Renombrar", CHAT_RENAME},
+                           {ICON_DELETE, "Borrar", CHAT_DELETE}};
+    int act = Z_CHAT_ACT + CHAT_ACTIONS * i;
+    float y = (float)(box.y + 1 + kPadY);
+    for (const Item& it : items) {
+      int z = act + it.action;
+      bool hot = st.hover == z;
+      Rect r{box.x + 1, (int)y, box.w - 2, kItem};
+      if (hot) cv.fill_rect(r, th.hover);
+      bool del = it.action == CHAT_DELETE;
+      Color ic = hot && del ? th.error : it.action == CHAT_PIN && c.pinned ? th.accent : th.text2;
+      icon(it.icon, ui.icon_14, (float)(r.x + 12), y + (kItem - 14) / 2.0f, ic);
+      text(ui.body_sm, (float)(r.x + 12 + 13 + SM), y + (kItem - 18) / 2.0f, it.label, hot && del ? th.error : th.text);
+      ui.add_zone(r, z);
+      y += kItem;
     }
   }
 
@@ -480,43 +523,52 @@ struct Painter : Gui {
     vline(kSidebarW - 1, y0, H - y0, th.line);
     int x = MD, w = kSidebarW - 1 - 2 * MD;
 
-    // "+ nuevo chat": ícono de 14 (body-md, en una línea de 18), gap 4, texto body-sm en negrita.
+    // "+ nuevo chat": botón amarillo lleno (rounded-lg, px-3 py-2), el "+" y el texto centrados.
     float y = y0 + MD;
-    bool hot = st.hover == Z_NEW_CHAT;
-    Color nc = hot ? th.accent : th.text;
-    icon(ICON_ADD, ui.icon_14_bold, x, y + 2, nc);
-    float nw = 14 + XS + text(ui.body_sm_bold, x + 14 + XS, y, "nuevo chat", nc);
-    ui.add_zone(Rect{x, (int)y, (int)std::ceil(nw), 18}, Z_NEW_CHAT);
-    y += 18 + LG;
+    {
+      constexpr int kH = 34;
+      Rect nb{x, (int)y, w, kH};
+      bool hot = st.hover == Z_NEW_CHAT;
+      cv.fill_round_rect(nb, 12, th.accent, hot ? 0.9f : 1.0f);
+      float cw = 14 + XS + text_width(ui.body_sm_bold, "nuevo chat");
+      float cx = std::round(x + (w - cw) / 2);
+      icon(ICON_ADD, ui.icon_14_bold, cx, y + (kH - 14) / 2.0f, th.on_accent);
+      text(ui.body_sm_bold, cx + 14 + XS, y + (kH - 18) / 2.0f, "nuevo chat", th.on_accent);
+      ui.add_zone(nb, Z_NEW_CHAT);
+      y += kH + LG;
+    }
 
-    // Abajo: "escanear hdd" y "ajustes", con línea arriba.
-    int by = H - MD - (26 + XS + 26);
+    // Abajo: "escanear hdd" y "ajustes" (py-1.5, gap-xs), con raya arriba (pt-md).
+    constexpr int kItem = 30;
+    int by = H - MD - (kItem + XS + kItem);
     int list_bottom = by - MD - 1 - MD;
 
     // "CHATS" (mayúsculas, tracking-wider, pb-1 y raya abajo, mb-1) + lista (los que entran)
-    tracked(ui.mono_sm, x, y, "CHATS", 0.05f * 11, th.text2);
+    tracked(ui.mono_sm, x, y, "CHATS", 0.05f * 12, th.text2);
     y += 16 + XS;
     hline(x, (int)y, w, th.line);
     y += 1 + XS + XS;
     // Los que no entran se ven con la rueda (la zona de la lista va primero, debajo de las filas).
     Rect lr{0, (int)y, kSidebarW - 1, std::max(0, list_bottom - (int)y)};
-    constexpr float kRow = 26 + XS;
+    constexpr float kRow = 30 + XS;
     float content = d.chats.empty() ? 0 : d.chats.size() * kRow - XS;
     if (d.chats_reveal >= 0) {  // un chat nuevo: que quede a la vista
       float top = d.chats_reveal * kRow;
       if (top < d.chats_scroll) d.chats_scroll = top;
-      if (top + 26 > d.chats_scroll + lr.h) d.chats_scroll = top + 26 - lr.h;
+      if (top + 30 > d.chats_scroll + lr.h) d.chats_scroll = top + 30 - lr.h;
       d.chats_reveal = -1;
     }
     d.chats_scroll = std::clamp(d.chats_scroll, 0.0f, std::max(0.0f, content - lr.h));
     ui.add_zone(lr, Z_CHAT_LIST);
     size_t first_zone = ui.zones_.size();
     cv.push_clip(lr);
+    float menu_y = -1;
     for (int i = 0; i < (int)d.chats.size(); ++i) {
       float ry = lr.y + i * kRow - d.chats_scroll;
-      if (ry + 26 <= lr.y) continue;
+      if (ry + 30 <= lr.y) continue;
       if (ry >= lr.y + lr.h) break;
       chat_row(i, x, std::round(ry), w);
+      if (i == d.chat_menu) menu_y = std::round(ry);
     }
     cv.pop_clip();
     ui.zones_.clip(first_zone, lr);
@@ -528,11 +580,19 @@ struct Painter : Gui {
     for (const Item& it : items) {
       bool active = st.screen == it.screen;
       bool h = st.hover == it.id;
+      Rect r{x, by, w, kItem};
+      if (active) {
+        cv.fill_round_rect(r, 0, 8, 8, 0, th.hover);
+        cv.fill_rect(Rect{x, by, 2, kItem}, th.accent);
+      }
       const TextStyle& s = active ? ui.body_sm_medium : ui.body_sm;
-      text(s, x, by + XS, it.label, (active || h) ? th.text : th.text2);
-      ui.add_zone(Rect{x, by, w, 26}, it.id);
-      by += 26 + XS;
+      text(s, x + 10, by + (kItem - 18) / 2.0f, it.label, (active || h) ? th.text : th.text2);
+      ui.add_zone(r, it.id);
+      by += kItem + XS;
     }
+
+    // El menú ⋮ abierto, encima de todo lo de la columna.
+    if (d.chat_menu >= 0 && d.chat_menu < (int)d.chats.size() && menu_y >= 0) chat_menu(d.chat_menu, x + w, menu_y, 30);
   }
 
   // Caja del contenido principal: max-w-2xl centrada, px-8 py-8.
@@ -551,61 +611,72 @@ struct Painter : Gui {
     Rect m = main_box();
     float x = m.x, w = m.w;
 
-    // Abajo de todo: raya, "> pedile algo al bicho..." (crece hacia arriba hasta 6 líneas) y, a la
-    // derecha, el selector de modelo ("qwen3 4B ⌄").
+    // Abajo de todo, la caja del pedido (rounded-2xl, borde, py-2 pr-2 pl-4): el campo (crece hacia
+    // arriba hasta 6 líneas), el modelo en una pastilla ("qwen3 4B ⌄") y el botón amarillo de mandar.
     ModelPicker& mp = d.models;
     std::string label = mp.label.empty() ? std::string("sin llm") : mp.label;
     float label_w = text_width(ui.mono_sm, label);
-    float pick_w = label_w + 6 + 12;  // gap-1.5 + ícono body-sm
-    float gx = text_width(ui.mono_md, ">");
-    float ex = x + gx + SM;
-    float fw = x + w - pick_w - MD - ex;
+    constexpr float kSend = 36, kPillH = 28;
+    float pill_w = std::ceil(10 + label_w + 6 + 13 + 10);  // px-2.5, gap-1.5, ícono body-sm
+    float fx = x + MD;
+    float fw = x + w - SM - kSend - SM - pill_w - SM - fx;
     d.prompt.set_width(fw);
     float ph = d.prompt.height();
-    float py = m.bottom() - ph;
-    float line_y = py - MD - 1;
-    hline((int)x, (int)line_y, (int)w, th.line);
-    // Editando un pedido: el aviso va sobre la raya, a la derecha.
+    float box_h = std::max(kSend, ph) + 2 * SM + 2;
+    Rect box{(int)x, (int)std::round(m.bottom() - box_h), (int)w, (int)std::round(box_h)};
+    cv.fill_round_rect(box, 16, th.raised);
+    cv.stroke_round_rect(box, 16, th.line);
+    // Editando un pedido: el aviso va sobre la caja, a la derecha.
     // Si no, con un modelo chico, el aviso de que puede contestar cualquier cosa.
-    if (!d.prompt_note.empty()) {
-      float nw = text_width(ui.mono_sm, d.prompt_note);
-      text(ui.mono_sm, x + w - nw, line_y - XS - 16, d.prompt_note, th.accent);
-    } else if (!mp.warn.empty()) {
-      float nw = text_width(ui.mono_sm, mp.warn);
-      text(ui.mono_sm, x + w - nw, line_y - XS - 16, mp.warn, th.accent);
+    const std::string& note = !d.prompt_note.empty() ? d.prompt_note : mp.warn;
+    if (!note.empty()) {
+      float nw = text_width(ui.mono_sm, note);
+      text(ui.mono_sm, x + w - nw, box.y - XS - 16, note, th.accent);
     }
-    text(ui.mono_md, x, py + (24 - 18) / 2.0f, ">", th.text2);
-    field(Z_PROMPT, ex, py, fw);
+    float cy = box.y + box.h / 2.0f;
+    field(Z_PROMPT, fx, std::round(cy - ph / 2), fw);
 
-    float pick_x = x + w - pick_w, pick_y = std::round(py + (ph - 16) / 2);
+    // El botón de mandar (w-9 h-9 rounded-xl, la flecha en on-primary).
+    Rect send{box.right() - 1 - SM - (int)kSend, (int)std::round(cy - kSend / 2), (int)kSend, (int)kSend};
+    bool send_hot = st.hover == Z_SEND;
+    cv.fill_round_rect(send, 12, th.accent, send_hot ? 0.9f : 1.0f);
+    icon_centered(ICON_ARROW_FORWARD, ui.icon_15_semibold, send, th.on_accent);
+    ui.add_zone(send, Z_SEND);
+
+    // La pastilla del modelo (borde, rounded-lg, px-2.5 py-1.5).
+    Rect pill{send.x - SM - (int)pill_w, (int)std::round(cy - kPillH / 2), (int)pill_w, (int)kPillH};
     bool hot = st.hover == Z_MODEL_PICK;
     Color lc = mp.open || hot ? th.text : th.text2;
-    text(ui.mono_sm, pick_x, pick_y, label, lc);
-    icon(mp.open ? ICON_EXPAND_LESS : ICON_EXPAND_MORE, ui.icon_12, pick_x + label_w + 6, pick_y + 2,
-         mp.open ? th.text2 : lc);
-    ui.add_zone(Rect{(int)pick_x - 4, (int)pick_y - 4, (int)std::ceil(pick_w) + 8, 24}, Z_MODEL_PICK);
+    cv.stroke_round_rect(pill, 8, mp.open ? th.accent : th.line);
+    float ly = pill.y + (kPillH - 16) / 2.0f;
+    text(ui.mono_sm, pill.x + 10.0f, ly, label, mp.open ? th.accent : lc);
+    icon(mp.open ? ICON_EXPAND_LESS : ICON_EXPAND_MORE, ui.icon_12, pill.x + 10 + label_w + 6, ly + 2,
+         mp.open ? th.accent : lc);
+    ui.add_zone(pill, Z_MODEL_PICK);
 
     if (st.active_chat >= 0 && st.active_chat < (int)d.chats.size()) {
       Conversation& c = d.chats[st.active_chat].convo;
-      Rect view{(int)x, m.y, (int)w, std::max(0, (int)line_y - SECTION - m.y)};
+      Rect view{(int)x, m.y, (int)w, std::max(0, box.y - SECTION - m.y)};
+      c.set_now(d.now.file);
       c.layout(ui, w);
       c.set_view_height((float)view.h);
       // La zona de la conversación va abajo de las de los modos que dibuja.
       ui.add_zone(view, Z_CONVO);
       c.draw(cv, ui, th, view, st.hover, Z_TRACK_MODES, Z_MSG_ACT);
     }
-    if (mp.open) model_menu(x + w, pick_y, (float)kBarH + MD);
+    if (mp.open) model_menu(x + w, (float)box.y, (float)kBarH + MD);
   }
 
-  // El menú del selector, desplegado hacia arriba del botón (w-56, borde de 1 px).
+  // El menú del selector, desplegado hacia arriba de la caja (w-72, rounded-xl, py-2): los grupos con
+  // "local" o "api" a la derecha, y la opción elegida resaltada en amarillo con su tilde.
   void model_menu(float right, float trigger_top, float top_limit) {
     ModelPicker& mp = d.models;
-    constexpr int kW = 224, kHead = 24, kOpt = 28, kPadY = 6, kSep = 13, kPadX = 12;
+    constexpr int kW = 288, kHead = 24, kOpt = 32, kPadY = 8, kSep = 17, kPadX = 14;
     bool empty = mp.count() == 0;
     float ch = 2 * kPadY;
     for (size_t g = 0; g < mp.groups.size(); ++g) ch += (g ? kSep : 0) + kHead + kOpt * (float)mp.groups[g].items.size();
     if (empty) ch += kOpt;
-    float bottom = trigger_top - SM;
+    float bottom = trigger_top - 12;  // mb-3
     float hgt = std::min(ch + 2, bottom - top_limit);
     if (hgt < kOpt) return;
     Rect box{(int)(right - kW), (int)std::round(bottom - hgt), kW, (int)std::round(hgt)};
@@ -627,14 +698,12 @@ struct Painter : Gui {
       mp.follow = false;
     }
     mp.scroll = std::clamp(mp.scroll, 0.0f, std::max(0.0f, ch + 2 - hgt));
-    cv.fill_rect(box, th.bg);
-    cv.fill_rect(Rect{box.x, box.y, box.w, 1}, th.line);
-    cv.fill_rect(Rect{box.x, box.bottom() - 1, box.w, 1}, th.line);
-    cv.fill_rect(Rect{box.x, box.y, 1, box.h}, th.line);
-    cv.fill_rect(Rect{box.right() - 1, box.y, 1, box.h}, th.line);
+    cv.fill_round_rect(Rect{box.x - 2, box.y + 2, box.w + 4, box.h + 6}, 18, 0x000000, 0.35f);  // sombra
+    cv.fill_round_rect(box, 16, th.sidebar);
+    cv.stroke_round_rect(box, 16, th.line);
     ui.add_zone(box, Z_MODEL_MENU);
     Rect inner{box.x + 1, box.y + 1, box.w - 2, box.h - 2};
-    cv.push_clip(inner);
+    cv.push_clip(Rect{inner.x, inner.y + 6, inner.w, inner.h - 12});  // que no se salga por las esquinas
     float y = inner.y + kPadY - mp.scroll;
     float lx = inner.x + kPadX, rx = inner.right() - kPadX;
     auto zone = [&](const Rect& r, int id) {  // solo la parte visible del renglón
@@ -642,28 +711,49 @@ struct Painter : Gui {
       if (bot > top) ui.add_zone(Rect{r.x, top, r.w, bot - top}, id);
     };
     if (empty) {
-      text(ui.mono_sm, lx, y + 6, "configur\xC3\xA1 un modelo en ajustes", th.text2);
+      text(ui.mono_sm, lx, y + 8, "configur\xC3\xA1 un modelo en ajustes", th.text2);
       zone(Rect{inner.x, (int)y, inner.w, kOpt}, Z_SETTINGS);
     }
     int flat = 0;
     for (size_t g = 0; g < mp.groups.size(); ++g) {
       const ModelGroup& gr = mp.groups[g];
       if (g) {
-        cv.fill_rect(Rect{inner.x, (int)std::round(y + 6), inner.w, 1}, th.line);
+        cv.fill_rect(Rect{inner.x, (int)std::round(y + 8), inner.w, 1}, th.line);  // my-2
         y += kSep;
       }
-      // Título del grupo: mayúsculas con tracking-wider (0.05em).
-      tracked(ui.mono_sm, lx, y + 4, gr.title, 0.05f * 11, th.text2);
+      // Título del grupo: mayúsculas con tracking-wider; a la derecha, "local" o "api".
+      tracked(ui.mono_sm, lx, y + 4, gr.title, 0.05f * 12, th.text2);
+      const char* where = lower_ascii(gr.title) == "ollama" ? "local" : "api";
+      text(ui.mono_sm, rx - text_width(ui.mono_sm, where), y + 4, where, th.text2, 0.75f);
       y += kHead;
       for (const ModelItem& it : gr.items) {
         Rect row{inner.x, (int)std::round(y), inner.w, kOpt};
         bool sel = !it.choice.empty() && it.choice == mp.choice;
         bool hl = !it.choice.empty() && (st.hover == Z_MODEL_OPT + flat || mp.hot == flat);
-        if (sel || hl) cv.fill_rect(row, th.sidebar);
-        Color c = it.choice.empty() ? th.text2 : sel ? th.accent : th.text;
+        if (sel) {
+          cv.fill_rect(row, th.accent_bg);
+          cv.fill_rect(Rect{row.x, row.y, 2, row.h}, th.accent);
+        } else if (hl) {
+          cv.fill_rect(row, th.hover);
+        }
+        float ty = y + (kOpt - 16) / 2.0f;
+        if (sel) icon(ICON_CHECK, ui.icon_14, lx, ty + 1, th.accent);
+        float nx = lx + 13 + SM;
+        Color c = it.choice.empty() ? th.text2 : sel ? th.accent_fg : th.text;
         float sw = it.size.empty() ? 0 : text_width(ui.mono_sm, it.size);
-        text(ui.mono_sm, lx, y + 6, ellipsize(ui.mono_sm, it.name, rx - lx - sw - SM), c);
-        if (sw > 0) text(ui.mono_sm, rx - sw, y + 6, it.size, sel ? th.accent : th.text2);
+        const TextStyle& ns = sel ? ui.mono_sm_bold : ui.mono_sm;
+        text(ns, nx, ty, ellipsize(ns, it.name, rx - nx - sw - SM - (sel ? 12 : 0)), c);
+        if (sw > 0) {
+          if (sel) {
+            // El tamaño elegido, en una pastillita (px-1.5 py-0.5 rounded).
+            Rect tag{(int)std::round(rx - sw - 6), (int)std::round(ty - 2), (int)std::ceil(sw) + 12, 20};
+            tag.x -= 6;
+            cv.fill_round_rect(tag, 4, th.hover);
+            text(ui.mono_sm, tag.x + 6.0f, ty, it.size, th.accent);
+          } else {
+            text(ui.mono_sm, rx - sw, ty, it.size, th.text2);
+          }
+        }
         if (!it.choice.empty()) zone(row, Z_MODEL_OPT + flat);
         y += kOpt;
         ++flat;
@@ -705,8 +795,8 @@ struct Painter : Gui {
     // Título de sección con el porcentaje a la derecha, y la barra de 4.
     auto header = [&](const std::string& t, const std::string& pct) {
       float pw = pct.empty() ? 0 : text_width(ui.mono_sm, pct);
-      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, t, w - pw - (pw > 0 ? MD : 0)), th.text);
-      if (pw > 0) text(ui.mono_sm, x + w - pw, y, pct, th.text);
+      text(ui.mono_sm_bold, x, y, ellipsize(ui.mono_sm_bold, t, w - pw - (pw > 0 ? MD : 0)), th.text);
+      if (pw > 0) text(ui.mono_sm, x + w - pw, y, pct, th.accent);
       y += 16;
     };
     auto bar = [&](float p) {
@@ -726,8 +816,15 @@ struct Painter : Gui {
     float log_top = y;
     for (int i = (int)sv.log.size() - n; i < (int)sv.log.size(); ++i) {
       const ScanLine& l = sv.log[i];
-      Color c = l.kind == ScanLine::Err ? th.error : l.kind == ScanLine::Busy ? th.text : th.text2;
-      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, l.text, w), c);
+      if (l.kind == ScanLine::Busy) {
+        // Lo que está leyendo ahora: resaltado en amarillo (px-2 py-0.5, raya a la izquierda).
+        Rect r{(int)x, (int)y - 2, (int)w, 20};
+        cv.fill_round_rect(r, 0, 4, 4, 0, th.accent_bg);
+        cv.fill_rect(Rect{r.x, r.y, 2, r.h}, th.accent);
+        text(ui.mono_sm, x + SM, y, ellipsize(ui.mono_sm, l.text, w - 2 * SM), th.accent_fg);
+      } else {
+        text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, l.text, w), l.kind == ScanLine::Err ? th.error : th.text2);
+      }
       y += 16 + XS;
     }
     if (!bands) return;
@@ -740,7 +837,7 @@ struct Painter : Gui {
       header(sv.band_title, sv.band_percent);
     } else {
       float go_w = tag_go(x + w, y);
-      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_title, w - go_w - MD), th.text);
+      text(ui.mono_sm_bold, x, y, ellipsize(ui.mono_sm_bold, sv.band_title, w - go_w - MD), th.text);
       y += 16;
     }
     y += SM;
@@ -778,7 +875,7 @@ struct Painter : Gui {
                   MD + prov_h(d.google_models.size()) + MD + prov_h(d.openai_models.size()) + MD +
                   prov_h(d.openrouter_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
-                  LG + 16 + LG + 1 + LG + 16;
+                  LG + 16;
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
     Rect view{kSidebarW, kBarH, cv.width() - kSidebarW, cv.height() - kBarH};
     float max_scroll = std::max(0.0f, total - m.h);
@@ -826,11 +923,11 @@ struct Painter : Gui {
     divider();
 
     // 2. Cerebro: Ollama y los de internet (NVIDIA, DeepSeek, Google, OpenAI, OpenRouter), cada uno con una raya a la izquierda (border-l + pl-gutter-md).
-    header("cerebro (llm)", {}, 0, -1, SS_LLM);
+    header("llm providers", {}, 0, -1, SS_LLM);
     y += MD;
     float bx = x + 1 + MD;
     float top = y;
-    text(ui.mono_sm_bold, bx, y, "ollama", th.text);
+    text(ui.mono_sm, bx, y, "ollama", th.text);
     ollama_status(x + w, y);
     y += 16 + XS;
     row(bx, "url:", Z_FIELD_OLLAMA);
@@ -842,7 +939,7 @@ struct Painter : Gui {
                         int add_zone) {
       int n = (int)models.size();
       float ptop = y;
-      text(ui.mono_sm_bold, bx, y, name, th.text);
+      text(ui.mono_sm, bx, y, name, th.text);
       y += 16 + XS;
       row(bx, "api key:", key_zone);
       y += 2 * XS;
@@ -878,11 +975,7 @@ struct Painter : Gui {
     y += 16;
     divider();
 
-    // 4. Tema (no está en el mock: es de la ventana).
-    header("tema", {"claro", "oscuro"}, st.dark ? 1 : 0, MG_THEME, SS_THEME);
-    divider();
-
-    // 5. Arrancar con el sistema (registro de Windows / autostart de Linux).
+    // 4. Arrancar con el sistema (registro de Windows / autostart de Linux).
     header("arrancar al prender la compu", {"no", "s\xC3\xAD"}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
 
     cv.pop_clip();

@@ -20,7 +20,7 @@ stb_image, stb_image_write, stb_truetype
   https://github.com/nothings/stb
   Dominio público (o licencia MIT, a elección).
 
-DM Sans y Space Mono (fuentes)
+Nunito e IBM Plex Mono (fuentes)
   SIL Open Font License 1.1: https://openfontlicense.org
 
 Material Symbols (íconos)

@@ -11,6 +11,7 @@
 struct MarkupStyles {
   TextStyle normal, bold, mono;
   InkRole role = InkRole::Text;  // color por defecto
+  bool bold_accent = false;      // la negrita va en el color de acento (las respuestas del bicho)
 };
 
 void markup_append(RichText& out, std::string_view src, const MarkupStyles& st);

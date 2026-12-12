@@ -118,7 +118,9 @@ float Gui::action(const TextStyle& label, const TextStyle& icons, float right, f
 }
 
 void Gui::progress(float x, float y, float w, float h, float p) {
-  cv.fill_rect(Rect{(int)x, (int)y, (int)w, (int)h}, th.hover);
+  // Redondeada en las puntas (rounded-full); lo hecho, en acento.
+  float r = h / 2;
+  cv.fill_round_rect(Rect{(int)x, (int)y, (int)w, (int)h}, r, th.hover);
   p = std::min(1.0f, std::max(0.0f, p));
-  if (p > 0) cv.fill_rect(Rect{(int)x, (int)y, std::max(1, (int)std::round(w * p)), (int)h}, th.accent);
+  if (p > 0) cv.fill_round_rect(Rect{(int)x, (int)y, std::max((int)h, (int)std::round(w * p)), (int)h}, r, th.accent);
 }

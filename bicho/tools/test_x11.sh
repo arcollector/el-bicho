@@ -115,13 +115,10 @@ shot 4_escaneo
 check "escaneo desde la ventana" "$($BIN/bicho-cli stats --db $XDG_CONFIG_HOME/bicho/bicho.db | cut -d" " -f1-4)" "6 discos · 18"
 check "raíz guardada en bicho.ini" "$(grep raices $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "raices = /tmp/muestra"
 
-# 7. Ajustes: la raíz aparece sola; el tema oscuro se guarda.
+# 7. Ajustes: la raíz aparece sola.
 mv_to 60 671; xdotool click 1
 sleep 0.3
 shot 5_ajustes
-xdotool key F12
-sleep 0.3
-check "tema guardado" "$(grep tema $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "tema = oscuro"
 
 # 8. Pedir un disco en el chat: va a Audacious y la barra muestra lo que suena; la pausa le llega.
 mv_to 60 254; xdotool click 1

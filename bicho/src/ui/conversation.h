@@ -37,6 +37,9 @@ struct Message {
   float y = 0, h = 0;      // posición dentro del contenido
   float text_h = 0;        // alto del texto (en Tracks, sin la fila de modos)
   float foot_y = -1;       // la línea de modelo y hora, relativa a y (-1 = no lleva)
+  float tx = 0, ty = 0;    // dónde empieza el texto, relativo al borde izquierdo y a y (burbuja, tarjeta, sangría)
+  float box_w = 0;         // User: ancho de la burbuja. Tracks: de la tarjeta
+  bool avatar = false;     // primera parte de una respuesta: lleva la carita del bicho a la izquierda
 };
 
 // "hace 5 segundos", "hace 12 minutos", "hace 3 horas", "ayer 23:41", "hace 3 días", "12 nov", "12 nov 2025".
@@ -70,6 +73,8 @@ class Conversation {
   void clear();
   void remove(int i);        // saca un mensaje (el "pensando…" cuando llega la respuesta)
 
+  // El archivo que suena: su tema se resalta en las listas.
+  void set_now(const std::string& file);
   // Recalcula el corte de línea si cambió el ancho o los mensajes.
   void layout(const Ui& ui, float width);
   float content_height() const { return content_h_; }
@@ -111,4 +116,5 @@ class Conversation {
   float content_h_ = 0, view_h_ = 0;
   int drag_mode_ = 0;
   ConvoPos drag_a_, drag_b_;
+  std::string now_;
 };

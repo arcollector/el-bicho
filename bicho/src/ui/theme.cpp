@@ -8,59 +8,37 @@ void fill_lut(uint8_t* lut, float exponent) {
   for (int i = 0; i < 256; ++i) lut[i] = (uint8_t)std::lround(255.0 * std::pow(i / 255.0, exponent));
 }
 
-// Paleta del mock de escanear (crema y marrón): los nombres de Tailwind van al lado.
-Theme make_light() {
+// El tema del bicho: oscuro, con el acento amarillo (mockups/el_bicho_dj_cola_winamp.html). Al lado, los
+// nombres de Tailwind del mock (dark-...).
+Theme make_bicho() {
   Theme t{};
-  t.name = "claro";
-  t.bg = 0xFFF8F5;         // surface
-  t.sidebar = 0xEDE0D7;    // surface-container-highest
-  t.hover = 0xF3E6DD;      // surface-container-high
-  t.line = 0xD6C3B7;       // outline-variant
-  t.text = 0x201A15;       // on-surface
-  t.text2 = 0x51443B;      // on-surface-variant
-  t.accent = 0x5E340E;     // primary
-  t.close_bg = 0xBA1A1A;
-  t.close_fg = 0xFFFFFF;
-  t.error = 0xBA1A1A;
-  t.selection = 0xFFBE8D;  // on-primary-container
-  t.bar_bg = 0x692B00;     // on-secondary-container: la barra marrón
-  t.bar_fg = 0xFFFFFF;     // on-primary
-  t.bar_line = 0x84746A;   // outline (raya de abajo de la barra)
-  t.disc_line = 0xD6C3B7;  // outline-variant (borde del CD)
-  fill_lut(t.text_lut, 0.80f);  // texto oscuro sobre claro: un poco más grueso, como el navegador en Windows
-  return t;
-}
-
-Theme make_dark() {
-  Theme t{};
-  t.name = "oscuro";
-  t.bg = 0x18120D;         // surface
-  t.sidebar = 0x251E19;    // surface-container
-  t.hover = 0x2F2923;      // surface-container-high
-  t.line = 0x51443B;       // outline-variant
-  t.text = 0xEDE0D7;       // on-surface
-  t.text2 = 0xD6C3B7;      // on-surface-variant
-  t.accent = 0xF9B988;     // primary
+  t.name = "bicho";
+  t.bg = 0x120E0B;          // surface
+  t.sidebar = 0x1B1511;     // surface-container-low: columna, barra y menús
+  t.hover = 0x261D17;       // surface-container-high
+  t.line = 0x3C2E24;        // outline-variant
+  t.text = 0xF7EFE6;        // on-surface
+  t.text2 = 0xB29B88;       // on-surface-variant
+  t.accent = 0xFFE600;      // primary
   t.close_bg = 0xFFB4AB;
   t.close_fg = 0x690004;
-  t.error = 0xFFB4AB;
-  t.selection = 0x7A4B23;  // primary-container
-  t.bar_bg = 0x4D2602;     // on-primary: marrón oscuro
-  t.bar_fg = 0xEDE0D7;
-  t.bar_line = 0x51443B;
-  t.disc_line = 0x9E8E83;  // outline
+  t.error = 0xFFB4AB;       // error
+  t.selection = 0x3A320A;   // secondary-container
+  t.bar_bg = 0x1B1511;      // la barra de reproducción, como la columna
+  t.bar_fg = 0xF7EFE6;
+  t.bar_line = 0x3C2E24;
+  t.disc_line = 0xFFE600;   // el CD lleva borde amarillo
+  t.accent_bg = 0x2D2507;   // primary-container
+  t.accent_fg = 0xFFF380;   // on-primary-container
+  t.on_accent = 0x141002;   // on-primary
+  t.raised = 0x261D17;      // surface-container-high: burbujas, el campo del chat
   fill_lut(t.text_lut, 1.0f);  // texto claro sobre oscuro ya se ve grueso: sin corrección
   return t;
 }
 
 }  // namespace
 
-const Theme& theme_light() {
-  static const Theme t = make_light();
-  return t;
-}
-
-const Theme& theme_dark() {
-  static const Theme t = make_dark();
+const Theme& theme_bicho() {
+  static const Theme t = make_bicho();
   return t;
 }
