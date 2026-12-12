@@ -41,7 +41,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - You are a music assistant, nothing else. If the user asks for something that has nothing to do with music (code, homework, recipes...), don't do it: say so in a friendly, playful way and steer back to their music.
-- When the user says the part that is playing is great, or asks you to remember it, save it with save_moment right away. To go back to a saved moment, find it in moments and play moment:<id>.
+- Whatever the user says about the part that is playing (that it is great, what is playing in it, to remember it) is a moment: save it with save_moment right away, with their words. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them.
 - Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artista/Band) and [Album](bicho:disco/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
 
@@ -355,6 +355,7 @@ struct Tools {
     std::vector<std::string> bad;
     size_t left_out = 0;  // los que no entraron en la lista
     int moment_t = -1, moment_s = -1;  // un momento guardado: su tema y su segundo
+    std::string moment_items;
     auto add = [&](int t) {
       if (!seen_t.insert(t).second) return;
       if (tracks.size() >= kMaxPlay) {
@@ -390,7 +391,10 @@ struct Tools {
         if (t < 0) {
           bad.push_back(it + " (its file is not in the collection)");
         } else {
-          if (moment_t < 0) moment_t = t, moment_s = pos;
+          if (t == moment_t)
+            return "Nothing was played: " + moment_items + " and " + it +
+                   " are moments of the same song, and a song can start at only one second. Ask the user which one, with each one's time and what they said.";
+          if (moment_t < 0) moment_t = t, moment_s = pos, moment_items = it;
           add(t);
         }
       } else {
