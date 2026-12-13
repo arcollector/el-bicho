@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "assets/assets.h"
+#include "core/i18n.h"
 #include "core/strutil.h"
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
@@ -89,15 +90,13 @@ struct Conn {
 
 std::string verify_problem(uint32_t flags) {
   if (flags & (MBEDTLS_X509_BADCERT_EXPIRED | MBEDTLS_X509_BADCERT_FUTURE))
-    return "el certificado del servidor no es v\xC3\xA1lido para la fecha de esta PC: "
-           "revis\xC3\xA1 que el reloj est\xC3\xA9 bien";
+    return ::t("net.cert_date");
   if (flags & MBEDTLS_X509_BADCERT_NOT_TRUSTED)
-    return "no conf\xC3\xADo en el certificado del servidor (falta la CA ra\xC3\xADz): "
-           "actualiz\xC3\xA1 cacert.pem con ca_file= en el ini";
-  if (flags & MBEDTLS_X509_BADCERT_CN_MISMATCH) return "el certificado es de otro servidor";
+    return ::t("net.cert_untrusted");
+  if (flags & MBEDTLS_X509_BADCERT_CN_MISMATCH) return ::t("net.cert_other");
   char buf[512];
   mbedtls_x509_crt_verify_info(buf, sizeof buf, "", flags);
-  return std::string("certificado rechazado: ") + buf;
+  return ::t("net.cert_rejected", {{"error", buf}});
 }
 
 double now_ms() {
@@ -156,7 +155,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   HttpsResult r;
   Url u;
   if (!parse_url(url, u)) {
-    r.error = "URL inv\xC3\xA1lida (tiene que empezar con http:// o https://): " + url;
+    r.error = ::t("net.bad_url", {{"url", url}});
     return r;
   }
   double deadline = now_ms() + opt.timeout_ms;
@@ -169,7 +168,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     static bool psa_ready = false;
     if (!psa_ready) {
       if (psa_crypto_init() != PSA_SUCCESS) {
-        r.error = "no pude iniciar la criptograf\xC3\xAD" "a (psa_crypto_init)";
+        r.error = ::t("net.crypto_init");
         return r;
       }
       psa_ready = true;
@@ -177,7 +176,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     const char* pers = "bicho";
     if ((rc = mbedtls_ctr_drbg_seed(&t.drbg, mbedtls_entropy_func, &t.entropy, (const unsigned char*)pers,
                                     std::strlen(pers))) != 0) {
-      r.error = "sin fuente de aleatoriedad: " + mbed_err(rc);
+      r.error = ::t("net.no_entropy", {{"error", mbed_err(rc)}});
       return r;
     }
     // Certificados raíz.
@@ -188,19 +187,19 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
       rc = a ? mbedtls_x509_crt_parse(&t.ca, a->data, a->size + 1) : -1;  // +1: el embebido termina en '\0'
     }
     if (rc < 0) {
-      r.error = "no pude leer los certificados ra\xC3\xADz: " + mbed_err(rc);
+      r.error = ::t("net.ca_read", {{"error", mbed_err(rc)}});
       return r;
     }
   }
 
   if ((rc = mbedtls_net_connect(&t.net, u.host.c_str(), u.port.c_str(), MBEDTLS_NET_PROTO_TCP)) != 0) {
-    r.error = "no llego a " + u.host + ":" + u.port +
-              (u.tls ? " (\xC2\xBFhay internet?)" : " (¿está prendido?)") + ": " + mbed_err(rc);
+    r.error = ::t(u.tls ? "net.unreachable_internet" : "net.unreachable_local",
+                  {{"host", u.host + ":" + u.port}, {"error", mbed_err(rc)}});
     return r;
   }
   if (cancelled()) {
     r.cancelled = true;
-    r.error = "cortado";
+    r.error = ::t("common.cancelled");
     return r;
   }
 
@@ -213,7 +212,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     mbedtls_ssl_conf_read_timeout(&t.conf, (uint32_t)kSliceMs);
     if ((rc = mbedtls_ssl_setup(&t.ssl, &t.conf)) != 0 ||
         (rc = mbedtls_ssl_set_hostname(&t.ssl, u.host.c_str())) != 0) {
-      r.error = "configuraci\xC3\xB3n TLS: " + mbed_err(rc);
+      r.error = ::t("net.tls_config", {{"error", mbed_err(rc)}});
       return r;
     }
     mbedtls_ssl_set_bio(&t.ssl, &t.net, mbedtls_net_send, mbedtls_net_recv, mbedtls_net_recv_timeout);
@@ -221,7 +220,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
       if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
       if (rc == MBEDTLS_ERR_SSL_TIMEOUT && !cancelled() && now_ms() < deadline) continue;
       uint32_t flags = mbedtls_ssl_get_verify_result(&t.ssl);
-      r.error = (flags && flags != (uint32_t)-1) ? verify_problem(flags) : "fall\xC3\xB3 el saludo TLS: " + mbed_err(rc);
+      r.error = (flags && flags != (uint32_t)-1) ? verify_problem(flags) : ::t("net.handshake", {{"error", mbed_err(rc)}});
       return r;
     }
     r.tls_version = mbedtls_ssl_get_version(&t.ssl);
@@ -243,7 +242,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     rc = t.write((const unsigned char*)req.data() + sent, req.size() - sent);
     if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
     if (rc < 0) {
-      r.error = "no pude mandar el pedido: " + mbed_err(rc);
+      r.error = ::t("net.send", {{"error", mbed_err(rc)}});
       return r;
     }
     sent += (size_t)rc;
@@ -255,12 +254,12 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   for (;;) {
     if (cancelled()) {
       r.cancelled = true;
-      r.error = "cortado";
+      r.error = ::t("common.cancelled");
       return r;
     }
     if (now_ms() > deadline) {
       r.timed_out = true;
-      r.error = "no contest\xC3\xB3 en " + std::to_string(opt.timeout_ms / 1000) + " s";
+      r.error = ::t("net.timeout", {{"s", std::to_string(opt.timeout_ms / 1000)}});
       return r;
     }
     rc = t.read(buf, sizeof buf);
@@ -269,7 +268,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     if (rc == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || rc == 0) break;
     if (rc < 0) {
       if (resp.empty()) {
-        r.error = "no lleg\xC3\xB3 respuesta: " + mbed_err(rc);
+        r.error = ::t("net.no_reply", {{"error", mbed_err(rc)}});
         return r;
       }
       break;  // algunos servidores cortan sin close_notify
@@ -281,7 +280,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
 
   // "HTTP/1.1 401 Unauthorized"
   if (resp.compare(0, 5, "HTTP/") != 0) {
-    r.error = "la respuesta no es HTTP";
+    r.error = ::t("net.not_http");
     return r;
   }
   size_t sp = resp.find(' ');

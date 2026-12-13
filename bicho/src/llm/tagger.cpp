@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 
+#include "core/i18n.h"
 #include "core/json.h"
 #include "core/strutil.h"
 #include "llm/brain.h"
@@ -125,7 +126,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
   std::string err;
   if (!db.open(db_path, &err)) {
     st.phase = TagStatus::Failed;
-    st.error = "no pude abrir el \xC3\xADndice: " + err;
+    st.error = ::t("db.open_failed", {{"error", err}});
     return st;
   }
   // El escáner puede estar escribiendo en el índice a la vez: si está ocupado se reintenta, para no
@@ -136,7 +137,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
       if (cancelled()) return false;
       sleep_ms(500);
     }
-    log("no pude guardar en el \xC3\xADndice: " + db.error());
+    log(::t("db.save_failed", {{"error", db.error()}}));
     return false;
   };
   int all = 0, tagged_before = 0;
@@ -166,8 +167,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
       return st;
     }
     if (!ok) log("discogs: " + derr);  // se sigue con el LLM solo
-    else log("discogs: " + std::to_string(dp.bands) + " bandas buscadas en " + std::to_string(dp.masters) +
-             " discos, " + std::to_string(dp.matched) + " coincidencias");
+    else log(::t("tag.discogs_stats", {{"bands", std::to_string(dp.bands)}, {"masters", std::to_string(dp.masters)}, {"matched", std::to_string(dp.matched)}}));
     db.tag_counts(all, tagged_before);  // las que trajeron datos nuevos vuelven a la cola
     st.total = all;
     st.done = tagged_before;
@@ -212,17 +212,17 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
         if (!r.ok && r.empty) {
           if (b - a > 1) {
             size_t mid = a + (b - a) / 2;
-            log("el LLM contest\xC3\xB3 vac\xC3\xADo: pido de a menos bandas");
+            log(::t("tag.empty_retry"));
             return ask(a, mid, 0) && ask(mid, b, 0);
           }
           if (tries < 1) return ask(a, b, tries + 1);
-          log(todo[a].name + ": el LLM contest\xC3\xB3 vac\xC3\xADo (queda para la pr\xC3\xB3xima)");
+          log(::t("tag.empty_band", {{"band", todo[a].name}}));
           return true;
         }
         if (!r.ok) {
           // Sin LLM no se etiqueta: queda para la próxima (lo de Discogs ya está guardado).
           st.phase = TagStatus::Failed;
-          st.error = "el LLM no contest\xC3\xB3: " + r.error;
+          st.error = ::t("tag.no_answer", {{"error", r.error}});
           log(st.error);
           report();
           return false;
@@ -231,7 +231,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
         for (size_t i = a; i < b; ++i) {
           const TagOutput& t = outs[i - a];
           if (!t.ok) {
-            log(todo[i].name + ": el LLM no la etiquet\xC3\xB3 (queda para la pr\xC3\xB3xima)");
+            log(::t("tag.skipped", {{"band", todo[i].name}}));
             continue;
           }
           save([&] { return db.set_artist_tags(todo[i].id, t.genres, t.country, t.notes); });
@@ -246,7 +246,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
         std::string g = discogs_only(todo[i].discogs);
         if (g.empty()) continue;
         save([&] { return db.set_artist_tags(todo[i].id, g, "", ""); });
-        log(todo[i].name + ": [" + g + "] (solo Discogs)");
+        log(todo[i].name + ": [" + g + "] " + ::t("tag.discogs_only"));
       }
     }
     st.done = base + (int)to;

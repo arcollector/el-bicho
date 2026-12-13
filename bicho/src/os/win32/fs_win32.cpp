@@ -9,6 +9,7 @@
 #include <cstring>
 #include <new>
 
+#include "core/i18n.h"
 #include "os/fs.h"
 #include "os/thread.h"
 #include "os/win32/utf16.h"
@@ -24,12 +25,12 @@ int64_t filetime_to_unix(const FILETIME& ft) {
 std::string win_error(DWORD e) {
   switch (e) {
     case ERROR_FILE_NOT_FOUND:
-    case ERROR_PATH_NOT_FOUND: return "no existe";
-    case ERROR_ACCESS_DENIED: return "sin permiso";
-    case ERROR_NOT_READY: return "la unidad no est\xC3\xA1 lista";
-    case ERROR_DIRECTORY: return "no es una carpeta";
+    case ERROR_PATH_NOT_FOUND: return t("os.not_found");
+    case ERROR_ACCESS_DENIED: return t("os.no_permission");
+    case ERROR_NOT_READY: return t("os.drive_not_ready");
+    case ERROR_DIRECTORY: return t("os.not_folder");
     case ERROR_BAD_NETPATH:
-    case ERROR_NETNAME_DELETED: return "no llego a la red";
+    case ERROR_NETNAME_DELETED: return t("os.no_network");
     default: break;
   }
   char buf[32];

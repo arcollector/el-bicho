@@ -2,12 +2,94 @@
   "_name": "english",
   "_thousands": ",",
   "_decimal": ".",
+  "llm": {
+    "none": "no LLM set up",
+    "no_credit": "{{who}} says you're out of credit ({{status}}): top up on their site",
+    "bad_key": "{{who}}: key rejected ({{status}}): check the key in settings",
+    "ollama_no_model": "Ollama doesn't have the model {{model}}: {{message}}",
+    "unknown_model": "{{who}} doesn't know the model {{model}} (404)",
+    "too_many": "{{who}} says you made too many requests (429): wait a bit",
+    "server_failed": "{{who}} failed ({{status}}): {{message}}",
+    "http_status": "{{who}} answered {{status}}: {{message}}",
+    "no_answer": "{{who}} not answering: {{error}}",
+    "odd_reply": "odd reply from {{url}}",
+    "ollama_empty": "Ollama has no chat model: pull one (ollama pull qwen3:4b)",
+    "not_json": "{{who}} sent something that isn't JSON",
+    "empty": "{{who}} answered empty",
+    "failed": "couldn't talk to {{who}}"
+  },
+  "net": {
+    "cert_date": "the server certificate isn't valid for this PC's date: check the clock",
+    "cert_untrusted": "the server certificate isn't trusted (missing root CA): update cacert.pem with ca_file= in the ini",
+    "cert_other": "the certificate belongs to another server",
+    "cert_rejected": "certificate rejected: {{error}}",
+    "bad_url": "invalid URL (must start with http:// or https://): {{url}}",
+    "crypto_init": "couldn't start the crypto library (psa_crypto_init)",
+    "no_entropy": "no source of randomness: {{error}}",
+    "ca_read": "couldn't read the root certificates: {{error}}",
+    "tls_config": "TLS setup: {{error}}",
+    "unreachable_internet": "can't reach {{host}} (is there internet?): {{error}}",
+    "unreachable_local": "can't reach {{host}} (is it on?): {{error}}",
+    "handshake": "TLS handshake failed: {{error}}",
+    "send": "couldn't send the request: {{error}}",
+    "timeout": "no answer in {{s}} s",
+    "no_reply": "no reply: {{error}}",
+    "not_http": "the reply isn't HTTP"
+  },
+  "os": {
+    "not_found": "doesn't exist",
+    "no_permission": "no permission",
+    "not_folder": "not a folder",
+    "too_many_links": "too many links",
+    "drive_not_ready": "the drive isn't ready",
+    "no_network": "can't reach the network",
+    "wont_start": "won't start (error {{code}})"
+  },
+  "player": {
+    "not_found": "can't find {{path}} ({{error}})",
+    "winamp_stuck": "Winamp is open but not answering (is a dialog box open?)",
+    "winamp_linux": "Winamp is for Windows: pick audacious in settings"
+  },
+  "db": {
+    "open_base": "couldn't open the database",
+    "sqlite": "SQLite error",
+    "open_failed": "couldn't open the index: {{error}}",
+    "save_failed": "couldn't save to the index: {{error}}"
+  },
+  "tag": {
+    "empty_retry": "the LLM answered empty: asking for fewer bands",
+    "empty_band": "{{band}}: the LLM answered empty (left for next time)",
+    "no_answer": "the LLM didn't answer: {{error}}",
+    "skipped": "{{band}}: the LLM didn't tag it (left for next time)",
+    "discogs_stats": "discogs: {{bands}} bands looked up in {{masters}} albums, {{matched}} matches",
+    "discogs_only": "(Discogs only)"
+  },
+  "discogs": {
+    "zlib": "zlib didn't start",
+    "broken": "the dump is broken ({{error}})",
+    "not_masters": "the file isn't a Discogs masters dump"
+  },
+  "brain": {
+    "play": "Sure.",
+    "pause": "Paused.",
+    "stop": "Done, stopped.",
+    "next": "Next one.",
+    "prev": "Previous one.",
+    "playing_one": "Sure, here's **{{track}}**.",
+    "playing_many_one": "Sure, here's {{count}} track.",
+    "playing_many_other": "Sure, here are {{count}} tracks.",
+    "try_later": "Try again in a while.",
+    "no_answer": "I couldn't come up with an answer."
+  },
   "common": {
     "yes": "yes",
     "no": "no",
     "tracks_one": "{{count}} track",
     "tracks_other": "{{count}} tracks",
     "not_found": "can't find {{path}}",
+    "open_failed": "couldn't open {{path}}",
+    "read_failed": "couldn't read {{path}}",
+    "cancelled": "stopped",
     "write_failed": "couldn't write {{path}}"
   },
   "bar": {

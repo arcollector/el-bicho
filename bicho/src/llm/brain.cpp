@@ -9,6 +9,7 @@
 #include <random>
 #include <set>
 
+#include "core/i18n.h"
 #include "core/json.h"
 #include "core/strutil.h"
 #include <sqlite3.h>
@@ -641,7 +642,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   bool retried = false;  // ya se repitió una vuelta que falló
   std::map<std::string, std::string> done_calls;  // herramienta + argumentos ya usados → lo que devolvió
   int repeats = 0;
-  res.log += "modelo: " + llm.model + "\n";
+  res.log += "model: " + llm.model + "\n";
   for (int round = 0; round < kMaxRounds; ++round) {
     LlmOptions oo = o;
     // La última vuelta (o si actuó y no dijo nada): sin herramientas, para que conteste.
@@ -674,7 +675,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       // A mitad de camino (un servidor que se cuelga, un timeout): esa vuelta se repite una vez.
       if (!retried) {
         retried = true;
-        res.log += "  (fall\xC3\xB3: " + r.error + "; otra vez)\n";
+        res.log += "  (failed: " + r.error + "; again)\n";
         --round;
         continue;
       }
@@ -719,7 +720,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     }
     if (final_now) {
       text = r.text;
-      res.log += "  (sin otra vuelta)\n";
+      res.log += "  (no extra round)\n";
       break;
     }
   }
@@ -733,14 +734,14 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   text = strip_ids(clean_answer(text));
   if (text.empty()) {
     // El LLM no dijo nada: lo mínimo, según lo que hizo.
-    const char* ctl[] = {"Dale.", "Pausa.", "Listo, parado.", "Va el que sigue.", "Va el anterior."};
+    const char* ctl[] = {"brain.play", "brain.pause", "brain.stop", "brain.next", "brain.prev"};
     if (run.played)
       text = run.playing.size() == 1 && !lib.tracks[run.playing[0]].title.empty()
-                 ? "Dale, ahí va **" + lib.tracks[run.playing[0]].title + "**."
-                 : "Dale, ahí van " + std::to_string(run.playing.size()) + " temas.";
-    else if (res.has_control) text = ctl[(int)res.control];
-    else if (res.llm_cut) text = "Prob\xC3\xA1 de nuevo en un rato.";
-    else text = "No me sali\xC3\xB3 una respuesta.";
+                 ? ::t("brain.playing_one", {{"track", lib.tracks[run.playing[0]].title}})
+                 : ::t("brain.playing_many", (int64_t)run.playing.size());
+    else if (res.has_control) text = ::t(ctl[(int)res.control]);
+    else if (res.llm_cut) text = ::t("brain.try_later");
+    else text = ::t("brain.no_answer");
   }
   res.answer.text = brain_clean_links(text, lib, se);
   return res;

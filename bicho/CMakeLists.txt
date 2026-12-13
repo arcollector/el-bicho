@@ -210,9 +210,9 @@ target_link_libraries(bicho_llm PUBLIC bicho_play bicho_net)
 # --- Programas ---------------------------------------------------------------
 add_executable(bicho WIN32 src/app/main_gui.cpp ${GUI_RC})
 target_link_libraries(bicho PRIVATE bicho_core bicho_scan bicho_play bicho_llm)
-# Los idiomas van también sueltos al lado del ejecutable (idiomas/es.json...): se pueden editar sin compilar.
+# Los idiomas van también sueltos al lado del ejecutable (lang/es.json...): se pueden editar sin compilar.
 add_custom_command(TARGET bicho POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets/i18n $<TARGET_FILE_DIR:bicho>/idiomas)
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets/i18n $<TARGET_FILE_DIR:bicho>/lang)
 
 add_executable(bicho-cli src/app/main_cli.cpp)
 target_link_libraries(bicho-cli PRIVATE bicho_core bicho_scan bicho_play bicho_llm)

@@ -148,7 +148,7 @@ AlbumInfo read_album(const AlbumDir& dir, const std::string& root, std::vector<W
     const FileTags& t = tags.back();
     formats.push_back(audio_format(f.rel));
     if (!t.ok) {
-      if (errors) errors->push_back({f.path, "no lo puedo leer (¿archivo roto?)"});
+      if (errors) errors->push_back({f.path, ::t("scan.unreadable")});
       continue;
     }
     t_albumartist.push_back(t.album_artist);
@@ -306,7 +306,7 @@ void Scanner::run() {
 
   Db db;
   std::string err;
-  if (!db.open(db_path_, &err)) return finish(ScanStatus::Failed, "no pude abrir el \xC3\xADndice: " + err);
+  if (!db.open(db_path_, &err)) return finish(ScanStatus::Failed, ::t("db.open_failed", {{"error", err}}));
 
   // Raíces absorbidas por una nueva: se reescriben las rutas para no leer todo de nuevo.
   for (const auto& ab : plan_.absorbed) {
@@ -325,7 +325,7 @@ void Scanner::run() {
     if (!fi.exists || !fi.is_dir) {
       Lock l(mu_);
       ++st_.errors;
-      log(false, t.path + kDash + (fi.exists ? "no es una carpeta" : "no existe"));
+      log(false, t.path + kDash + ::t(fi.exists ? "os.not_folder" : "os.not_found"));
       continue;
     }
     WalkCallbacks cb;
@@ -431,7 +431,7 @@ void Scanner::run() {
         ++st_.read;
       } else {
         ++st_.errors;
-        log(false, f.dir.path + kDash + "no pude guardarlo: " + db.error());
+        log(false, f.dir.path + kDash + ::t("db.save_failed", {{"error", db.error()}}));
       }
       ++st_.folders_done;
     }

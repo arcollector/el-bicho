@@ -1826,10 +1826,12 @@ class App : public WindowHandler {
     refresh_models();
   }
 
-  // El aviso de ajustes es corto: "no responde" o "no acepta la clave".
+  // El aviso de ajustes es corto: "no responde" o "no acepta la clave". Los errores largos del cliente
+  // (llm.bad_key, llm.no_answer) traen adentro esas mismas frases cortas, en el idioma elegido.
   static std::string short_error(const std::string& e) {
-    if (e.find("clave") != std::string::npos) return t("settings.bad_key");
-    if (e.find("no responde") != std::string::npos) return t("settings.no_answer");
+    std::string key = t("settings.bad_key"), mute = t("settings.no_answer");
+    if (e.find(key) != std::string::npos) return key;
+    if (e.find(mute) != std::string::npos) return mute;
     return e.size() > 40 ? e.substr(0, 40) + "\xE2\x80\xA6" : e;
   }
 
@@ -2282,7 +2284,7 @@ class App : public WindowHandler {
         // No está en el índice: lo que diga el reproductor, sin tapa.
         v.title = !np.title.empty() ? np.title : path_name(np.file);
         v.cover = Image();
-        now_desc_ = v.title + " (no est\xC3\xA1 en la colecci\xC3\xB3n)";
+        now_desc_ = v.title + " (not in the collection)";
       }
       shown_file_ = np.file;
       if (np.pos_s >= 0) v.time = format_time(np.pos_s);
@@ -2327,7 +2329,7 @@ class App : public WindowHandler {
   static constexpr int kNetAddZone[kNet] = {Z_FIELD_NVADD, Z_FIELD_DSADD, Z_FIELD_GOADD, Z_FIELD_OAADD, Z_FIELD_ORADD};
   static constexpr int kNetDelZone[kNet] = {Z_NV_DEL, Z_DS_DEL, Z_GO_DEL, Z_OA_DEL, Z_OR_DEL};
   static constexpr bool kNetFill[kNet] = {false, true, true, false, false};
-  static constexpr const char* kNetKeyHint[kNet] = {"nvapi-", "sk-", "AQ. o AIza", "sk-", "sk-or-"};
+  static constexpr const char* kNetKeyHint[kNet] = {"nvapi-", "sk-", "AQ. / AIza", "sk-", "sk-or-"};
   static bool key_shape_ok(int i, const std::string& k) {
     if (i == 2) return starts_with(k, "AQ.") || starts_with(k, "AIza");
     return starts_with(k, i == 0 ? "nvapi-" : i == 4 ? "sk-or-" : "sk-");

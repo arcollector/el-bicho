@@ -1,7 +1,7 @@
 #pragma once
 // Textos de la ventana en varios idiomas, como i18next: t("chat.new").
-// Cada idioma es un JSON anidado ({"chat": {"new": "nuevo chat"}}) en la carpeta "idiomas" al lado del
-// ejecutable: idiomas/es.json, idiomas/en.json. Se pueden editar, y un archivo nuevo (fr.json) es un
+// Cada idioma es un JSON anidado ({"chat": {"new": "nuevo chat"}}) en la carpeta "lang" al lado del
+// ejecutable: lang/es.json, lang/en.json. Se pueden editar, y un archivo nuevo (fr.json) es un
 // idioma más; su nombre en Ajustes sale de la clave "_name". Si la carpeta no está, se usa la copia de
 // es.json y en.json que va dentro del binario.
 // Datos adentro con {{nombre}}: t("scan.not_found", {{"path", p}}).
@@ -22,7 +22,7 @@ struct Language {
   std::string name;  // "español"
 };
 
-// Busca los idiomas (la carpeta idiomas/ en `dir`, más los de adentro) y elige uno: `code`, o si está
+// Busca los idiomas (la carpeta lang/ en `dir`, más los de adentro) y elige uno: `code`, o si está
 // vacío o no existe, el del sistema; si tampoco, inglés.
 void i18n_init(const std::string& dir, const std::string& code);
 void i18n_set(const std::string& code);  // cambia de idioma (tiene que estar en i18n_languages())

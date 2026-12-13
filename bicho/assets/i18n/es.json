@@ -2,12 +2,94 @@
   "_name": "español",
   "_thousands": ".",
   "_decimal": ",",
+  "llm": {
+    "none": "no hay LLM configurado",
+    "no_credit": "{{who}} dice que no tenés saldo ({{status}}): cargá crédito en su página",
+    "bad_key": "{{who}} no acepta la clave ({{status}}): revisá la clave en ajustes",
+    "ollama_no_model": "Ollama no tiene el modelo {{model}}: {{message}}",
+    "unknown_model": "{{who}} no conoce el modelo {{model}} (404)",
+    "too_many": "{{who}} dice que hiciste demasiados pedidos (429): esperá un rato",
+    "server_failed": "{{who}} falló ({{status}}): {{message}}",
+    "http_status": "{{who}} contestó {{status}}: {{message}}",
+    "no_answer": "{{who}} no responde: {{error}}",
+    "odd_reply": "respuesta rara de {{url}}",
+    "ollama_empty": "Ollama no tiene ningún modelo para charlar: bajate uno (ollama pull qwen3:4b)",
+    "not_json": "{{who}} mandó algo que no es JSON",
+    "empty": "{{who}} contestó vacío",
+    "failed": "no pude hablar con {{who}}"
+  },
+  "net": {
+    "cert_date": "el certificado del servidor no es válido para la fecha de esta PC: revisá que el reloj esté bien",
+    "cert_untrusted": "no confío en el certificado del servidor (falta la CA raíz): actualizá cacert.pem con ca_file= en el ini",
+    "cert_other": "el certificado es de otro servidor",
+    "cert_rejected": "certificado rechazado: {{error}}",
+    "bad_url": "URL inválida (tiene que empezar con http:// o https://): {{url}}",
+    "crypto_init": "no pude iniciar la criptografía (psa_crypto_init)",
+    "no_entropy": "sin fuente de aleatoriedad: {{error}}",
+    "ca_read": "no pude leer los certificados raíz: {{error}}",
+    "tls_config": "configuración TLS: {{error}}",
+    "unreachable_internet": "no llego a {{host}} (¿hay internet?): {{error}}",
+    "unreachable_local": "no llego a {{host}} (¿está prendido?): {{error}}",
+    "handshake": "falló el saludo TLS: {{error}}",
+    "send": "no pude mandar el pedido: {{error}}",
+    "timeout": "no contestó en {{s}} s",
+    "no_reply": "no llegó respuesta: {{error}}",
+    "not_http": "la respuesta no es HTTP"
+  },
+  "os": {
+    "not_found": "no existe",
+    "no_permission": "sin permiso",
+    "not_folder": "no es una carpeta",
+    "too_many_links": "demasiados links",
+    "drive_not_ready": "la unidad no está lista",
+    "no_network": "no llego a la red",
+    "wont_start": "no arranca (error {{code}})"
+  },
+  "player": {
+    "not_found": "no encuentro {{path}} ({{error}})",
+    "winamp_stuck": "Winamp está abierto pero no responde (¿tiene una ventana de aviso abierta?)",
+    "winamp_linux": "Winamp es para Windows: elegí audacious en ajustes"
+  },
+  "db": {
+    "open_base": "no pude abrir la base",
+    "sqlite": "error de SQLite",
+    "open_failed": "no pude abrir el índice: {{error}}",
+    "save_failed": "no pude guardar en el índice: {{error}}"
+  },
+  "tag": {
+    "empty_retry": "el LLM contestó vacío: pido de a menos bandas",
+    "empty_band": "{{band}}: el LLM contestó vacío (queda para la próxima)",
+    "no_answer": "el LLM no contestó: {{error}}",
+    "skipped": "{{band}}: el LLM no la etiquetó (queda para la próxima)",
+    "discogs_stats": "discogs: {{bands}} bandas buscadas en {{masters}} discos, {{matched}} coincidencias",
+    "discogs_only": "(solo Discogs)"
+  },
+  "discogs": {
+    "zlib": "zlib no arrancó",
+    "broken": "el volcado está roto ({{error}})",
+    "not_masters": "el archivo no es un volcado de masters de Discogs"
+  },
+  "brain": {
+    "play": "Dale.",
+    "pause": "Pausa.",
+    "stop": "Listo, parado.",
+    "next": "Va el que sigue.",
+    "prev": "Va el anterior.",
+    "playing_one": "Dale, ahí va **{{track}}**.",
+    "playing_many_one": "Dale, ahí va {{count}} tema.",
+    "playing_many_other": "Dale, ahí van {{count}} temas.",
+    "try_later": "Probá de nuevo en un rato.",
+    "no_answer": "No me salió una respuesta."
+  },
   "common": {
     "yes": "sí",
     "no": "no",
     "tracks_one": "{{count}} tema",
     "tracks_other": "{{count}} temas",
     "not_found": "no encuentro {{path}}",
+    "open_failed": "no pude abrir {{path}}",
+    "read_failed": "no pude leer {{path}}",
+    "cancelled": "cortado",
     "write_failed": "no pude escribir {{path}}"
   },
   "bar": {

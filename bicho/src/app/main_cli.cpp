@@ -1,6 +1,6 @@
 // bicho-cli(.exe): herramientas de consola para desarrollar.
 //   bicho-cli --version
-//   bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto] [--idioma en]
+//   bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto] [--lang en]
 #include <sqlite3.h>
 #include <zlib.h>
 
@@ -48,7 +48,7 @@ int usage() {
   std::fprintf(stderr,
                "uso:\n"
                "  bicho-cli --version\n"
-               "  bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto] [--idioma en]\n"
+               "  bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (motor de texto, editor, selección)\n"
                "  bicho-cli bench         (chat de 300 mensajes)\n"
@@ -1015,9 +1015,9 @@ int bench() {
 }
 
 int render_mock(int argc, char** argv) {
-  // "--idioma en" al final: la pantalla en otro idioma (las capturas de referencia van en español).
+  // "--lang en" al final: la pantalla en otro idioma (las capturas de referencia van en español).
   std::string lang = "es";
-  if (argc >= 6 && !std::strcmp(argv[argc - 2], "--idioma")) {
+  if (argc >= 6 && !std::strcmp(argv[argc - 2], "--lang")) {
     lang = argv[argc - 1];
     argc -= 2;
   }

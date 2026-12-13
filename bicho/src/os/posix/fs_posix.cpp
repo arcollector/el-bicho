@@ -12,6 +12,7 @@
 #include <cstring>
 #include <new>
 
+#include "core/i18n.h"
 #include "os/fs.h"
 #include "os/thread.h"
 
@@ -19,11 +20,11 @@ namespace {
 
 std::string errno_text(int e) {
   switch (e) {
-    case ENOENT: return "no existe";
+    case ENOENT: return t("os.not_found");
     case EACCES:
-    case EPERM: return "sin permiso";
-    case ENOTDIR: return "no es una carpeta";
-    case ELOOP: return "demasiados links";
+    case EPERM: return t("os.no_permission");
+    case ENOTDIR: return t("os.not_folder");
+    case ELOOP: return t("os.too_many_links");
     default: return std::strerror(e);
   }
 }

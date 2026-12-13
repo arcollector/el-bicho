@@ -1,6 +1,7 @@
 // Winamp 2.x/5.x por su API de mensajes (IPC). Todo existe desde Winamp 2.9 / 5.0 y en XP.
 #include <windows.h>
 
+#include "core/i18n.h"
 #include "core/strutil.h"
 #include "os/process.h"
 #include "os/win32/utf16.h"
@@ -36,7 +37,7 @@ class Winamp : public Player {
     // Si no contesta, otro winamp.exe tampoco le llegaría: se apilan procesos colgados.
     if (HWND h = window()) {
       if (send_playlist(h, playlist, enqueue)) return true;
-      if (err) *err = "Winamp está abierto pero no responde (¿tiene una ventana de aviso abierta?)";
+      if (err) *err = t("player.winamp_stuck");
       return false;
     }
     std::vector<std::string> args;
@@ -44,7 +45,7 @@ class Winamp : public Player {
     args.push_back(playlist);
     std::string e;
     if (!spawn_process(exe_, args, &e)) {
-      if (err) *err = "no encuentro " + exe_ + " (" + e + ")";
+      if (err) *err = t("player.not_found", {{"path", exe_}, {"error", e}});
       return false;
     }
     return true;

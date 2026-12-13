@@ -1,4 +1,5 @@
 #include "scan/db.h"
+#include "core/i18n.h"
 
 #include <sqlite3.h>
 
@@ -103,7 +104,7 @@ bool Db::open(const std::string& path, std::string* err) {
   int rc = sqlite3_open_v2(path.c_str(), &db_, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX,
                            nullptr);
   if (rc != SQLITE_OK) {
-    err_ = db_ ? sqlite3_errmsg(db_) : "no pude abrir la base";
+    err_ = db_ ? sqlite3_errmsg(db_) : ::t("db.open_base");
     if (err) *err = err_;
     close();
     return false;
@@ -175,7 +176,7 @@ bool Db::exec(const char* sql) {
   if (!db_) return false;
   char* msg = nullptr;
   if (sqlite3_exec(db_, sql, nullptr, nullptr, &msg) != SQLITE_OK) {
-    err_ = msg ? msg : "error de SQLite";
+    err_ = msg ? msg : ::t("db.sqlite");
     sqlite3_free(msg);
     return false;
   }

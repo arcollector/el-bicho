@@ -1,6 +1,7 @@
 // Audacious: se le pasa la lista por la línea de comandos y se le pregunta con audtool.
 #include <cstdlib>
 
+#include "core/i18n.h"
 #include "core/strutil.h"
 #include "os/fs.h"
 #include "os/process.h"
@@ -23,7 +24,7 @@ class Audacious : public Player {
     args.push_back(playlist);
     std::string e;
     if (!spawn_process(exe_, args, &e)) {
-      if (err) *err = "no encuentro " + exe_ + " (" + e + ")";
+      if (err) *err = t("player.not_found", {{"path", exe_}, {"error", e}});
       return false;
     }
     return true;
@@ -90,7 +91,7 @@ class NoWinamp : public Player {
  public:
   const char* name() const override { return "Winamp"; }
   bool open(const std::string&, bool, std::string* err) override {
-    if (err) *err = "Winamp es para Windows: eleg\xC3\xAD audacious en ajustes";
+    if (err) *err = t("player.winamp_linux");
     return false;
   }
   bool command(PlayerCmd) override { return false; }

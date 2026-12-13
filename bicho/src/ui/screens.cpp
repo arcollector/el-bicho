@@ -978,7 +978,7 @@ struct Painter : Gui {
     header(t("settings.autostart"), {t("common.no"), t("common.yes")}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
     divider();
 
-    // 5. Idioma: los de la carpeta idiomas/, cada uno con su nombre.
+    // 5. Idioma: los de la carpeta lang/, cada uno con su nombre.
     std::vector<std::string> langs;
     for (const Language& l : i18n_languages()) langs.push_back(l.name);
     header(t("settings.language"), langs, d.language, MG_LANG, SS_LANG);

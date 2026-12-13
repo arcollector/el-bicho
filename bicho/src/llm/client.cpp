@@ -4,6 +4,7 @@
 
 #include "core/config.h"
 #include "core/json.h"
+#include "core/i18n.h"
 #include "core/strutil.h"
 #include "net/https.h"
 #include "os/thread.h"
@@ -54,18 +55,18 @@ std::string http_problem(const HttpsResult& r, const LlmConfig& c) {
   std::string low = lower_ascii(r.body);
   if (r.status == 402 || low.find("insufficient_quota") != std::string::npos ||
       low.find("insufficient balance") != std::string::npos)
-    return who + " dice que no ten\xC3\xA9s saldo (" + std::to_string(r.status) + "): carg\xC3\xA1 cr\xC3\xA9" "dito en su p\xC3\xA1gina";
+    return t("llm.no_credit", {{"who", who}, {"status", std::to_string(r.status)}});
   switch (r.status) {
     case 401:
-    case 403: return who + " no acepta la clave (" + std::to_string(r.status) + "): revis\xC3\xA1 la clave en ajustes";
+    case 403: return t("llm.bad_key", {{"who", who}, {"status", std::to_string(r.status)}});
     case 404:
-      if (c.kind == LlmKind::Ollama) return "Ollama no tiene el modelo " + c.model + ": " + msg;
-      return who + " no conoce el modelo " + c.model + " (404)";
-    case 429: return who + " dice que hiciste demasiados pedidos (429): esper\xC3\xA1 un rato";
+      if (c.kind == LlmKind::Ollama) return t("llm.ollama_no_model", {{"model", c.model}, {"message", msg}});
+      return t("llm.unknown_model", {{"who", who}, {"model", c.model}});
+    case 429: return t("llm.too_many", {{"who", who}});
     default: break;
   }
-  if (r.status >= 500) return who + " fall\xC3\xB3 (" + std::to_string(r.status) + "): " + msg;
-  return who + " contest\xC3\xB3 " + std::to_string(r.status) + ": " + msg;
+  if (r.status >= 500) return t("llm.server_failed", {{"who", who}, {"status", std::to_string(r.status)}, {"message", msg}});
+  return t("llm.http_status", {{"who", who}, {"status", std::to_string(r.status)}, {"message", msg}});
 }
 
 std::vector<std::string> auth_headers(const LlmConfig& c) {
@@ -108,7 +109,7 @@ const char* llm_kind_name(LlmKind k) {
     case LlmKind::DeepSeek: return "DeepSeek";
     case LlmKind::Google: return "Google AI";
     case LlmKind::OpenRouter: return "OpenRouter";
-    default: return "el LLM";
+    default: return "LLM";
   }
 }
 
@@ -308,7 +309,7 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
   out.clear();
   if (sizes) sizes->clear();
   if (c.kind == LlmKind::None) {
-    if (err) *err = "no hay LLM configurado";
+    if (err) *err = t("llm.none");
     return false;
   }
   HttpOptions o;
@@ -323,7 +324,7 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
   if (google) headers = {"x-goog-api-key: " + c.key};
   HttpsResult r = http_request("GET", url, headers, "", o);
   if (!r.ok) {
-    if (err) *err = std::string(llm_kind_name(c.kind)) + " no responde: " + r.error;
+    if (err) *err = t("llm.no_answer", {{"who", llm_kind_name(c.kind)}, {"error", r.error}});
     return false;
   }
   if (r.status != 200) {
@@ -332,7 +333,7 @@ bool llm_models(const LlmConfig& c, std::vector<std::string>& out, std::string* 
   }
   Json j;
   if (!Json::parse(r.body, j)) {
-    if (err) *err = "respuesta rara de " + url;
+    if (err) *err = t("llm.odd_reply", {{"url", url}});
     return false;
   }
   const Json& list = c.kind == LlmKind::Ollama || google ? j["models"] : j["data"];
@@ -493,7 +494,7 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
   LlmReply rep;
   double t0 = now_ms();
   if (c.kind == LlmKind::None) {
-    rep.error = "no hay LLM configurado";
+    rep.error = t("llm.none");
     return rep;
   }
   if (c.kind == LlmKind::Ollama && c.model.empty()) {
@@ -505,7 +506,7 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
     }
     c.model = ollama_pick_model(names);
     if (c.model.empty()) {
-      rep.error = "Ollama no tiene ning\xC3\xBAn modelo para charlar: bajate uno (ollama pull qwen3:4b)";
+      rep.error = t("llm.ollama_empty");
       return rep;
     }
   }
@@ -563,11 +564,11 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
     rep.model = c.model;
     if (r.cancelled) {
       rep.cancelled = true;
-      rep.error = "cortado";
+      rep.error = t("common.cancelled");
       return rep;
     }
     if (!r.ok) {
-      rep.error = std::string(llm_kind_name(c.kind)) + " no responde: " + r.error;
+      rep.error = t("llm.no_answer", {{"who", llm_kind_name(c.kind)}, {"error", r.error}});
       return rep;
     }
     // Ollama viejo, o un modelo que no entiende think=false / enable_thinking: se reintenta sin.
@@ -587,7 +588,7 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
     }
     Json j;
     if (!Json::parse(r.body, j)) {
-      rep.error = std::string(llm_kind_name(c.kind)) + " mand\xC3\xB3 algo que no es JSON";
+      rep.error = t("llm.not_json", {{"who", llm_kind_name(c.kind)}});
       return rep;
     }
     std::string text;
@@ -633,11 +634,11 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
     rep.ok = !rep.text.empty() || !rep.calls.empty();
     if (!rep.ok) {
       rep.empty = true;
-      rep.error = std::string(llm_kind_name(c.kind)) + " contest\xC3\xB3 vac\xC3\xADo";
+      rep.error = t("llm.empty", {{"who", llm_kind_name(c.kind)}});
     }
     return rep;
   }
-  rep.error = "no pude hablar con " + std::string(llm_kind_name(c.kind));
+  rep.error = t("llm.failed", {{"who", llm_kind_name(c.kind)}});
   return rep;
 }
 

@@ -36,7 +36,7 @@ void flatten(const Json& j, const std::string& prefix, std::unordered_map<std::s
 bool load(const std::string& code, const std::string& json, std::vector<Table>& into) {
   Json j;
   if (!Json::parse(json, j) || !j.is_object()) {
-    std::fprintf(stderr, "bicho: %s.json no es un JSON v\xC3\xA1lido\n", code.c_str());
+    std::fprintf(stderr, "bicho: %s.json is not valid JSON\n", code.c_str());
     return false;
   }
   Table tb;
@@ -118,7 +118,7 @@ void i18n_init(const std::string& dir, const std::string& code) {
     if (const Asset* a = asset_find(name.c_str())) load(c, std::string((const char*)a->data, a->size), g_tables);
   }
   std::vector<DirEntry> files;
-  std::string folder = join_path(dir, "idiomas");
+  std::string folder = join_path(dir, "lang");
   if (!dir.empty() && list_dir(folder, files)) {
     std::sort(files.begin(), files.end(), [](const DirEntry& a, const DirEntry& b) { return a.name < b.name; });
     for (const DirEntry& f : files) {

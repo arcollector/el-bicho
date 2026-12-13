@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstring>
 
+#include "core/i18n.h"
 #include "os/process.h"
 
 extern char** environ;
@@ -52,7 +53,7 @@ bool spawn_process(const std::string& exe, const std::vector<std::string>& args,
   int rc = posix_spawnp(&pid, exe.c_str(), &fa, nullptr, argv.data(), environ);
   posix_spawn_file_actions_destroy(&fa);
   if (rc != 0) {
-    if (err) *err = rc == ENOENT ? "no existe" : std::strerror(rc);
+    if (err) *err = rc == ENOENT ? t("os.not_found") : std::string(std::strerror(rc));
     return false;
   }
   g_children.push_back(pid);

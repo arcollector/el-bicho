@@ -1,5 +1,6 @@
 #include <windows.h>
 
+#include "core/i18n.h"
 #include "os/process.h"
 #include "os/win32/utf16.h"
 
@@ -45,7 +46,7 @@ bool spawn_process(const std::string& exe, const std::vector<std::string>& args,
                       &si, &pi)) {
     if (err) {
       DWORD e = GetLastError();
-      *err = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? "no existe" : "no arranca (error " + std::to_string(e) + ")";
+      *err = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? t("os.not_found") : t("os.wont_start", {{"code", std::to_string(e)}});
     }
     return false;
   }

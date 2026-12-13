@@ -1,4 +1,5 @@
 #include "scan/discogs.h"
+#include "core/i18n.h"
 
 #include <zlib.h>
 
@@ -213,9 +214,9 @@ bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std
     if (!n.empty()) by_norm[n].push_back(b.first);
   }
   FileReader f;
-  if (!f.open(gz_path)) return fail("no pude abrir " + gz_path);
+  if (!f.open(gz_path)) return fail(::t("common.open_failed", {{"path", gz_path}}));
   z_stream zs = {};
-  if (inflateInit2(&zs, 16 + MAX_WBITS) != Z_OK) return fail("zlib no arranc\xC3\xB3");
+  if (inflateInit2(&zs, 16 + MAX_WBITS) != Z_OK) return fail(::t("discogs.zlib"));
   std::vector<char> in(1 << 18), outbuf(1 << 20);
   std::string buf;   // lo descomprimido que todavía no se leyó
   size_t scan = 0;   // desde dónde buscar el próximo <master
@@ -258,7 +259,7 @@ bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std
     if (zs.avail_in == 0 && !eof) {
       long n = f.read(in.data(), in.size());
       if (n < 0) {
-        error = "no pude leer " + gz_path;
+        error = ::t("common.read_failed", {{"path", gz_path}});
         ok = false;
         break;
       }
@@ -274,7 +275,7 @@ bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std
     if (rc == Z_STREAM_END) {
       inflateReset(&zs);  // un .gz puede tener varios miembros seguidos
     } else if (rc != Z_OK && rc != Z_BUF_ERROR) {
-      error = "el volcado est\xC3\xA1 roto (" + std::string(zs.msg ? zs.msg : "zlib") + ")";
+      error = ::t("discogs.broken", {{"error", zs.msg ? zs.msg : "zlib"}});
       ok = false;
       break;
     }
@@ -307,7 +308,7 @@ bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std
   }
   inflateEnd(&zs);
   if (!ok) return fail(error);
-  if (p.masters == 0) return fail("el archivo no es un volcado de masters de Discogs");
+  if (p.masters == 0) return fail(::t("discogs.not_masters"));
   std::vector<int64_t> checked;
   for (const auto& b : bands) checked.push_back(b.first);
   bool saved = false;
@@ -315,7 +316,7 @@ bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std
     saved = db.save_discogs(rows, checked, !only_new);
     if (!saved && !(cancel && *cancel) && k < 119) sleep_ms(500);
   }
-  if (!saved) return fail("no pude guardar en el \xC3\xADndice: " + db.error());
+  if (!saved) return fail(::t("db.save_failed", {{"error", db.error()}}));
   db.set_meta("discogs_dump", absolute_path(gz_path));
   if (progress) progress(p);
   if (out) *out = p;

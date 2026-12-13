@@ -129,7 +129,7 @@ struct JsonParser {
     while (i < t.size() && (t[i] == ' ' || t[i] == '\t' || t[i] == '\n' || t[i] == '\r')) ++i;
   }
   bool fail(const char* what) {
-    if (err.empty()) err = std::string(what) + " en la posición " + std::to_string(i);
+    if (err.empty()) err = std::string(what) + " at position " + std::to_string(i);
     return false;
   }
 
@@ -152,7 +152,7 @@ struct JsonParser {
   }
 
   bool string(std::string& out) {
-    if (i >= t.size() || t[i] != '"') return fail("esperaba \"");
+    if (i >= t.size() || t[i] != '"') return fail("expected \"");
     ++i;
     while (i < t.size()) {
       char c = t[i++];
@@ -174,7 +174,7 @@ struct JsonParser {
         case 't': out += '\t'; break;
         case 'u': {
           unsigned cp;
-          if (!u4(cp)) return fail("\\u inválido");
+          if (!u4(cp)) return fail("invalid \\u escape");
           if (cp >= 0xD800 && cp < 0xDC00 && i + 1 < t.size() && t[i] == '\\' && t[i + 1] == 'u') {
             size_t save = i;
             i += 2;
@@ -185,16 +185,16 @@ struct JsonParser {
           utf8_put(out, cp);
           break;
         }
-        default: return fail("escape inválido");
+        default: return fail("invalid escape");
       }
     }
-    return fail("string sin cerrar");
+    return fail("unterminated string");
   }
 
   bool value(Json& v) {
-    if (++depth > 200) return fail("demasiado anidado");
+    if (++depth > 200) return fail("nested too deep");
     ws();
-    if (i >= t.size()) return fail("se terminó el texto");
+    if (i >= t.size()) return fail("unexpected end of text");
     char c = t[i];
     bool ok = true;
     if (c == '{') {
@@ -209,7 +209,7 @@ struct JsonParser {
           std::string k;
           if (!string(k)) { ok = false; break; }
           ws();
-          if (i >= t.size() || t[i] != ':') { ok = fail("esperaba :"); break; }
+          if (i >= t.size() || t[i] != ':') { ok = fail("expected :"); break; }
           ++i;
           Json item;
           if (!value(item)) { ok = false; break; }
@@ -217,7 +217,7 @@ struct JsonParser {
           ws();
           if (i < t.size() && t[i] == ',') { ++i; continue; }
           if (i < t.size() && t[i] == '}') { ++i; break; }
-          ok = fail("esperaba , o }");
+          ok = fail("expected , or }");
           break;
         }
       }
@@ -235,7 +235,7 @@ struct JsonParser {
           ws();
           if (i < t.size() && t[i] == ',') { ++i; continue; }
           if (i < t.size() && t[i] == ']') { ++i; break; }
-          ok = fail("esperaba , o ]");
+          ok = fail("expected , or ]");
           break;
         }
       }
@@ -256,11 +256,11 @@ struct JsonParser {
       const char* start = t.c_str() + i;
       char* end = nullptr;
       double d = std::strtod(start, &end);
-      if (end == start) ok = fail("número inválido");
+      if (end == start) ok = fail("invalid number");
       i += (size_t)(end - start);
       v = Json(d);
     } else {
-      ok = fail("valor inesperado");
+      ok = fail("unexpected value");
     }
     --depth;
     return ok;
@@ -273,7 +273,7 @@ bool Json::parse(const std::string& text, Json& out, std::string* err) {
   bool ok = p.value(v);
   if (ok) {
     p.ws();
-    if (p.i != text.size()) ok = p.fail("sobra texto");
+    if (p.i != text.size()) ok = p.fail("trailing text");
   }
   if (!ok) {
     if (err) *err = p.err;
