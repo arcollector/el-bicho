@@ -171,7 +171,8 @@ void Conversation::layout(const Ui& ui, float width) {
   bool answer_starts = true;  // lo que viene es la primera parte de una respuesta
   for (size_t i = 0; i < msgs.size(); ++i) {
     Message& m = msgs[i];
-    if (m.rich.chars == 0 || m.rich.text.empty()) {
+    // Las listas se arman de nuevo con cada ancho: cada tema en un solo renglón, cortado en el medio.
+    if (m.kind == Message::Tracks || m.rich.chars == 0 || m.rich.text.empty()) {
       m.rich.clear();
       switch (m.kind) {
         case Message::User:
@@ -180,14 +181,16 @@ void Conversation::layout(const Ui& ui, float width) {
         case Message::Bicho:
           markup_append(m.rich, m.src, bicho);
           break;
-        case Message::Tracks:
+        case Message::Tracks: {
+          float row_w = std::max(40.0f, body_w - 2 * (1 + kCardPad + kRowPadX));
           for (size_t k = 0; k < m.tracks.size(); ++k) {
             bool now = !now_.empty() && k < m.play.size() && m.play[k].path == now_;
             InkRole role = now ? InkRole::Accent : InkRole::Text2;
-            m.rich.append(m.tracks[k], track, role);
+            m.rich.append(ellipsize_middle(track, m.tracks[k], row_w), track, role);
             if (k + 1 < m.tracks.size()) m.rich.append("\n", track, role);
           }
           break;
+        }
       }
     }
     m.avatar = m.kind != Message::User && answer_starts;
