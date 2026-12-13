@@ -35,6 +35,7 @@ enum ZoneId {
   Z_TAG_GO,        // "etiquetar ⟳" en la sección de las bandas: arrancar el etiquetado
   Z_SEND,          // el botón amarillo de mandar, al lado del campo del chat
   Z_CHAT_MENU,     // el menú ⋮ de un chat (fondo: los clics no pasan a lo de abajo)
+  Z_MIC,           // el micrófono, al lado de mandar: grabar / cortar
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -60,6 +61,7 @@ enum ZoneId {
   Z_OA_DEL = 600,        // Z_OA_DEL + i: la × del modelo i de OpenAI
   Z_OR_DEL = 620,        // Z_OR_DEL + i: la × del modelo i de OpenRouter
   Z_MODEL_OPT = 640,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
+  Z_VOICE = 690000,      // Z_VOICE + VOICE_ACTIONS * i + acción: el modelo i de voz a texto (ajustes)
   Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
   Z_BAND_PANEL = 700000,  // el panel de una banda (fondo: los clics no pasan a lo de abajo; rueda)
   Z_BAND_CLOSE,
@@ -81,7 +83,10 @@ enum ZoneId {
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
 };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG };
+// Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).
+enum VoiceAction { VOICE_GET, VOICE_USE, VOICE_DEL, VOICE_CANCEL, VOICE_ACTIONS };
+
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG };
 
 // Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
 enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_MENU, CHAT_ACTIONS };
@@ -126,7 +131,7 @@ struct NowView {
   double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
 };
 
-enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_COUNT };
+enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_VOICE, SS_COUNT };
 
 // El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA, DEEPSEEK) como un <optgroup>.
 struct ModelItem {
@@ -231,6 +236,15 @@ struct AppData {
   NowView now;
   std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes
   std::string roots_confirm;           // "¿sacar D:lac_under del índice? enter / esc"
+  // Voz a texto: los modelos en ajustes, y el micrófono del chat.
+  struct VoiceRow {
+    std::string name, size, desc, status;  // status: "45%" mientras se baja
+    bool recommended = false, ready = false, selected = false, downloading = false;
+  };
+  std::vector<VoiceRow> voice;
+  enum class MicState { Off, Recording, Transcribing } mic = MicState::Off;
+  float mic_level = 0;  // 0..1 mientras graba
+  int voice_lang = 0;   // en qué idioma se habla: 0 = automático (más lento), i = i18n_languages()[i - 1]
 
   TextEdit* field(int zone);
 };

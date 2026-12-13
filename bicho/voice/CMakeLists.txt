@@ -1,0 +1,43 @@
+# bicho-whisper: voz a texto con whisper.cpp (third_party/whisper, MIT). Va aparte del bicho: en Windows
+# es de 64 bits (bicho.exe es de 32, para XP) y los modelos grandes no entran en 32 bits.
+# Dos variantes por CPU: BICHO_CPU=avx2 (AVX2 + FMA + F16C, cualquier PC de 2013 en adelante) o
+# BICHO_CPU=sse (SSE 4.2); el bicho elige cuál correr según el procesador.
+cmake_minimum_required(VERSION 3.16)
+project(bicho_whisper C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(BICHO_CPU "avx2" CACHE STRING "avx2 | sse")
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(WHISPER_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
+if(BICHO_CPU STREQUAL "avx2")
+  foreach(o SSE42 AVX AVX2 FMA F16C BMI2)
+    set(GGML_${o} ON CACHE BOOL "" FORCE)
+  endforeach()
+  set(SUFFIX "")
+else()
+  set(GGML_SSE42 ON CACHE BOOL "" FORCE)
+  foreach(o AVX AVX2 FMA F16C BMI2)
+    set(GGML_${o} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  set(SUFFIX "-sse")
+endif()
+
+add_subdirectory(../third_party/whisper whisper EXCLUDE_FROM_ALL)
+
+add_executable(bicho-whisper main.cpp)
+set_target_properties(bicho-whisper PROPERTIES OUTPUT_NAME "bicho-whisper${SUFFIX}")
+target_link_libraries(bicho-whisper PRIVATE whisper)
+if(WIN32)
+  target_link_options(bicho-whisper PRIVATE -static -static-libgcc -static-libstdc++)
+else()
+  find_package(Threads REQUIRED)
+  target_link_libraries(bicho-whisper PRIVATE Threads::Threads)
+  target_link_options(bicho-whisper PRIVATE -static-libgcc -static-libstdc++)
+endif()

@@ -1,5 +1,7 @@
 #pragma once
 #include <atomic>
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -14,12 +16,17 @@ struct HttpsResult {
   bool cancelled = false;
   bool timed_out = false;
   int retry_after = 0;       // segundos del encabezado Retry-After (429 / 503), 0 si no vino
+  std::string location;      // el encabezado Location (redirecciones)
+  int64_t length = -1;       // Content-Length (-1 si no vino)
 };
 
 struct HttpOptions {
   size_t max_body = 4096;
   int timeout_ms = 15000;                     // para toda la respuesta, no por lectura
   const std::atomic<bool>* cancel = nullptr;  // si pasa a true, se corta enseguida
+  // Para bajar archivos grandes: si la respuesta es 200, el cuerpo va acá a medida que llega (no a
+  // `body`), y `timeout_ms` cuenta desde lo último que llegó. Devolver false corta.
+  std::function<bool(const char* data, size_t n, int64_t length)> sink;
 };
 
 // Certificados raíz: los embebidos en el binario, o un cacert.pem externo si `ca_file` no está vacío

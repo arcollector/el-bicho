@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <climits>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -105,6 +106,37 @@ void FileReader::close() {
   if (h_ >= 0) ::close((int)h_);
   h_ = -1;
 }
+
+bool FileWriter::open(const std::string& path) {
+  close();
+  int flags = O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC;
+#ifdef O_LARGEFILE
+  flags |= O_LARGEFILE;  // los modelos grandes pasan de 2 GB
+#endif
+  int fd = ::open(path.c_str(), flags, 0644);
+  if (fd < 0) return false;
+  h_ = fd;
+  return true;
+}
+
+bool FileWriter::write(const char* data, size_t n) {
+  if (h_ < 0) return false;
+  while (n > 0) {
+    ssize_t put = ::write((int)h_, data, n);
+    if (put < 0 && errno == EINTR) continue;
+    if (put <= 0) return false;
+    data += put;
+    n -= (size_t)put;
+  }
+  return true;
+}
+
+void FileWriter::close() {
+  if (h_ >= 0) ::close((int)h_);
+  h_ = -1;
+}
+
+bool rename_file(const std::string& from, const std::string& to) { return ::rename(from.c_str(), to.c_str()) == 0; }
 
 bool read_file(const std::string& path, std::string& out, size_t max) {
   out.clear();

@@ -96,7 +96,6 @@
     "prev": "Anterior",
     "play": "Reproducir",
     "pause": "Pausa",
-    "stop": "Detener",
     "next": "Siguiente"
   },
   "nav": {
@@ -260,6 +259,37 @@
     "wait_scan": "esperá a que termine el escaneo",
     "autostart": "arrancar al prender la compu",
     "autostart_failed": "no pude cambiarlo",
-    "language": "idioma"
+    "language": "idioma",
+    "voice": "voz a texto (el micrófono del chat)",
+    "voice_get": "bajar",
+    "voice_use": "usar",
+    "voice_in_use": "en uso",
+    "voice_delete": "borrar",
+    "voice_cancel": "cancelar",
+    "voice_recommended": "(recomendado)",
+    "voice_auto": "automático"
+  },
+  "voice": {
+    "desc": {
+      "tiny": "instantáneo, se equivoca bastante",
+      "base": "muy rápido, regular",
+      "small": "rápido, entiende bien el castellano",
+      "medium": "lento, muy bueno",
+      "large-v3": "el mejor, muy lento sin placa de video",
+      "large-v3-turbo": "bastante rápido, casi como large",
+      "large-v3-turbo-q5_0": "el turbo comprimido: casi igual, un tercio del peso"
+    },
+    "needs_64": "necesita Windows de 64 bits",
+    "no_helper": "falta bicho-whisper al lado del bicho",
+    "download_failed": "no pude bajar el modelo ({{status}})",
+    "download_cut": "la descarga se cortó: probá de nuevo",
+    "failed": "no pude pasarlo a texto: {{error}}",
+    "pick_model": "bajá un modelo y elegilo para usar el micrófono",
+    "nothing": "no se escuchó nada"
+  },
+  "mic": {
+    "none": "no hay micrófono",
+    "cant_open": "no pude abrir el micrófono (¿lo bloquea la privacidad de Windows?)",
+    "no_alsa": "falta ALSA (libasound) para el micrófono"
   }
 }

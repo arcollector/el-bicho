@@ -19,7 +19,7 @@ constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, I
                    ICON_VOLUME_UP = 0xE050, ICON_VOLUME_OFF = 0xE04F,
                    ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE,
                    ICON_MORE_VERT = 0xE5D4, ICON_ARROW_FORWARD = 0xE5C8, ICON_PIN = 0xF10D, ICON_EDIT = 0xF097,
-                   ICON_DELETE = 0xE92E;
+                   ICON_DELETE = 0xE92E, ICON_MIC = 0xE31D, ICON_MORE_HORIZ = 0xE5D3;
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
@@ -616,7 +616,7 @@ struct Painter : Gui {
     constexpr float kSend = 36, kPillH = 28;
     float pill_w = std::ceil(10 + label_w + 6 + 13 + 10);  // px-2.5, gap-1.5, ícono body-sm
     float fx = x + MD;
-    float fw = x + w - SM - kSend - SM - pill_w - SM - fx;
+    float fw = x + w - SM - kSend - SM - kSend - SM - pill_w - SM - fx;
     d.prompt.set_width(fw);
     float ph = d.prompt.height();
     float box_h = std::max(kSend, ph) + 2 * SM + 2;
@@ -640,8 +640,24 @@ struct Painter : Gui {
     icon_centered(ICON_ARROW_FORWARD, ui.icon_15_semibold, send, th.on_accent);
     ui.add_zone(send, Z_SEND);
 
+    // El micrófono (mismo tamaño, con borde): grabando, amarillo y con un fondo que late con la voz;
+    // pasando a texto, "…".
+    Rect micr{send.x - SM - (int)kSend, send.y, (int)kSend, (int)kSend};
+    bool mic_hot = st.hover == Z_MIC;
+    if (d.mic == AppData::MicState::Recording) {
+      cv.fill_round_rect(micr, 12, th.accent_bg);
+      cv.fill_round_rect(micr, 12, th.accent, 0.15f + 0.6f * std::min(1.0f, d.mic_level * 3));
+      cv.stroke_round_rect(micr, 12, th.accent);
+      icon_centered(ICON_MIC, ui.icon_15_semibold, micr, th.text);
+    } else {
+      cv.stroke_round_rect(micr, 12, mic_hot ? th.text2 : th.line);
+      bool busy = d.mic == AppData::MicState::Transcribing;
+      icon_centered(busy ? ICON_MORE_HORIZ : ICON_MIC, ui.icon_15_semibold, micr, busy ? th.accent : mic_hot ? th.text : th.text2);
+    }
+    ui.add_zone(micr, Z_MIC);
+
     // La pastilla del modelo (borde, rounded-lg, px-2.5 py-1.5).
-    Rect pill{send.x - SM - (int)pill_w, (int)std::round(cy - kPillH / 2), (int)pill_w, (int)kPillH};
+    Rect pill{micr.x - SM - (int)pill_w, (int)std::round(cy - kPillH / 2), (int)pill_w, (int)kPillH};
     bool hot = st.hover == Z_MODEL_PICK;
     Color lc = mp.open || hot ? th.text : th.text2;
     cv.stroke_round_rect(pill, 8, mp.open ? th.accent : th.line);
@@ -873,6 +889,7 @@ struct Painter : Gui {
                   prov_h(d.openrouter_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
                   LG + 16 + LG + 1 + LG + 16;
+    total += LG + 1 + LG + 16 + MD + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
     Rect view{kSidebarW, kBarH, cv.width() - kSidebarW, cv.height() - kBarH};
     float max_scroll = std::max(0.0f, total - m.h);
@@ -980,6 +997,44 @@ struct Painter : Gui {
     std::vector<std::string> langs;
     for (const Language& l : i18n_languages()) langs.push_back(l.name);
     header(t("settings.language"), langs, d.language, MG_LANG, SS_LANG);
+    divider();
+
+    // 6. Voz a texto (el micrófono del chat): los modelos de whisper, para bajar y elegir cuál se usa.
+    std::vector<std::string> vlangs{t("settings.voice_auto")};
+    for (const Language& l : i18n_languages()) vlangs.push_back(l.name);
+    header(t("settings.voice"), vlangs, d.voice_lang, MG_VOICE_LANG, SS_VOICE);
+    y += MD;
+    for (size_t i = 0; i < d.voice.size(); ++i) {
+      const AppData::VoiceRow& v = d.voice[i];
+      int za = Z_VOICE + VOICE_ACTIONS * (int)i;
+      // A la derecha, lo que se puede hacer: bajar / cancelar, usar / en uso, borrar.
+      float right = x + w;
+      auto put = [&](const std::string& s, int z, Color c) {
+        float lw = text_width(ui.mono_sm, s);
+        right -= lw;
+        bool hot = z && st.hover == z;
+        text(ui.mono_sm, right, y, s, hot ? th.text : c);
+        if (z) ui.add_zone(Rect{(int)right - 2, (int)y - 2, (int)lw + 4, 20}, z);
+        right -= MD;
+      };
+      if (v.downloading) {
+        put(t("settings.voice_cancel"), za + VOICE_CANCEL, th.text2);
+        put(v.status, 0, th.accent);
+      } else if (!v.ready) {
+        put(t("settings.voice_get"), za + VOICE_GET, th.accent);
+      } else {
+        put(t("settings.voice_delete"), za + VOICE_DEL, th.text2);
+        if (v.selected) put(t("settings.voice_in_use"), 0, th.accent);
+        else put(t("settings.voice_use"), za + VOICE_USE, th.accent);
+      }
+      // A la izquierda: nombre (recomendado) · peso · para qué sirve.
+      float nx = x + text(ui.mono_sm, x, y, v.name, v.selected ? th.accent : v.ready ? th.text : th.text2);
+      if (v.recommended) nx += text(ui.mono_sm, nx, y, " " + t("settings.voice_recommended"), th.accent);
+      std::string rest = " · " + v.size + " · " + v.desc;
+      float room = right - nx;
+      if (room > 0) text(ui.mono_sm, nx, y, ellipsize(ui.mono_sm, rest, room), th.text2);
+      y += 16 + (i + 1 < d.voice.size() ? XS : 0);
+    }
 
     cv.pop_clip();
     // Las zonas que quedaron fuera de la vista (con scroll) no se pueden clickear.

@@ -143,6 +143,8 @@ bool Config::load(const std::string& path) {
   if (llm_choice.empty() && old_external && !nvidia_key.empty()) llm_choice = "nvidia:";
   roots = parse_roots(get("library", "roots"));
   ca_file = trim(ini_.get("network", "ca_file"));
+  voice_model = trim(ini_.get("voice", "model"));
+  voice_lang = trim(ini_.get("voice", "language"));
   win_x = ini_.get_int("window", "x", 0);
   win_y = ini_.get_int("window", "y", 0);
   win_w = ini_.get_int("window", "width", 0);
@@ -190,6 +192,8 @@ bool Config::save() const {
   ini_.set("llm", "model", llm_choice);
   for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato de la fase 5
   ini_.set("library", "roots", join_roots(roots));
+  if (!voice_model.empty() || ini_.has("voice", "model")) ini_.set("voice", "model", voice_model);
+  if (!voice_lang.empty() || ini_.has("voice", "language")) ini_.set("voice", "language", voice_lang);
   if (win_w > 0 && win_h > 0) {
     ini_.set("window", "x", std::to_string(win_x));
     ini_.set("window", "y", std::to_string(win_y));

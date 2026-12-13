@@ -1,5 +1,5 @@
 #!/bin/sh
-# ./build.sh [xp|linux|linux32|linux64|dist-linux|all|assets|xp-exports|shell]   (por defecto: all)
+# ./build.sh [xp|linux|linux32|linux64|dist-linux|voice|all|assets|xp-exports|shell]   (por defecto: all)
 # Compila el monorepo (gui/ y bicho/) dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux (desarrollo);
 # dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz.
 set -e
@@ -20,6 +20,15 @@ XP='cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cma
     sh bicho/tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll'
 LINUX='cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/linux'
+# Voz a texto: bicho-whisper (whisper.cpp) en dos variantes, AVX2 y SSE 4.2; el bicho corre la que puede.
+# En Windows es de 64 bits (el bicho.exe de XP es de 32) y queda al lado de bicho.exe.
+voice() {  # $1 = nombre, $2 = opciones de cmake, $3 = carpeta del bicho
+  echo "for v in avx2 sse; do
+      cmake -S bicho/voice -B out/voice-$1-\$v -G Ninja -DCMAKE_BUILD_TYPE=Release -DBICHO_CPU=\$v $2 >/dev/null &&
+      cmake --build out/voice-$1-\$v && mkdir -p $3 && cp out/voice-$1-\$v/bicho-whisper* $3/ || exit 1; done"
+}
+VOICE_WIN=$(voice win64 -DCMAKE_TOOLCHAIN_FILE=/src/cmake/mingw-x86_64.cmake out/xp)
+VOICE_LINUX=$(voice linux "" out/linux)
 
 # Linux para entregar, en 32 y 64 bits: CentOS 7 (glibc 2.17) con GCC 10, la imagen manylinux2014
 # (ya trae libX11-devel). Anda en cualquier Linux con glibc 2.17 o más nueva.
@@ -27,10 +36,12 @@ linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32
   docker run --rm -v "$(pwd)":/src -w /src quay.io/pypa/manylinux2014_$1 sh -c "
     cmake -S . -B out/linux$2 -DCMAKE_BUILD_TYPE=Release -Wno-deprecated >/dev/null &&
     cmake --build out/linux$2 -j8 &&
-    sh bicho/tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so &&
+    for v in avx2 sse; do cmake -S bicho/voice -B out/voice-linux$2-\$v -DCMAKE_BUILD_TYPE=Release -DBICHO_CPU=\$v >/dev/null &&
+      cmake --build out/voice-linux$2-\$v -j8 && cp out/voice-linux$2-\$v/bicho-whisper* out/linux$2/ || exit 1; done &&
+    sh bicho/tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/bicho-whisper out/linux$2/bicho-whisper-sse out/linux$2/libsqlite3.so out/linux$2/libgui.so &&
     { out/linux$2/bicho-cli selftest > /tmp/st.txt; r=\$?; tail -1 /tmp/st.txt; [ \$r = 0 ]; } &&
     rm -rf /tmp/p && mkdir -p /tmp/p/bicho out/dist &&
-    cp -r out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so out/linux$2/lang /tmp/p/bicho/ &&
+    cp -r out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/bicho-whisper out/linux$2/bicho-whisper-sse out/linux$2/libsqlite3.so out/linux$2/libgui.so out/linux$2/lang /tmp/p/bicho/ &&
     tar -C /tmp/p -czf out/dist/bicho-linux$2.tar.gz bicho && echo out/dist/bicho-linux$2.tar.gz"
 }
 
@@ -40,7 +51,8 @@ case "$TARGET" in
   linux64) linux_old x86_64 64 ;;
   linux32) linux_old i686 32 ;;
   dist-linux) linux_old x86_64 64 && linux_old i686 32 ;;
-  all)    run "$XP && $LINUX" ;;
+  voice)  run "$VOICE_WIN && $VOICE_LINUX" ;;
+  all)    run "$XP && $LINUX && $VOICE_WIN && $VOICE_LINUX" ;;
   assets) run "python3 bicho/tools/prep_assets.py" ;;
   xp-exports)
     # Listas de funciones que exportan las DLLs de XP (ver bicho/tools/xp_dlls/README.md).
@@ -55,5 +67,5 @@ case "$TARGET" in
   test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File bicho/tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
   shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
-  *) echo "uso: $0 [xp|linux|linux32|linux64|dist-linux|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
+  *) echo "uso: $0 [xp|linux|linux32|linux64|dist-linux|voice|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
 esac

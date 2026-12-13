@@ -48,6 +48,22 @@ class FileReader {
  private:
   intptr_t h_ = -1;
 };
+// Escritura de a pedazos, para archivos grandes que se bajan (los modelos de voz a texto). Lo crea de cero.
+class FileWriter {
+ public:
+  FileWriter() = default;
+  ~FileWriter() { close(); }
+  FileWriter(const FileWriter&) = delete;
+  FileWriter& operator=(const FileWriter&) = delete;
+  bool open(const std::string& path);
+  bool write(const char* data, size_t n);
+  void close();
+
+ private:
+  intptr_t h_ = -1;
+};
+// Renombra (y reemplaza `to` si ya existe).
+bool rename_file(const std::string& from, const std::string& to);
 // Escribe en un temporal y lo renombra encima: si se corta la luz queda el archivo viejo o el nuevo, nunca uno a medias.
 bool write_file_atomic(const std::string& path, const std::string& data);
 bool make_dirs(const std::string& path);

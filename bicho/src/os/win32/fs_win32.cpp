@@ -132,6 +132,35 @@ void FileReader::close() {
   h_ = -1;
 }
 
+bool FileWriter::open(const std::string& path) {
+  close();
+  HANDLE h = CreateFileW(long_path(path).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                         FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  h_ = (intptr_t)h;
+  return true;
+}
+
+bool FileWriter::write(const char* data, size_t n) {
+  if (h_ == -1) return false;
+  while (n > 0) {
+    DWORD put = 0;
+    if (!WriteFile((HANDLE)h_, data, (DWORD)std::min<size_t>(n, 1u << 30), &put, nullptr) || !put) return false;
+    data += put;
+    n -= put;
+  }
+  return true;
+}
+
+void FileWriter::close() {
+  if (h_ != -1) CloseHandle((HANDLE)h_);
+  h_ = -1;
+}
+
+bool rename_file(const std::string& from, const std::string& to) {
+  return MoveFileExW(long_path(from).c_str(), long_path(to).c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+}
+
 bool read_file(const std::string& path, std::string& out, size_t max) {
   out.clear();
   HANDLE h = CreateFileW(long_path(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,

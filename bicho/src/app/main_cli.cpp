@@ -10,6 +10,7 @@
 #include <memory>
 #include <cstdio>
 #include <cstdlib>
+#include <atomic>
 #include <cstring>
 #include <ctime>
 #include <string>
@@ -36,6 +37,8 @@
 #include "llm/chats.h"
 #include "llm/client.h"
 #include "llm/tagger.h"
+#include "llm/voice.h"
+#include "os/thread.h"
 #include "core/json.h"
 #include "stb/stb_image_write.h"
 #include "ui/markup.h"
@@ -48,6 +51,7 @@ int usage() {
   std::fprintf(stderr,
                "usage:\n"
                "  bicho-cli --version\n"
+               "  bicho-cli voice get <model> | voice <file.wav> [model [lang]]   (speech to text)\n"
                "  bicho-cli render-mock chat[0-3]|selector|scan|settings out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
@@ -1071,6 +1075,18 @@ int render_mock(int argc, char** argv) {
   data.models.open = menu;
   for (size_t i = 0; i < i18n_languages().size(); ++i)
     if (i18n_languages()[i].code == i18n_lang()) data.language = (int)i;
+  // Voz a texto: small bajado y en uso, base bajando.
+  for (const VoiceModel& m : voice_models()) {
+    AppData::VoiceRow r;
+    r.name = m.id;
+    r.size = m.mb < 1000 ? num(m.mb) + " MB" : num1(m.mb / 1000.0) + " GB";
+    r.desc = t((std::string("voice.desc.") + m.id).c_str());
+    r.recommended = m.recommended;
+    r.ready = r.selected = std::string(m.id) == "small";
+    r.downloading = std::string(m.id) == "base";
+    r.status = r.downloading ? "45%" : "";
+    data.voice.push_back(r);
+  }
   Canvas cv;
   cv.resize(w, h);
   ui.draw(cv, st, data);
@@ -1572,6 +1588,68 @@ int cmd_gen_sample(const std::vector<std::string>& args) {
   return 0;
 }
 
+// bicho-cli voice get <model>: baja un modelo de voz a texto (como el "bajar" de ajustes).
+// bicho-cli voice <file.wav> [model]: lo pasa a texto con bicho-whisper (WAV de 16 bits, mono, 16 kHz).
+int cmd_voice(const std::vector<std::string>& args) {
+  if (args.size() < 3) return usage();
+  std::string dir = data_dir();
+  if (args[2] == "get") {
+    const VoiceModel* m = args.size() > 3 ? voice_model(args[3]) : nullptr;
+    if (!m) {
+      std::fprintf(stderr, "models:");
+      for (const VoiceModel& v : voice_models()) std::fprintf(stderr, " %s", v.id);
+      std::fprintf(stderr, "\n");
+      return 2;
+    }
+    std::atomic<int64_t> done{0}, total{0};
+    std::atomic<bool> finished{false};
+    std::string err;
+    bool ok = false;
+    Thread th;
+    th.start([&] {
+      ok = voice_download(dir, *m, &done, &total, nullptr, &err);
+      finished = true;
+    });
+    while (!finished) {
+      sleep_ms(500);
+      std::fprintf(stderr, "\r%lld / %lld MB", (long long)(done / 1000000), (long long)(total / 1000000));
+    }
+    th.join();
+    if (!ok) {
+      std::fprintf(stderr, "\n%s\n", err.c_str());
+      return 1;
+    }
+    std::printf("\n%s\n", voice_model_path(dir, *m).c_str());
+    return 0;
+  }
+  Config cfg;
+  cfg.load(join_path(dir, "bicho.ini"));
+  const VoiceModel* m = voice_model(args.size() > 3 ? args[3] : cfg.voice_model);
+  if (!m || !voice_model_ready(dir, *m)) {
+    std::fprintf(stderr, "no model: bicho-cli voice get small\n");
+    return 1;
+  }
+  std::string wav;
+  if (!read_file(args[2], wav)) {
+    std::fprintf(stderr, "can't read %s\n", args[2].c_str());
+    return 1;
+  }
+  size_t at = wav.find("data");
+  if (wav.compare(0, 4, "RIFF") != 0 || at == std::string::npos || at + 8 > wav.size()) {
+    std::fprintf(stderr, "not a WAV file\n");
+    return 1;
+  }
+  std::vector<int16_t> pcm((wav.size() - at - 8) / 2);
+  std::memcpy(pcm.data(), wav.data() + at + 8, pcm.size() * 2);
+  std::string text, err;
+  if (!voice_transcribe(voice_model_path(dir, *m), pcm, args.size() > 4 ? args[4] : cfg.voice_lang, &text, &err)) {
+    std::fprintf(stderr, "%s\n", err.c_str());
+    return 1;
+  }
+  std::printf("%s\n", text.c_str());
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1603,5 +1681,6 @@ int main(int argc, char** argv) {
   if (args[1] == "bands") return cmd_bands(args);
   if (args[1] == "fix") return cmd_fix(args);
   if (args[1] == "control") return cmd_control(args);
+  if (args[1] == "voice") return cmd_voice(args);
   return usage();
 }

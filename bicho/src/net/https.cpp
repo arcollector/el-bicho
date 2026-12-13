@@ -251,6 +251,8 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   // Respuesta: hasta que el servidor cierra o llegó todo lo que anunció.
   std::string resp;
   unsigned char buf[8192];
+  bool streaming = false;  // con `sink`: ya pasaron los encabezados de un 200, lo que llega es el archivo
+  int64_t streamed = 0;
   for (;;) {
     if (cancelled()) {
       r.cancelled = true;
@@ -267,17 +269,61 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     if (rc == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;  // TLS 1.3
     if (rc == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || rc == 0) break;
     if (rc < 0) {
-      if (resp.empty()) {
+      if (resp.empty() && !streaming) {
         r.error = ::t("net.no_reply", {{"error", mbed_err(rc)}});
         return r;
       }
       break;  // algunos servidores cortan sin close_notify
     }
+    if (streaming) {
+      deadline = now_ms() + opt.timeout_ms;
+      if (!opt.sink((const char*)buf, (size_t)rc, r.length)) {
+        r.cancelled = true;
+        r.error = ::t("common.cancelled");
+        return r;
+      }
+      streamed += rc;
+      if (r.length >= 0 && streamed >= r.length) break;
+      continue;
+    }
     resp.append((const char*)buf, (size_t)rc);
+    if (opt.sink && !streaming) {
+      size_t he = resp.find("\r\n\r\n");
+      if (he != std::string::npos && resp.compare(0, 5, "HTTP/") == 0) {
+        std::string head = resp.substr(0, he);
+        int status = std::atoi(resp.c_str() + resp.find(' ') + 1);
+        std::string cl = header_value(head, "Content-Length");
+        r.length = cl.empty() ? -1 : std::atoll(cl.c_str());
+        if (status == 200) {
+          if (lower_ascii(header_value(head, "Transfer-Encoding")).find("chunked") != std::string::npos) {
+            r.error = "chunked download";
+            return r;
+          }
+          r.status = status;
+          r.ok = true;
+          streaming = true;
+          deadline = now_ms() + opt.timeout_ms;
+          std::string rest = resp.substr(he + 4);
+          resp.clear();
+          streamed = (int64_t)rest.size();
+          if (!rest.empty() && !opt.sink(rest.data(), rest.size(), r.length)) {
+            r.cancelled = true;
+            r.error = ::t("common.cancelled");
+            return r;
+          }
+          if (r.length >= 0 && streamed >= r.length) break;
+          continue;
+        }
+      }
+    }
     if (resp.size() > opt.max_body + 16384) break;
     if (complete(resp)) break;
   }
 
+  if (streaming) {
+    if (u.tls) mbedtls_ssl_close_notify(&t.ssl);
+    return r;
+  }
   // "HTTP/1.1 401 Unauthorized"
   if (resp.compare(0, 5, "HTTP/") != 0) {
     r.error = ::t("net.not_http");
@@ -289,6 +335,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   if (hdr_end != std::string::npos) {
     std::string head = resp.substr(0, hdr_end), raw = resp.substr(hdr_end + 4);
     r.retry_after = std::atoi(header_value(head, "Retry-After").c_str());
+    r.location = header_value(head, "Location");
     if (lower_ascii(header_value(head, "Transfer-Encoding")).find("chunked") != std::string::npos) {
       std::string out;
       http_dechunk(raw, out);

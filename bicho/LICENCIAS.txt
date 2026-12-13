@@ -32,3 +32,8 @@ Certificados raíz (cacert.pem, de Mozilla, vía curl.se)
 zlib 1.3.1 (descomprimir los volcados de Discogs)
   https://zlib.net
   Licencia zlib: https://zlib.net/zlib_license.html
+
+whisper.cpp 1.9.6 y ggml (voz a texto: bicho-whisper)
+  https://github.com/ggml-org/whisper.cpp
+  Licencia MIT (bicho/third_party/whisper/LICENSE). Los modelos de voz (de OpenAI, MIT) se bajan aparte,
+  desde ajustes, de https://huggingface.co/ggerganov/whisper.cpp

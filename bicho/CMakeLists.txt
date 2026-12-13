@@ -66,6 +66,7 @@ add_library(bicho_core STATIC
   src/core/config.cpp
   src/core/json.cpp
   src/core/i18n.cpp
+  src/os/mic_common.cpp
 )
 target_include_directories(bicho_core PUBLIC src third_party)
 target_link_libraries(bicho_core PUBLIC gui)
@@ -75,13 +76,14 @@ add_dependencies(bicho_core bicho_version)
 if(WIN32)
   enable_language(RC)
   set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} -I${PROJECT_SOURCE_DIR} -I${CMAKE_CURRENT_BINARY_DIR}")
-  target_sources(bicho_core PRIVATE src/os/win32/fs_win32.cpp src/os/win32/process_win32.cpp)
+  target_sources(bicho_core PRIVATE src/os/win32/fs_win32.cpp src/os/win32/process_win32.cpp src/os/win32/mic_win32.cpp)
   target_link_libraries(bicho_core PUBLIC gdi32 user32 shell32 advapi32)
   set(GUI_RC src/app/bicho.rc)
   # El .rc incluye el ícono: si cambia el .ico hay que recompilarlo.
   set_source_files_properties(src/app/bicho.rc PROPERTIES OBJECT_DEPENDS "${PROJECT_SOURCE_DIR}/assets/gen/bicho.ico;${VERSION_RC_H}")
 else()
-  target_sources(bicho_core PRIVATE src/os/posix/fs_posix.cpp src/os/posix/process_posix.cpp)
+  target_sources(bicho_core PRIVATE src/os/posix/fs_posix.cpp src/os/posix/process_posix.cpp src/os/posix/mic_posix.cpp)
+  target_link_libraries(bicho_core PUBLIC ${CMAKE_DL_LIBS})
   set(GUI_RC "")
   # La libstdc++ del sistema, la misma que usa libgui.so (con una copia en cada uno se rompe). Los
   # paquetes para entregar se compilan en CentOS 7: lo que piden lo tiene cualquier Linux desde 2014.
@@ -200,6 +202,7 @@ target_link_libraries(bicho_play PUBLIC bicho_scan)
 
 # --- El cerebro: cliente de LLM, pedido → lista, y chats guardados ----------------
 add_library(bicho_llm STATIC
+  src/llm/voice.cpp
   src/llm/client.cpp
   src/llm/brain.cpp
   src/llm/chats.cpp

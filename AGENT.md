@@ -47,3 +47,5 @@ HOME=/tmp out/linux/bicho-cli selftest      # la última línea tiene que ser "o
 O `./build.sh` (ver las opciones adentro). `gui` también se compila sola: `cmake -S gui -B out/gui`.
 
 Todo lo compilado queda junto en `out/xp` y `out/linux` (los intermedios de cada proyecto, en `_gui` y `_bicho`). Los .exe van con dos DLL al lado: `gui.dll` y `sqlite3.dll`; en Linux, `libgui.so` y `libsqlite3.so`.
+
+Voz a texto: `bicho-whisper` (whisper.cpp, en `bicho/voice/`) es un programa aparte, en dos variantes (AVX2 y SSE 4.2). Se compila con `./build.sh voice` y queda al lado de `bicho.exe` / `bicho`; en Windows es de 64 bits (con el MinGW x86_64 de hilos POSIX, `cmake/mingw-x86_64.cmake`). No cambia seguido: el comando de arriba no lo recompila. Probarlo sin micrófono: `bicho-cli voice get tiny` y `bicho-cli voice archivo.wav [modelo [idioma]]`.

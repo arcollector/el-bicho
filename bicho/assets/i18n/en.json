@@ -96,7 +96,6 @@
     "prev": "Previous",
     "play": "Play",
     "pause": "Pause",
-    "stop": "Stop",
     "next": "Next"
   },
   "nav": {
@@ -260,6 +259,37 @@
     "wait_scan": "wait for the scan to finish",
     "autostart": "start when the computer starts",
     "autostart_failed": "couldn't change it",
-    "language": "language"
+    "language": "language",
+    "voice": "speech to text (the chat microphone)",
+    "voice_get": "download",
+    "voice_use": "use",
+    "voice_in_use": "in use",
+    "voice_delete": "delete",
+    "voice_cancel": "cancel",
+    "voice_recommended": "(recommended)",
+    "voice_auto": "automatic"
+  },
+  "voice": {
+    "desc": {
+      "tiny": "instant, makes many mistakes",
+      "base": "very fast, so-so",
+      "small": "fast, understands well",
+      "medium": "slow, very good",
+      "large-v3": "the best, very slow without a GPU",
+      "large-v3-turbo": "fairly fast, almost as good as large",
+      "large-v3-turbo-q5_0": "turbo compressed: almost the same, a third of the size"
+    },
+    "needs_64": "needs 64-bit Windows",
+    "no_helper": "bicho-whisper is missing next to the bicho",
+    "download_failed": "couldn't download the model ({{status}})",
+    "download_cut": "the download was cut: try again",
+    "failed": "couldn't turn it into text: {{error}}",
+    "pick_model": "download a model and pick it to use the microphone",
+    "nothing": "nothing was heard"
+  },
+  "mic": {
+    "none": "there is no microphone",
+    "cant_open": "couldn't open the microphone (is Windows privacy blocking it?)",
+    "no_alsa": "ALSA (libasound) is missing for the microphone"
   }
 }

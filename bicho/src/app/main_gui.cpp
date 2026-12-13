@@ -29,6 +29,8 @@
 #include "net/https.h"
 #include "gui/image.h"
 #include "os/thread.h"
+#include "llm/voice.h"
+#include "os/mic.h"
 #include "ui/palette.h"
 #include "ui/ui.h"
 
@@ -71,6 +73,7 @@ class App : public WindowHandler {
  public:
   // El hilo del cerebro lee el índice: hay que cortarlo antes de que se destruya.
   ~App() {
+    if (dl_) dl_->cancel = true;
     for (auto& j : jobs_) j->cancel = true;
     for (auto& j : jobs_) j->thread.join();
     if (check_) check_->thread.join();
@@ -166,6 +169,8 @@ class App : public WindowHandler {
           else ++i;
         if (check_ && check_->done) finish_llm_check();
         if (wiki_ && wiki_->done) finish_wiki();
+        if (stt_ && stt_->done) finish_stt();
+        if (dl_ && dl_->done) finish_download();
         break;
     }
   }
@@ -254,6 +259,8 @@ class App : public WindowHandler {
   // Un solo timer para todo: rápido mientras se arrastra o gira el CD, si no al ritmo del caret.
   int timer_ms() const {
     if (drag_) return kAutoscrollMs;
+    if (mic_.recording()) return kSpinMs;  // el nivel del micrófono
+    if (dl_) return 250;  // el avance de la descarga de un modelo de voz
     if (data_.now.playing) return kSpinMs;
     return kBlinkMs;
   }
@@ -272,7 +279,7 @@ class App : public WindowHandler {
         if (!c->link_at(lx, ly, &hl_msg, &hl_link).empty()) cur = CURSOR_HAND;
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
-    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_SCAN_STATUS || (z >= Z_PLAY && z <= Z_NEXT) ||
+    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_MIC || (z >= Z_VOICE && z < Z_BAND_PANEL) || z == Z_SCAN_STATUS || (z >= Z_PLAY && z <= Z_NEXT) ||
                z == Z_VOL_ICON || z == Z_VOLUME || z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK || z == Z_SCAN_GO || z == Z_TAG_GO) {
       cur = CURSOR_HAND;
     }
@@ -431,6 +438,14 @@ class App : public WindowHandler {
       window_invalidate();
     }
     spin_at_ = t_ms;
+    if (mic_.recording()) {
+      data_.mic_level = mic_.level();
+      window_invalidate();
+    }
+    if (dl_ && !dl_->done) {
+      refresh_voice();
+      window_invalidate();
+    }
     if (drag_) {
       // Arrastrando una selección por encima o por debajo de la conversación: scroll solo.
       const Zone* z = ui_.zone(Z_CONVO);
@@ -484,6 +499,16 @@ class App : public WindowHandler {
   void click(int z) {
     // El menú ⋮ de un chat se cierra con cualquier clic que no sea en él (el ⋮ mismo lo abre y lo cierra).
     if (data_.chat_menu >= 0 && z != Z_CHAT_MENU && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) data_.chat_menu = -1;
+    if (z == Z_MIC) {
+      mic_click();
+      window_invalidate();
+      return;
+    }
+    if (z >= Z_VOICE && z < Z_BAND_PANEL) {
+      voice_click(z);
+      window_invalidate();
+      return;
+    }
     if (z == Z_CHAT_MENU) return;
     if (z == Z_SEND) {
       send_prompt();
@@ -587,6 +612,11 @@ class App : public WindowHandler {
           break;
         case MG_LANG:
           if (opt >= 0 && opt < (int)i18n_languages().size()) set_language(i18n_languages()[opt].code);
+          break;
+        case MG_VOICE_LANG:
+          cfg_.voice_lang = opt > 0 && opt <= (int)i18n_languages().size() ? i18n_languages()[opt - 1].code : "";
+          cfg_.save();
+          refresh_voice();
           break;
         case MG_AUTOSTART:
           if (demo_) data_.autostart = opt;
@@ -1939,6 +1969,7 @@ class App : public WindowHandler {
   void set_language(const std::string& code) {
     i18n_set(code);
     set_thumb_buttons();  // los textos de los botones de la barra de tareas
+    refresh_voice();
     data_.language = language_index();
     ui_placeholders(data_);
     data_.roots.placeholder = t("settings.roots_hint");
@@ -1968,6 +1999,7 @@ class App : public WindowHandler {
     data_.server = t("settings.later");
     data_.autostart = !demo_ && autostart_enabled() ? 1 : 0;
     refresh_models();
+    refresh_voice();
   }
 
   // Las claves van tapadas; se destapan mientras se editan.
@@ -2334,6 +2366,170 @@ class App : public WindowHandler {
     return monitor_.open(m3u, enqueue, err);
   }
 
+  // --- Voz a texto -------------------------------------------------------------
+
+  std::string data_dir() const { return path_parent(db_path_); }
+
+  // La sección de ajustes: cada modelo con su peso, si está, si se usa, y lo que va de la descarga.
+  void refresh_voice() {
+    data_.voice_lang = 0;
+    for (size_t i = 0; i < i18n_languages().size(); ++i)
+      if (i18n_languages()[i].code == cfg_.voice_lang) data_.voice_lang = (int)i + 1;
+    data_.voice.clear();
+    const std::vector<VoiceModel>& ms = voice_models();
+    for (size_t i = 0; i < ms.size(); ++i) {
+      const VoiceModel& m = ms[i];
+      AppData::VoiceRow r;
+      r.name = m.id;
+      r.size = m.mb < 1000 ? num(m.mb) + " MB" : num1(m.mb / 1000.0) + " GB";
+      r.desc = t((std::string("voice.desc.") + m.id).c_str());
+      r.recommended = m.recommended;
+      r.ready = !demo_ && voice_model_ready(data_dir(), m);
+      r.selected = r.ready && cfg_.voice_model == m.id;
+      if (dl_ && dl_->model == (int)i) {
+        r.downloading = true;
+        int64_t total = dl_->total, got = dl_->got;
+        r.status = total > 0 ? std::to_string(got * 100 / total) + "%" : "…";
+      }
+      data_.voice.push_back(r);
+    }
+    std::string why;
+    if (voice_helper(&why).empty()) data_.settings_err[SS_VOICE] = why;
+    else data_.settings_err[SS_VOICE] = voice_err_;
+  }
+
+  void voice_click(int z) {
+    int i = (z - Z_VOICE) / VOICE_ACTIONS, a = (z - Z_VOICE) % VOICE_ACTIONS;
+    const std::vector<VoiceModel>& ms = voice_models();
+    if (i < 0 || i >= (int)ms.size() || demo_) return;
+    const VoiceModel& m = ms[i];
+    voice_err_.clear();
+    switch (a) {
+      case VOICE_GET: start_download(i); break;
+      case VOICE_CANCEL:
+        if (dl_ && dl_->model == i) dl_->cancel = true;
+        break;
+      case VOICE_USE:
+        cfg_.voice_model = m.id;
+        cfg_.save();
+        break;
+      case VOICE_DEL:
+        if (dl_ && dl_->model == i) break;
+        remove_file(voice_model_path(data_dir(), m));
+        if (cfg_.voice_model == m.id) {
+          cfg_.voice_model.clear();
+          cfg_.save();
+        }
+        break;
+    }
+    refresh_voice();
+  }
+
+  // De a una descarga por vez (son cientos de MB).
+  void start_download(int i) {
+    if (dl_) return;
+    dl_.reset(new VoiceDownload);
+    VoiceDownload* d = dl_.get();
+    d->model = i;
+    std::string dir = data_dir();
+    d->thread.start([d, dir] {
+      d->ok = voice_download(dir, voice_models()[d->model], &d->got, &d->total, &d->cancel, &d->err);
+      d->done = true;
+      window_wake();
+    });
+    window_set_timer(timer_ms());
+  }
+
+  void finish_download() {
+    dl_->thread.join();
+    std::unique_ptr<VoiceDownload> d = std::move(dl_);
+    if (d->ok) {
+      // El primero que se baja queda en uso.
+      if (!voice_model(cfg_.voice_model) || !voice_model_ready(data_dir(), *voice_model(cfg_.voice_model))) {
+        cfg_.voice_model = voice_models()[d->model].id;
+        cfg_.save();
+      }
+    } else if (!d->cancel) {
+      voice_err_ = short_error(d->err);
+    }
+    refresh_voice();
+    window_set_timer(timer_ms());
+    window_invalidate();
+  }
+
+  // Un aviso del bicho en el chat (sin guardarlo): no hay micrófono, no se entendió nada...
+  void say(const std::string& s) {
+    Conversation* c = convo();
+    if (!c) return;
+    Message b;
+    b.kind = Message::Bicho;
+    b.src = md_escape(s);
+    c->add(b);
+    c->scroll_to_bottom();
+  }
+
+  // El micrófono al lado de mandar: un clic graba, otro corta y lo pasa a texto en el campo.
+  void mic_click() {
+    if (data_.mic == AppData::MicState::Transcribing) return;
+    if (mic_.recording()) {
+      std::vector<int16_t> pcm = mic_.stop();
+      data_.mic_level = 0;
+      window_set_timer(timer_ms());
+      if (pcm.size() < 16000 / 3) {  // menos de un tercio de segundo: fue sin querer
+        data_.mic = AppData::MicState::Off;
+        return;
+      }
+      data_.mic = AppData::MicState::Transcribing;
+      stt_.reset(new SttJob);
+      SttJob* j = stt_.get();
+      j->pcm.swap(pcm);
+      j->model = voice_model_path(data_dir(), *voice_model(cfg_.voice_model));
+      j->lang = cfg_.voice_lang;
+      j->thread.start([j] {
+        j->ok = voice_transcribe(j->model, j->pcm, j->lang, &j->text, &j->err);
+        j->done = true;
+        window_wake();
+      });
+      return;
+    }
+    // Sin modelo (o sin bicho-whisper): a ajustes, a la sección de voz.
+    const VoiceModel* m = voice_model(cfg_.voice_model);
+    std::string why;
+    if (demo_ || !m || !voice_model_ready(data_dir(), *m) || voice_helper(&why).empty()) {
+      voice_err_ = why.empty() ? t("voice.pick_model") : why;
+      click(Z_SETTINGS);
+      data_.settings_scroll = 1e9f;  // abajo de todo (se acomoda al dibujar)
+      refresh_voice();
+      return;
+    }
+    std::string err;
+    if (!mic_.start(&err)) {
+      say(err);
+      return;
+    }
+    data_.mic = AppData::MicState::Recording;
+    window_set_timer(timer_ms());
+  }
+
+  // Lo que se dijo va al campo del chat, donde está el cursor, para revisarlo antes de mandar.
+  void finish_stt() {
+    stt_->thread.join();
+    std::unique_ptr<SttJob> j = std::move(stt_);
+    data_.mic = AppData::MicState::Off;
+    if (!j->ok) {
+      say(j->err);
+    } else if (j->text.empty() || j->text == "[BLANK_AUDIO]") {
+      say(t("voice.nothing"));
+    } else {
+      const std::string& cur = data_.prompt.text();
+      bool space = !cur.empty() && cur.back() != ' ' && cur.back() != '\n' && data_.prompt.caret_at_end();
+      data_.prompt.paste((space ? " " : "") + j->text);
+      state_.screen = Screen::Chat;
+      set_focus(Z_PROMPT);
+    }
+    window_invalidate();
+  }
+
   std::string player_error(const std::string& err) {
     std::string e;
     for (char ch : err) {  // el error puede traer una ruta con '\' o '}', que el markup interpreta
@@ -2463,6 +2659,26 @@ class App : public WindowHandler {
     std::string title, text, err;
   };
   std::unique_ptr<WikiJob> wiki_;
+  // Voz a texto: el micrófono, la transcripción (bicho-whisper) y la descarga de un modelo.
+  Mic mic_;
+  struct SttJob {
+    Thread thread;
+    std::atomic<bool> done{false};
+    std::vector<int16_t> pcm;
+    std::string model, lang, text, err;
+    bool ok = false;
+  };
+  std::unique_ptr<SttJob> stt_;
+  struct VoiceDownload {
+    Thread thread;
+    std::atomic<bool> done{false}, cancel{false};
+    std::atomic<int64_t> got{0}, total{0};
+    int model = 0;
+    bool ok = false;
+    std::string err;
+  };
+  std::unique_ptr<VoiceDownload> dl_;
+  std::string voice_err_;  // el último problema con un modelo (al lado del título de la sección)
   int64_t wiki_id_ = 0;  // la banda del panel, en la base
   std::string photo_url_;  // la próxima búsqueda es solo esta foto (el texto ya estaba)
   bool check_again_ = false;
