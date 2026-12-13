@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "gui/canvas.h"
 #include "gui/keys.h"
@@ -19,6 +20,7 @@ struct WinEvent {
     FocusLost,
     Resize,
     Wake,        // otro hilo llamó a window_wake() (p. ej. el escáner avanzó)
+    ThumbButton, // clic en un botón de la miniatura de la barra de tareas: su id en `button`
   } type = MouseMove;
   int x = 0, y = 0;   // posición del mouse, en píxeles de la ventana
   int button = 0;     // 1 = izquierdo
@@ -59,6 +61,16 @@ void window_set_dark(bool dark);
 // y Linux no hace nada.
 void window_set_title_colors(uint32_t bg, uint32_t text, uint32_t border);
 void window_set_cursor(MouseCursor c);
+// Botones en la miniatura de la ventana en la barra de tareas (como los de Winamp): Windows 7 en
+// adelante; en XP, Vista y Linux no hace nada. Cada ícono, RGBA de window_thumb_icon_size() de lado. La
+// primera vez fija cuántos botones hay; después se pueden cambiar sus íconos, no la cantidad.
+struct ThumbButton {
+  int id = 0;
+  Image icon;
+  std::string tip;  // UTF-8
+};
+void window_set_thumb_buttons(const std::vector<ThumbButton>& buttons);
+int window_thumb_icon_size();
 // Timer periódico (un solo timer por ventana). 0 lo apaga.
 void window_set_timer(int ms);
 // Despierta el bucle de la ventana desde otro hilo: llega un evento Wake al hilo de la ventana.

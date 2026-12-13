@@ -647,6 +647,9 @@ void window_set_dark(bool dark) {
 
 void window_set_title_colors(uint32_t, uint32_t, uint32_t) {}  // la barra la pinta el escritorio
 
+void window_set_thumb_buttons(const std::vector<ThumbButton>&) {}  // no hay barra de tareas con eso
+int window_thumb_icon_size() { return 16; }
+
 void window_close() { g_running = false; }
 
 void window_set_cursor(MouseCursor c) {

@@ -93,7 +93,12 @@
     "write_failed": "couldn't write {{path}}"
   },
   "bar": {
-    "idle": "nothing playing"
+    "idle": "nothing playing",
+    "prev": "Previous",
+    "play": "Play",
+    "pause": "Pause",
+    "stop": "Stop",
+    "next": "Next"
   },
   "nav": {
     "scan": "scan hdd",

@@ -134,6 +134,9 @@ class App : public WindowHandler {
         window_invalidate();
         break;
       case WinEvent::Resize: window_invalidate(); break;
+      case WinEvent::ThumbButton:
+        if (e.button >= 1 && e.button <= 5) monitor_.command((PlayerCmd)(e.button - 1));
+        break;
       case WinEvent::Wake:
         scan_progress();
         tag_progress();  // después: el escaneo borra el texto de la barra al terminar
@@ -154,6 +157,7 @@ class App : public WindowHandler {
       window_set_dark(true);
       const Theme& th = theme_bicho();
       window_set_title_colors(th.sidebar, th.text, th.sidebar);  // Windows 11: la barra del color del bicho
+      set_thumb_buttons();
     }
     ui_.draw(canvas_, state_, data_);
     dump_zones();
@@ -700,6 +704,37 @@ class App : public WindowHandler {
     dj_fill(lib_, {tr}, a);
     std::string err;
     if (!a.play.empty() && play_tracks(a.play, false, &err) && pos > 0) monitor_.seek_when_playing(a.play[0].path, pos);
+  }
+
+  // Windows 7+: anterior, play, pausa, stop y siguiente en la miniatura de la barra de tareas, como Winamp.
+  // El id de cada botón es su PlayerCmd + 1.
+  void set_thumb_buttons() {
+    struct B { PlayerCmd cmd; uint32_t cp; const char* tip; };
+    const B bs[5] = {{PlayerCmd::Prev, 0xE045, "bar.prev"}, {PlayerCmd::Play, 0xE037, "bar.play"},
+                     {PlayerCmd::Pause, 0xE034, "bar.pause"}, {PlayerCmd::Stop, 0xE047, "bar.stop"},
+                     {PlayerCmd::Next, 0xE044, "bar.next"}};
+    int n = window_thumb_icon_size();
+    std::vector<ThumbButton> out;
+    for (const B& b : bs) {
+      ThumbButton tb;
+      tb.id = (int)b.cmd + 1;
+      tb.tip = t(b.tip);
+      // El ícono en blanco, centrado (la barra de tareas los muestra así).
+      tb.icon.w = tb.icon.h = n;
+      tb.icon.rgba.assign((size_t)n * n * 4, 0);
+      const Glyph& g = ui_.icons_600.glyph(b.cp, (float)n, 0);
+      int ox = (n - g.w + 1) / 2, oy = (n - g.h + 1) / 2;
+      for (int y = 0; y < g.h; ++y)
+        for (int x = 0; x < g.w; ++x) {
+          int px = ox + x, py = oy + y;
+          if (px < 0 || py < 0 || px >= n || py >= n) continue;
+          uint8_t* d = &tb.icon.rgba[((size_t)py * n + px) * 4];
+          d[0] = d[1] = d[2] = 255;
+          d[3] = g.bmp[(size_t)y * g.w + x];
+        }
+      out.push_back(std::move(tb));
+    }
+    window_set_thumb_buttons(out);
   }
 
   // --- Teclado ----------------------------------------------------------------
@@ -1884,6 +1919,7 @@ class App : public WindowHandler {
 
   void set_language(const std::string& code) {
     i18n_set(code);
+    set_thumb_buttons();  // los textos de los botones de la barra de tareas
     data_.language = language_index();
     ui_placeholders(data_);
     data_.roots.placeholder = t("settings.roots_hint");

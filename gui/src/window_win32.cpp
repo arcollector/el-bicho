@@ -1,7 +1,9 @@
-// Ventana para Windows XP en adelante: Win32 + GDI, sin nada de Vista.
+// Ventana para Windows XP en adelante: Win32 + GDI. Lo de Vista en adelante (barra oscura, botones en la
+// barra de tareas) se carga a mano y en XP no hace nada.
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <shobjidl.h>
 
 #include <string>
 
@@ -25,6 +27,11 @@ bool g_dark = false;
 bool g_title_colors = false;
 DWORD g_title[3];  // COLORREF: fondo, texto, borde
 void apply_title_colors();
+// Los botones de la miniatura en la barra de tareas (ITaskbarList3, Windows 7+).
+std::vector<ThumbButton> g_thumbs;
+UINT g_taskbar_created = 0;  // el mensaje "TaskbarButtonCreated": recién ahí se pueden agregar
+bool g_taskbar_ready = false, g_thumbs_added = false;
+void apply_thumbs();
 const DWORD kStyle = WS_OVERLAPPEDWINDOW;
 const DWORD kExStyle = WS_EX_APPWINDOW;
 const UINT WM_BICHO_WAKE = WM_APP + 1;
@@ -78,6 +85,12 @@ WinEvent mouse_event(WinEvent::Type t, LPARAM lp) {
 }
 
 LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  if (g_taskbar_created && msg == g_taskbar_created) {
+    g_taskbar_ready = true;
+    g_thumbs_added = false;  // Explorer se reinició: hay que agregarlos de nuevo
+    apply_thumbs();
+    return 0;
+  }
   switch (msg) {
     case WM_SETCURSOR:
       if (LOWORD(lp) == HTCLIENT) {
@@ -230,6 +243,16 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
 
+    case WM_COMMAND:
+      if (HIWORD(wp) == THBN_CLICKED) {
+        WinEvent e;
+        e.type = WinEvent::ThumbButton;
+        e.button = LOWORD(wp);
+        send(e);
+        return 0;
+      }
+      break;
+
     case WM_CLOSE:
       DestroyWindow(hwnd);
       return 0;
@@ -275,6 +298,7 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
   int x = work.left + (ww - ow) / 2;
   int y = work.top + (wh - oh) / 2;
 
+  g_taskbar_created = RegisterWindowMessageW(L"TaskbarButtonCreated");
   std::wstring title = widen(spec.title);
   g_hwnd = CreateWindowExW(kExStyle, wc.lpszClassName, title.c_str(), kStyle, x, y, ow, oh, nullptr, nullptr,
                            inst, nullptr);
@@ -349,6 +373,98 @@ void window_set_title_colors(uint32_t bg, uint32_t text, uint32_t border) {
   g_title[2] = colorref(border);
   apply_title_colors();
 }
+
+namespace {
+
+// RGBA → HICON de 32 bits (con alfa). nullptr si no se pudo.
+HICON make_icon(const Image& im) {
+  if (im.empty()) return nullptr;
+  BITMAPV5HEADER bh{};
+  bh.bV5Size = sizeof(bh);
+  bh.bV5Width = im.w;
+  bh.bV5Height = -im.h;  // de arriba hacia abajo
+  bh.bV5Planes = 1;
+  bh.bV5BitCount = 32;
+  bh.bV5Compression = BI_BITFIELDS;
+  bh.bV5RedMask = 0x00FF0000;
+  bh.bV5GreenMask = 0x0000FF00;
+  bh.bV5BlueMask = 0x000000FF;
+  bh.bV5AlphaMask = 0xFF000000;
+  void* bits = nullptr;
+  HDC dc = GetDC(nullptr);
+  HBITMAP color = CreateDIBSection(dc, (BITMAPINFO*)&bh, DIB_RGB_COLORS, &bits, nullptr, 0);
+  ReleaseDC(nullptr, dc);
+  if (!color) return nullptr;
+  uint32_t* px = (uint32_t*)bits;
+  for (int i = 0; i < im.w * im.h; ++i) {
+    const uint8_t* s = &im.rgba[(size_t)i * 4];
+    px[i] = ((uint32_t)s[3] << 24) | ((uint32_t)s[0] << 16) | ((uint32_t)s[1] << 8) | s[2];
+  }
+  HBITMAP mask = CreateBitmap(im.w, im.h, 1, 1, nullptr);
+  ICONINFO ii{};
+  ii.fIcon = TRUE;
+  ii.hbmColor = color;
+  ii.hbmMask = mask;
+  HICON icon = CreateIconIndirect(&ii);
+  DeleteObject(color);
+  DeleteObject(mask);
+  return icon;
+}
+
+// ITaskbarList3 se pide a COM. ole32 se carga a mano, como dwmapi: así el .exe no suma importaciones.
+ITaskbarList3* taskbar() {
+  static ITaskbarList3* tb = nullptr;
+  static bool tried = false;
+  if (tried) return tb;
+  tried = true;
+  typedef HRESULT(WINAPI * CoInit)(LPVOID);
+  typedef HRESULT(WINAPI * CoCreate)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
+  HMODULE ole = LoadLibraryW(L"ole32.dll");
+  if (!ole) return nullptr;
+  CoInit init = (CoInit)(void*)GetProcAddress(ole, "CoInitialize");
+  CoCreate create = (CoCreate)(void*)GetProcAddress(ole, "CoCreateInstance");
+  if (!init || !create) return nullptr;
+  init(nullptr);
+  static const GUID kClsid = {0x56FDF344, 0xFD6D, 0x11D0, {0x95, 0x8A, 0x00, 0x60, 0x97, 0xC9, 0xA0, 0x90}};
+  static const GUID kIid = {0xEA1AFB91, 0x9E28, 0x4B86, {0x90, 0xE9, 0x9E, 0x9F, 0x8A, 0x5E, 0xEF, 0xAF}};
+  void* p = nullptr;
+  if (FAILED(create(kClsid, nullptr, CLSCTX_INPROC_SERVER, kIid, &p)) || !p) return nullptr;  // XP, Vista
+  tb = (ITaskbarList3*)p;
+  if (FAILED(tb->HrInit())) {
+    tb->Release();
+    tb = nullptr;
+  }
+  return tb;
+}
+
+void apply_thumbs() {
+  if (!g_hwnd || !g_taskbar_ready || g_thumbs.empty()) return;
+  ITaskbarList3* tb = taskbar();
+  if (!tb) return;
+  size_t n = g_thumbs.size() > 7 ? 7 : g_thumbs.size();  // Windows acepta hasta 7
+  THUMBBUTTON b[7] = {};
+  for (size_t i = 0; i < n; ++i) {
+    b[i].dwMask = (THUMBBUTTONMASK)(THB_ICON | THB_TOOLTIP | THB_FLAGS);
+    b[i].iId = (UINT)g_thumbs[i].id;
+    b[i].hIcon = make_icon(g_thumbs[i].icon);
+    b[i].dwFlags = THBF_ENABLED;
+    std::wstring tip = widen(g_thumbs[i].tip);
+    lstrcpynW(b[i].szTip, tip.c_str(), 260);
+  }
+  HRESULT r = g_thumbs_added ? tb->ThumbBarUpdateButtons(g_hwnd, (UINT)n, b) : tb->ThumbBarAddButtons(g_hwnd, (UINT)n, b);
+  if (SUCCEEDED(r)) g_thumbs_added = true;
+  for (size_t i = 0; i < n; ++i)
+    if (b[i].hIcon) DestroyIcon(b[i].hIcon);  // Windows se queda con una copia
+}
+
+}  // namespace
+
+void window_set_thumb_buttons(const std::vector<ThumbButton>& buttons) {
+  g_thumbs = buttons;
+  apply_thumbs();
+}
+
+int window_thumb_icon_size() { return GetSystemMetrics(SM_CXSMICON); }
 
 void window_set_cursor(MouseCursor c) {
   LPCTSTR id = c == CURSOR_IBEAM ? IDC_IBEAM : c == CURSOR_HAND ? IDC_HAND : IDC_ARROW;

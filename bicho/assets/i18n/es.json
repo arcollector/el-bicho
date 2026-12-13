@@ -93,7 +93,12 @@
     "write_failed": "no pude escribir {{path}}"
   },
   "bar": {
-    "idle": "nada sonando"
+    "idle": "nada sonando",
+    "prev": "Anterior",
+    "play": "Reproducir",
+    "pause": "Pausa",
+    "stop": "Detener",
+    "next": "Siguiente"
   },
   "nav": {
     "scan": "escanear hdd",
