@@ -129,14 +129,11 @@ class Db {
     std::string wiki;     // el comienzo de su artículo de Wikipedia ("Título\ntexto"); vacío si no se buscó o no hay
     int64_t wiki_at = 0;  // cuándo se buscó (0 = nunca)
     std::string wiki_img; // la URL de la foto del artículo ("" = no tiene)
-    bool has_img = false; // false: se buscó antes de que se guardaran las fotos (hay que buscar de nuevo)
+    bool has_img = false; // false: se buscó antes de que se anotara la URL de la foto (hay que buscar de nuevo)
     std::vector<std::pair<int, std::string>> discogs;  // (año, título) de sus discos en Discogs
   };
   bool band_info(const std::string& name, BandInfo* out);
   bool set_band_wiki(int64_t id, const std::string& wiki, const std::string& img);
-  // La foto de la banda (los bytes del archivo). false si no hay.
-  bool band_photo(int64_t id, std::string* bytes);
-  bool set_band_photo(int64_t id, const std::string& bytes);
 
   // Lo que se sabe de un disco, para su panel.
   struct AlbumExtra {

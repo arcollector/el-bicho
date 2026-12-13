@@ -92,7 +92,7 @@ class App : public WindowHandler {
       for (ChatData& c : data_.chats) c.uid = ++uid_seq_;
     } else {
       ui_fields_init(data_, ui_);
-      migrate_photos(join_path(dir, "fotos"));
+      remove_tree(join_path(dir, "fotos"));  // de cuando se guardaban las fotos
       chats_.open(db_path_);
       load_chat_list();
     }
@@ -1199,14 +1199,13 @@ class App : public WindowHandler {
           have_it = true;
       if (!have_it) b.missing.push_back(dg);
     }
-    // Wikipedia: lo guardado (con su foto), o se busca. Lo guardado antes de que hubiera fotos se busca
-    // de nuevo.
+    // Wikipedia: el texto guardado, o se busca (lo buscado antes de que se anotara la URL de la foto se
+    // busca de nuevo). La foto no se guarda: se pide cada vez.
     if (have && info.wiki_at && info.has_img) {
       if (!info.wiki_img.empty()) {
-        std::string bytes;
-        Db db;
-        if (db.open(db_path_) && db.band_photo(info.id, &bytes))
-          b.photo_src = image_decode((const unsigned char*)bytes.data(), bytes.size());
+        wiki_id_ = info.id;
+        photo_url_ = info.wiki_img;
+        start_wiki();
       }
       if (info.wiki == "-" || info.wiki.empty()) {
         b.wiki = BandPanel::WikiMissing;
@@ -1230,6 +1229,15 @@ class App : public WindowHandler {
     if (wiki_) return;  // hay una búsqueda en camino: al terminar se ve si hace falta otra
     wiki_.reset(new WikiJob);
     WikiJob* w = wiki_.get();
+    if (!photo_url_.empty() && !data_.album.open) {
+      // Solo la foto: el texto ya está.
+      w->id = wiki_id_;
+      w->band = data_.band.name;
+      w->photo_only = true;
+      w->ok = true;
+      w->image_url = photo_url_;
+    }
+    photo_url_.clear();
     std::string fallback;
     if (data_.album.open) {
       // Un disco: "Meteora Linkin Park album", y el artículo tiene que nombrar a la banda.
@@ -1252,9 +1260,9 @@ class App : public WindowHandler {
     }
     w->thread.start([w, fallback] {
       std::string* img = w->album ? nullptr : &w->image_url;
-      w->ok = wiki_best(w->query, w->band, "en", &w->title, &w->text, &w->err, w->must, img);
+      if (!w->photo_only) w->ok = wiki_best(w->query, w->band, "en", &w->title, &w->text, &w->err, w->must, img);
       // Así no apareció: más corto.
-      if (w->ok && w->title.empty())
+      if (!w->photo_only && w->ok && w->title.empty())
         w->ok = wiki_best(fallback, w->band, "en", &w->title, &w->text, &w->err, w->must, img);
       // La foto de la banda.
       if (w->ok && !w->image_url.empty()) {
@@ -1272,14 +1280,13 @@ class App : public WindowHandler {
   void finish_wiki() {
     wiki_->thread.join();
     std::unique_ptr<WikiJob> w = std::move(wiki_);
-    if (w->ok && !demo_ && w->id) {
+    if (w->ok && !demo_ && w->id && !w->photo_only) {
       Db db;
       std::string v = w->title.empty() ? "-" : w->title + "\n" + w->text;
       if (db.open(db_path_)) {
         if (w->album) db.set_album_wiki(w->id, v);
         else db.set_band_wiki(w->id, v, w->image.empty() ? "" : w->image_url);
       }
-      if (!w->album && !w->image.empty() && db.is_open()) db.set_band_photo(w->id, w->image);
     }
     AlbumPanel& al = data_.album;
     if (w->album && al.open && al.id == w->id) {
@@ -1304,6 +1311,10 @@ class App : public WindowHandler {
     BandPanel& b = data_.band;
     if (!w->album && b.open && b.name == w->band) {
       if (!w->image.empty()) b.photo_src = image_decode((const unsigned char*)w->image.data(), w->image.size());
+      if (w->photo_only) {
+        window_invalidate();
+        return;
+      }
       if (!w->ok) {
         b.wiki = BandPanel::WikiError;
         b.wiki_error = short_error(w->err);
@@ -1314,7 +1325,7 @@ class App : public WindowHandler {
         b.wiki_title = w->title;
         b.wiki_text = w->text;
       }
-    } else if (b.open && b.wiki == BandPanel::WikiLoading) {
+    } else if (b.open && (b.wiki == BandPanel::WikiLoading || !photo_url_.empty())) {
       start_wiki();  // se abrió otra banda mientras se buscaba la anterior
     }
     window_invalidate();
@@ -1431,23 +1442,6 @@ class App : public WindowHandler {
                                                   {"track", md_escape(a.tracks[i].title)}}));
       }
     }
-  }
-
-  // Antes las fotos de las bandas iban sueltas en una carpeta "fotos" ("banda-<id>"): pasan a la base
-  // y la carpeta se borra.
-  void migrate_photos(const std::string& folder) {
-    std::vector<DirEntry> files;
-    if (!file_info(folder).is_dir || !list_dir(folder, files)) return;
-    Db db;
-    if (!db.open(db_path_)) return;
-    bool all = true;
-    for (const DirEntry& f : files) {
-      if (f.is_dir || f.name.rfind("banda-", 0) != 0) continue;
-      std::string bytes;
-      int64_t id = std::atoll(f.name.c_str() + 6);
-      all = all && id > 0 && read_file(join_path(folder, f.name), bytes, 8u << 20) && db.set_band_photo(id, bytes);
-    }
-    if (all) remove_tree(folder);
   }
 
   static std::string wiki_page_url(const std::string& title) {
@@ -2379,11 +2373,13 @@ class App : public WindowHandler {
     std::string must;         // un disco: el artículo tiene que nombrar a su banda
     std::string image_url;    // la foto del artículo (bandas)
     std::string image;        // sus bytes, ya bajados
+    bool photo_only = false;  // el texto ya estaba guardado: solo se baja la foto
     bool ok = false;
     std::string title, text, err;
   };
   std::unique_ptr<WikiJob> wiki_;
   int64_t wiki_id_ = 0;  // la banda del panel, en la base
+  std::string photo_url_;  // la próxima búsqueda es solo esta foto (el texto ya estaba)
   bool check_again_ = false;
   std::string llm_check_err_;
   std::vector<std::string> remote_[kNet];  // los modelos que tiene cada proveedor de internet

@@ -48,10 +48,7 @@ CREATE TABLE IF NOT EXISTS moments(               -- "esta parte está buenísim
   note TEXT,                                      -- lo que dijo el usuario, tal cual
   created INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS band_photos(           -- la foto de cada banda, bajada una vez de Wikipedia
-  artist_id INTEGER PRIMARY KEY,
-  image BLOB NOT NULL                             -- el archivo tal cual (jpg, png...)
-);
+DROP TABLE IF EXISTS band_photos;                 -- antes se guardaban las fotos: no, se piden siempre
 PRAGMA user_version = 1;
 )SQL";
 
@@ -82,11 +79,6 @@ struct Stmt {
     return t ? std::string((const char*)t, (size_t)sqlite3_column_bytes(s, i)) : std::string();
   }
   int64_t col_i64(int i) { return sqlite3_column_int64(s, i); }
-  void blob(int i, const std::string& v) { sqlite3_bind_blob(s, i, v.data(), (int)v.size(), SQLITE_TRANSIENT); }
-  std::string col_blob(int i) {
-    const void* b = sqlite3_column_blob(s, i);
-    return b ? std::string((const char*)b, (size_t)sqlite3_column_bytes(s, i)) : std::string();
-  }
 };
 
 }  // namespace
@@ -612,23 +604,6 @@ bool Db::set_band_wiki(int64_t id, const std::string& wiki, const std::string& i
   up.text(2, wiki);
   up.i64(3, (int64_t)std::time(nullptr));
   up.text(4, img);
-  return up.run();
-}
-
-bool Db::band_photo(int64_t id, std::string* bytes) {
-  Stmt q(prepare("SELECT image FROM band_photos WHERE artist_id = ?1"));
-  if (!q) return false;
-  q.i64(1, id);
-  if (!q.step_row()) return false;
-  *bytes = q.col_blob(0);
-  return !bytes->empty();
-}
-
-bool Db::set_band_photo(int64_t id, const std::string& bytes) {
-  Stmt up(prepare("INSERT OR REPLACE INTO band_photos(artist_id, image) VALUES (?1, ?2)"));
-  if (!up) return false;
-  up.i64(1, id);
-  up.blob(2, bytes);
   return up.run();
 }
 
