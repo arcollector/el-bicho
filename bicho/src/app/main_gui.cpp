@@ -73,6 +73,7 @@ class App : public WindowHandler {
  public:
   // El hilo del cerebro lee el índice: hay que cortarlo antes de que se destruya.
   ~App() {
+    unduck();
     if (dl_) dl_->cancel = true;
     for (auto& j : jobs_) j->cancel = true;
     for (auto& j : jobs_) j->thread.join();
@@ -496,6 +497,7 @@ class App : public WindowHandler {
   // no se toma el que informa el reproductor, que puede venir atrasado.
   void set_volume(int pct) {
     pct = std::clamp(pct, 0, 100);
+    ducked_from_ = -1;  // la movió el usuario mientras grababa: queda la suya
     data_.now.volume = pct;
     vol_hold_until_ = now_ms() + 1500;
     monitor_.set_volume(pct);
@@ -2537,6 +2539,7 @@ class App : public WindowHandler {
   void stop_recording(bool send) {
     {
       std::vector<int16_t> pcm = mic_.stop();
+      unduck();
       data_.mic_level = 0;
       window_set_timer(timer_ms());
       if (pcm.size() < 16000 / 3) {  // menos de un tercio de segundo: fue sin querer
@@ -2558,6 +2561,19 @@ class App : public WindowHandler {
     }
   }
 
+  // Mientras se graba, la música baja a un quinto (si no, el micrófono escucha a la banda) y después vuelve.
+  void duck() {
+    if (ducked_from_ >= 0 || data_.now.volume <= 0 || !data_.now.playing) return;
+    ducked_from_ = data_.now.volume;
+    monitor_.set_volume_now(ducked_from_ / 5);
+  }
+
+  void unduck() {
+    if (ducked_from_ < 0) return;
+    monitor_.set_volume_now(ducked_from_);
+    ducked_from_ = -1;
+  }
+
   void start_recording() {
     // Sin modelo (o sin bicho-whisper): a ajustes, a la sección de voz.
     const VoiceModel* m = voice_model(cfg_.voice_model);
@@ -2575,6 +2591,7 @@ class App : public WindowHandler {
       return;
     }
     data_.mic = AppData::MicState::Recording;
+    duck();
     window_set_timer(timer_ms());
   }
 
@@ -2740,6 +2757,7 @@ class App : public WindowHandler {
   std::unique_ptr<SttJob> stt_;
   bool hot_recording_ = false;  // la grabación la empezó el botón del mouse (se corta al soltarlo)
   bool mic_held_ = false;       // ídem, pero con el micrófono del chat apretado (modo "mantener")
+  int ducked_from_ = -1;        // el volumen de antes de grabar (-1: no se bajó)
   struct VoiceDownload {
     Thread thread;
     std::atomic<bool> done{false}, cancel{false};

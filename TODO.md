@@ -7,13 +7,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli try` con cada modelo antes de recomendar uno. Primera pasada, un solo pedido: [bicho/modelos-nvidia.md](bicho/modelos-nvidia.md) (9 de 32 sirven).
 - [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
 - [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual. Con el look nuevo cambiaron de lugar los botones: revisar las coordenadas de los clics.
-- [ ] **Hablarle al bicho con el micrófono** ("¡dame metalcore!"):
-  1. Botón de micrófono al lado del campo de texto (y una tecla): hablás y corta solo tras 1-2 s de silencio.
-  2. Mientras grabás, baja el volumen de la música (si no, el micrófono escucha a la banda) y después lo devuelve.
-  3. Grabar a 16 kHz mono: en Windows con waveIn (anda desde XP); en Linux con libasound cargada con dlopen al usar el micrófono, como libX11.
-  4. Voz a texto con whisper.cpp (C++, sin internet, entiende español y nombres en inglés). El modelo se baja la primera vez: "base" (~140 MB, rápido) o "small" (~460 MB, entiende mejor). En una PC moderna 1-2 s; en XP, más.
-  5. El texto aparece en el campo y se manda solo.
-  - Después, si sirve: que escuche siempre hasta que digas "bicho…" (gasta procesador todo el tiempo).
+- [ ] **Micrófono, lo que falta:** que corte solo tras 1-2 s de silencio (hoy: botón apretado o clic). Después, si sirve: que escuche siempre hasta que digas "bicho…" (gasta procesador todo el tiempo).
 - [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
 - [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
 
@@ -32,6 +26,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Voz a texto local, como OpenClaw: micrófono a la izquierda del campo del chat (clic graba, otro clic corta y lo transcripto va al campo, para revisarlo). Ajustes → "voz a texto": los modelos de whisper.cpp de small para arriba (small, medium, large-v3, turbo y turbo comprimido; tiny y base se sacaron: se equivocan demasiado) para bajar, usar y borrar, con "(recomendado)" en small; el primero que se baja queda en uso. Idioma: automático (más lento) o uno fijo. `bicho-whisper` (whisper.cpp 1.9.6) va aparte y de 64 bits en Windows (en Windows de 32 bits no hay voz); el bicho elige la variante AVX2 o SSE. Micrófono: waveIn (XP en adelante) y ALSA en Linux, cargadas al grabar. En un Ryzen 5 1600, small con idioma fijo: 1,6 s para un pedido de 4 s.
 - [x] Botón del mouse para hablar: mantenerlo apretado graba (aunque el bicho esté atrás), al soltarlo pasa a texto y, si se elige, se manda solo. Ajustes → voz: ninguno / atrás / adelante / ruedita (de fábrica: atrás, y se manda solo). En Windows un hook de bajo nivel (WH_MOUSE_LL) que se queda con ese botón; en Linux XGrabButton en la raíz. Ese botón deja de andar en los demás programas mientras el bicho está abierto. `[voice] button`, `[voice] send` en bicho.ini.
 - [x] Micrófono del chat: "clic" (uno graba, otro corta) o "mantener apretado" (graba mientras lo apretás; de fábrica). Al soltar, igual que el botón del mouse: a texto y, si se eligió, se manda solo. `[voice] hold` en bicho.ini.
+- [x] Mientras se graba, la música baja a un quinto (si está sonando) y al cortar vuelve a como estaba. Si movés el volumen mientras grabás, queda el tuyo.
 - [x] Winamp: a veces no abría la .m3u8 y la agregaba como si fuera un tema ("1. bicho") y se tildaba. Ahora, después de mandarla, el bicho mira qué quedó: si es la lista misma, saca ese renglón y le pasa los temas uno por uno, antes de darle play.
 - [x] El modelo puede pasarle a play la consulta en vez de copiar los números de los temas: "dame todo el metal" bajó de 4 minutos a 40 segundos con Ultra.
 - [x] El pie de cada respuesta va en dos líneas: arriba modelo y hora; abajo "15 s en responder", tok/s y tokens.

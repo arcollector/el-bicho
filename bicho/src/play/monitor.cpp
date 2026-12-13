@@ -38,6 +38,17 @@ bool PlayerMonitor::open(const std::string& playlist, bool enqueue, std::string*
   return ok;
 }
 
+bool PlayerMonitor::set_volume_now(int pct) {
+  std::shared_ptr<Player> p;
+  {
+    Lock l(mu_);
+    p = player_;
+  }
+  bool ok = p && p->set_volume(pct);
+  poke_ = true;
+  return ok;
+}
+
 bool PlayerMonitor::command(PlayerCmd c) {
   std::shared_ptr<Player> p;
   {

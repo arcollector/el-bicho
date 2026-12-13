@@ -29,6 +29,8 @@ class PlayerMonitor {
     want_volume_ = pct;
     poke_ = true;
   }
+  // Ya, desde este hilo (al cerrar el bicho no se espera al monitor).
+  bool set_volume_now(int pct);
   // Cuando `file` empiece a sonar, saltar a ese segundo (volver a un momento guardado). Se espera
   // hasta 10 s a que el reproductor lo arranque.
   void seek_when_playing(const std::string& file, int sec);
