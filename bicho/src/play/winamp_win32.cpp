@@ -3,6 +3,7 @@
 
 #include "core/i18n.h"
 #include "core/strutil.h"
+#include "os/fs.h"
 #include "os/process.h"
 #include "os/win32/utf16.h"
 #include "play/player.h"
@@ -21,6 +22,9 @@ constexpr WPARAM IPC_ISPLAYING = 104;           // 1 sonando, 3 en pausa, 0 para
 constexpr WPARAM IPC_GETOUTPUTTIME = 105;       // wparam 0: posición en ms; 1: largo en segundos
 constexpr WPARAM IPC_JUMPTOTIME = 106;          // wparam: ms; 0 bien, -1 no suena, 1 pasado el final
 constexpr WPARAM IPC_GETLISTPOS = 125;
+constexpr WPARAM IPC_GETLISTLENGTH = 124;
+constexpr WPARAM IPC_GETWND = 260;             // wparam IPC_GETWND_PE (1): la ventana de la lista
+constexpr WPARAM IPC_PE_DELETEINDEX = 104;      // a la ventana de la lista: borra ese renglón
 constexpr WPARAM IPC_GETPLAYLISTFILE = 211;     // char* dentro del proceso de Winamp
 constexpr WPARAM IPC_GETPLAYLISTFILEW = 214;    // wchar_t* (Winamp 5.13+)
 constexpr WPARAM WINAMP_PLAY = 40045, WINAMP_PAUSE = 40046, WINAMP_STOP = 40047, WINAMP_NEXT = 40048,
@@ -80,7 +84,7 @@ class Winamp : public Player {
     LRESULT len = ipc(h, 1, IPC_GETOUTPUTTIME);
     np.pos_s = pos >= 0 && np.state != NowPlaying::Stopped ? (int)(pos / 1000) : -1;
     np.len_s = len > 0 ? (int)len : -1;
-    np.file = current_file(h);
+    np.file = file_at(h, ipc(h, 0, IPC_GETLISTPOS));
     np.title = title_from_window(h);
     LRESULT vol = ipc(h, (WPARAM)-666, IPC_SETVOLUME);
     if (vol >= 0 && vol <= 255) np.volume = (int)((vol * 100 + 127) / 255);
@@ -108,6 +112,7 @@ class Winamp : public Player {
     LRESULT ver = ipc(h, 0, IPC_GETVERSION);
     if (ver < 0) return false;
     if (!enqueue && ipc(h, 0, IPC_DELETE) < 0) return false;
+    LRESULT before = enqueue ? ipc(h, 0, IPC_GETLISTLENGTH) : 0;
     COPYDATASTRUCT cd = {};
     std::wstring w = widen(playlist);
     std::string a;
@@ -125,11 +130,51 @@ class Winamp : public Player {
     }
     DWORD_PTR r = 0;
     if (!SendMessageTimeoutW(h, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 3000, &r)) return false;
+    // A veces Winamp no abre la lista: la agrega como si fuera un tema ("1. bicho") y se tilda queriendo
+    // tocarla. Si pasó, se saca ese renglón y los temas van uno por uno.
+    if (before >= 0 && ipc(h, 0, IPC_GETLISTLENGTH) == before + 1 && same_path(file_at(h, before), playlist)) {
+      HWND pe = (HWND)ipc(h, 1, IPC_GETWND);
+      DWORD_PTR ignored = 0;
+      if (pe) SendMessageTimeoutW(pe, WM_USER, IPC_PE_DELETEINDEX, (LPARAM)before, SMTO_ABORTIFHUNG, 300, &ignored);
+      if (!pe || ipc(h, 0, IPC_GETLISTLENGTH) != before) return false;
+      if (!add_each(h, playlist)) return false;
+    }
     if (!enqueue) {
       ipc(h, 0, IPC_SETPLAYLISTPOS);
       ipc(h, 0, IPC_STARTPLAY);
     }
     return true;
+  }
+
+  // Cada ruta de la .m3u8 (la escribió el bicho: un renglón por tema, los "#" son los datos).
+  bool add_each(HWND h, const std::string& playlist) {
+    std::string text;
+    if (!read_file(playlist, text)) return false;
+    size_t pos = 0;
+    while (pos < text.size()) {
+      size_t nl = text.find('\n', pos);
+      std::string line = text.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+      pos = nl == std::string::npos ? text.size() : nl + 1;
+      if (!line.empty() && line.back() == '\r') line.pop_back();
+      if (line.empty() || line[0] == '#') continue;
+      std::wstring w = widen(line);
+      COPYDATASTRUCT cd = {};
+      cd.dwData = IPC_PLAYFILEW;
+      cd.lpData = (void*)w.c_str();
+      cd.cbData = (DWORD)((w.size() + 1) * sizeof(wchar_t));
+      DWORD_PTR r = 0;
+      if (!SendMessageTimeoutW(h, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 3000, &r)) return false;
+    }
+    return true;
+  }
+
+  // Por el nombre: cuando pasó, Winamp mostraba "bicho.m3u8" sin la carpeta.
+  static bool same_path(const std::string& a, const std::string& b) {
+    auto name = [](const std::string& p) {
+      size_t s = p.find_last_of("\\/");
+      return widen(s == std::string::npos ? p : p.substr(s + 1));
+    };
+    return !a.empty() && lstrcmpiW(name(a).c_str(), name(b).c_str()) == 0;
   }
 
   // Con timeout: si Winamp está colgado, el bicho no se cuelga con él.
@@ -140,8 +185,7 @@ class Winamp : public Player {
   }
 
   // IPC_GETPLAYLISTFILEW devuelve un puntero en la memoria de Winamp: se lee con ReadProcessMemory.
-  std::string current_file(HWND h) const {
-    LRESULT idx = ipc(h, 0, IPC_GETLISTPOS);
+  std::string file_at(HWND h, LRESULT idx) const {
     if (idx < 0) return "";
     DWORD pid = 0;
     GetWindowThreadProcessId(h, &pid);
