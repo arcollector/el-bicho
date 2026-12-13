@@ -98,6 +98,6 @@ Con `oa_models.txt` (una línea por modelo: `modelo precio_entrada precio_salida
 ```sh
 printf 'poneme my curse\n\ndame grindcore!!!\n' > or.txt
 while read m pin pout; do
-  timeout 300 bicho-cli probar --db bicho.db --key "$OPEN_ROUTER_KEY" --modelo $m or.txt > "ob/$(echo $m | tr / _).txt" 2>&1 &
+  timeout 300 bicho-cli try --db bicho.db --key "$OPEN_ROUTER_KEY" --model $m or.txt > "ob/$(echo $m | tr / _).txt" 2>&1 &
 done < oa_models.txt; wait
 ```

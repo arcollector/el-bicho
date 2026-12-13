@@ -89,6 +89,9 @@ Guest-Kill
 Guest-Run "mkdir C:\bicho" 20000 | Out-Null
 Vbm guestcontrol $Vm @auth copyto --target-directory "C:\bicho\" `
   (Join-Path $exeDir "bicho.exe") (Join-Path $exeDir "bicho-cli.exe") (Join-Path $exeDir "gui.dll") (Join-Path $exeDir "sqlite3.dll") | Out-Null
+Guest-Run "mkdir C:\bicho\lang" 20000 | Out-Null
+Vbm guestcontrol $Vm @auth copyto --target-directory "C:\bicho\lang\" `
+  (Join-Path $exeDir "lang\es.json") (Join-Path $exeDir "lang\en.json") | Out-Null
 $r = Guest-Run "dir /b C:\bicho\*.exe C:\bicho\*.dll" 20000
 if (($r.Out -contains "bicho.exe") -and ($r.Out -contains "bicho-cli.exe") -and ($r.Out -contains "gui.dll") -and ($r.Out -contains "sqlite3.dll")) {
   Ok "copiados a C:\bicho"
@@ -111,12 +114,12 @@ if ($r.Code -eq 0) { Ok "bench"; $r.Out | ForEach-Object { Write-Host "      $_"
 Guest-Run "rmdir /s /q C:\bicho\muestra & del C:\bicho\muestra.db* 2>nul" 30000 | Out-Null
 # Un Winamp abierto de una corrida anterior deja los .flac de la muestra en uso.
 Guest-Run "taskkill /IM winamp.exe /F >nul 2>&1" 20000 | Out-Null
-$r = Guest-Run "C:\bicho\bicho-cli.exe gen-muestra C:\bicho\muestra"
-if ($r.Code -eq 0) { Ok "gen-muestra" } else { Fail "gen-muestra" $r.Out }
+$r = Guest-Run "C:\bicho\bicho-cli.exe gen-sample C:\bicho\muestra"
+if ($r.Code -eq 0) { Ok "gen-sample" } else { Fail "gen-sample" $r.Out }
 $r = Guest-Run "C:\bicho\bicho-cli.exe scan --db C:\bicho\muestra.db C:\bicho\muestra"
-if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '6 le\S+dos') { Ok "scan: $($r.Out[-1])" } else { Fail "scan" $r.Out }
+if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '6 read') { Ok "scan: $($r.Out[-1])" } else { Fail "scan" $r.Out }
 $r = Guest-Run "C:\bicho\bicho-cli.exe scan --db C:\bicho\muestra.db C:\bicho\muestra"
-if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '6 sin cambios') { Ok "scan incremental: $($r.Out[-1])" }
+if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '6 unchanged') { Ok "scan incremental: $($r.Out[-1])" }
 else { Fail "scan incremental" $r.Out }
 
 if ($NoNet) {
@@ -160,7 +163,7 @@ if ($up) {
 }
 $png = Shot "bicho_escaneo"
 $r = Guest-Run "C:\bicho\bicho-cli.exe stats --db C:\bicho\bicho.db" 30000
-if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '^6 discos') { Ok "escaneo desde la ventana: $png" }
+if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '^6 albums') { Ok "escaneo desde la ventana: $png" }
 else { Fail "escaneo desde la ventana ($png)" $r.Out }
 $r = Guest-Run "type C:\bicho\bicho.ini" 30000
 if (($r.Out -join "`n") -match 'raices = C:\\bicho\\muestra') { Ok "raíz guardada en bicho.ini" } else { Fail "raíz en bicho.ini" $r.Out }
@@ -175,12 +178,12 @@ if (($r.Out -join "") -ne "si") {
 } else {
   Guest-Run "taskkill /IM winamp.exe /F >nul 2>&1" 20000 | Out-Null
   # Desde la consola: buscar, mandar a Winamp y preguntarle qué suena.
-  $r = Guest-Run "C:\bicho\bicho-cli.exe play --db C:\bicho\bicho.db --reproductor winamp nasum shift"
+  $r = Guest-Run "C:\bicho\bicho-cli.exe play --db C:\bicho\bicho.db --player winamp nasum shift"
   if ($r.Code -eq 0) { Ok "play desde la consola: $($r.Out[0])" } else { Fail "play desde la consola" $r.Out }
   Start-Sleep -Seconds 6
-  $r = Guest-Run "C:\bicho\bicho-cli.exe sonando --reproductor winamp" 30000
+  $r = Guest-Run "C:\bicho\bicho-cli.exe now --player winamp" 30000
   if (($r.Out -join "`n") -match 'Shift \(2004\)') { Ok "Winamp dice que suena Nasum" } else { Fail "qué suena en Winamp" $r.Out }
-  Guest-Run "C:\bicho\bicho-cli.exe control parar --reproductor winamp" 20000 | Out-Null
+  Guest-Run "C:\bicho\bicho-cli.exe control stop --player winamp" 20000 | Out-Null
 
   # Desde la ventana: escribir el pedido en el chat y Enter.
   & $vbm guestcontrol $Vm @auth start --exe "C:\bicho\bicho.exe" 2>&1 | Out-Null
@@ -195,24 +198,24 @@ if (($r.Out -join "") -ne "si") {
     Vbm controlvm $Vm keyboardputscancode 1c 9c | Out-Null
     Start-Sleep -Seconds 6
     $png = Shot "bicho_play"
-    $r = Guest-Run "C:\bicho\bicho-cli.exe sonando --reproductor winamp" 30000
+    $r = Guest-Run "C:\bicho\bicho-cli.exe now --player winamp" 30000
     if (($r.Out -join "`n") -match 'terror_rises\.flac') { Ok "play desde la ventana: $png" } else { Fail "play desde la ventana ($png)" $r.Out }
-    Guest-Run "C:\bicho\bicho-cli.exe control pausa --reproductor winamp" 20000 | Out-Null
+    Guest-Run "C:\bicho\bicho-cli.exe control pause --player winamp" 20000 | Out-Null
     Start-Sleep -Seconds 2
-    $r = Guest-Run "C:\bicho\bicho-cli.exe sonando --reproductor winamp" 30000
-    if (($r.Out -join "`n") -match 'Winamp: en pausa') { Ok "pausa" } else { Fail "pausa" $r.Out }
+    $r = Guest-Run "C:\bicho\bicho-cli.exe now --player winamp" 30000
+    if (($r.Out -join "`n") -match 'Winamp: paused') { Ok "pausa" } else { Fail "pausa" $r.Out }
   } else {
     Fail "bicho.exe no abrió para probar play"
   }
   Guest-Kill
-  Guest-Run "C:\bicho\bicho-cli.exe control parar --reproductor winamp" 20000 | Out-Null
+  Guest-Run "C:\bicho\bicho-cli.exe control stop --player winamp" 20000 | Out-Null
 }
 
 # El cerebro (fase 5) con el Ollama del host: desde la VM (NAT de VirtualBox) el host es 10.0.2.2.
 $ollama = if ($env:BICHO_XP_OLLAMA) { $env:BICHO_XP_OLLAMA } else { "http://10.0.2.2:11434" }
 # Con herramientas hace falta un modelo mediano: el 4B dice "te lo pongo" y no lo pone.
 $model = if ($env:BICHO_OLLAMA_MODEL) { $env:BICHO_OLLAMA_MODEL } else { "qwen3.5-9b-hauhau:latest" }
-$r = Guest-Run "C:\bicho\bicho-cli.exe modelos --host $ollama" 60000
+$r = Guest-Run "C:\bicho\bicho-cli.exe models --host $ollama" 60000
 if ($r.Code -ne 0) {
   Write-Host "--    cerebro (no llego a Ollama en ${ollama}: salteado)"
 } else {
@@ -225,15 +228,15 @@ if ($r.Code -ne 0) {
     @("dame grindcore", '^  01 ')
   )
   foreach ($p in $pedidos) {
-    $r = Guest-Run "C:\bicho\bicho-cli.exe pedir --db C:\bicho\bicho.db --host $ollama --modelo $model $($p[0])" 300000
+    $r = Guest-Run "C:\bicho\bicho-cli.exe ask --db C:\bicho\bicho.db --host $ollama --model $model $($p[0])" 300000
     $txt = $r.Out -join "`n"
-    if ($r.Code -eq 0 -and $txt -match "(?m)$($p[1])" -and $txt -notmatch 'sin LLM' -and $r.Out[-1] -match '\+play|modo play') {
+    if ($r.Code -eq 0 -and $txt -match "(?m)$($p[1])" -and $txt -notmatch 'no LLM' -and $r.Out[-1] -match '\+play|mode play') {
       Ok "pedir: $($p[0]) $($r.Out[-1])"
     } else { Fail "pedir: $($p[0])" $r.Out }
   }
   # Fase 6: "de donde son estos?" con Terror Rises sonando. La banda es inventada: el dato solo puede
   # salir del .nfo de la muestra ("grabado en Rosario ... Cordoba").
-  $r = Guest-Run "C:\bicho\bicho-cli.exe pedir --db C:\bicho\bicho.db --host $ollama --modelo $model --suena `"Terror Rises`" de donde son estos?" 300000
+  $r = Guest-Run "C:\bicho\bicho-cli.exe ask --db C:\bicho\bicho.db --host $ollama --model $model --playing `"Terror Rises`" de donde son estos?" 300000
   $txt = $r.Out -join "`n"
   if ($r.Code -eq 0 -and $txt -match '(?i)rosario|c.rdoba') { Ok "de donde son (usa el .nfo): $($r.Out[0])" }
   else { Fail "de donde son (usa el .nfo)" $r.Out }
@@ -247,7 +250,7 @@ if ($r.Code -ne 0) {
   # La ventana sigue en el último chat (el de la prueba de play): se cuenta desde ahí.
   $n = 0
   $r = Guest-Run "C:\bicho\bicho-cli.exe chats --db C:\bicho\bicho.db" 30000
-  if ($r.Code -eq 0 -and $r.Out.Count -gt 0 -and $r.Out[0] -match ' (\d+) mensajes') { $n = [int]$Matches[1] }
+  if ($r.Code -eq 0 -and $r.Out.Count -gt 0 -and $r.Out[0] -match ' (\d+) messages') { $n = [int]$Matches[1] }
   # BICHO_LOG: el paso a paso del cerebro, para ver qué hizo el LLM si algo falla.
   Guest-Run "del C:\bicho\cerebro.log >nul 2>&1" 20000 | Out-Null
   & $vbm guestcontrol $Vm @auth start --putenv "BICHO_LOG=C:\bicho\cerebro.log" --exe "C:\bicho\bicho.exe" 2>&1 | Out-Null
@@ -268,7 +271,7 @@ if ($r.Code -ne 0) {
       for ($i = 0; $i -lt 100 -and -not $done; $i++) {
         Start-Sleep -Seconds 3
         $r = Guest-Run "C:\bicho\bicho-cli.exe chats --db C:\bicho\bicho.db" 30000
-        $done = ($r.Out -join "`n") -match " $n mensajes"
+        $done = ($r.Out -join "`n") -match " $n messages"
       }
       if ($done) { Ok "ventana: $($p[0])" } else {
         Fail "ventana: $($p[0]) (esperaba $n mensajes)" $r.Out
@@ -278,7 +281,7 @@ if ($r.Code -ne 0) {
     # Fase 7: mientras tanto la ventana etiquetó las bandas sola (el LLM; sin volcado de Discogs en la VM).
     $left = -1
     for ($i = 0; $i -lt 100 -and $left -ne 0; $i++) {
-      $b = Guest-Run "C:\bicho\bicho-cli.exe bandas --db C:\bicho\bicho.db" 30000
+      $b = Guest-Run "C:\bicho\bicho-cli.exe bands --db C:\bicho\bicho.db" 30000
       $left = @($b.Out | Where-Object { $_ -match '^\?' }).Count
       if ($left -ne 0) { Start-Sleep -Seconds 3 }
     }
@@ -287,7 +290,7 @@ if ($r.Code -ne 0) {
     $png = Shot "bicho_cerebro"
     $r = Guest-Run "C:\bicho\bicho-cli.exe chats -v --db C:\bicho\bicho.db" 30000
     $txt = $r.Out -join "`n"
-    if ($txt -match 'Quiero metalcore' -and $txt -notmatch 'No encontr\S+ nada parecido' -and $txt -match '\{ollama \S+ ') { Ok "chat guardado: $png"; $r.Out | ForEach-Object { Write-Host "      $_" } }
+    if ($txt -match 'Quiero metalcore' -and $txt -notmatch '(No encontr\S+ nada parecido|I found nothing like)' -and $txt -match '\{ollama \S+ ') { Ok "chat guardado: $png"; $r.Out | ForEach-Object { Write-Host "      $_" } }
     else { Fail "chat guardado ($png)" $r.Out }
   }
   Guest-Kill

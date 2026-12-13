@@ -1,4 +1,4 @@
-# Pedidos reales para probar el chat con un modelo: bicho-cli probar bicho/tests/conversaciones.txt
+# Pedidos reales para probar el chat con un modelo: bicho-cli try bicho/tests/conversaciones.txt
 # Cada línea es un pedido; una línea vacía empieza otra conversación. Lo que se espera va en un comentario.
 
 # Las 3 versiones de One Step Closer: que las ponga o diga que hay 3; después, que entienda "ese".

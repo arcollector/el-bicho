@@ -28,7 +28,7 @@ Había código para que un modelo chico no se equivocara. Con un modelo bueno es
 
 ## Cómo probar
 
-`bicho-cli probar --key ... --modelo ... bicho/tests/conversaciones.txt` corre conversaciones reales con el chat anterior incluido y muestra qué hizo el modelo en cada paso.
+`bicho-cli try --key ... --model ... bicho/tests/conversaciones.txt` corre conversaciones reales con el chat anterior incluido y muestra qué hizo el modelo en cada paso.
 
 Resultado del 10/12/2026:
 - **Nemotron Ultra (550B):** anduvo todo.

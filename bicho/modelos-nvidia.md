@@ -1,6 +1,6 @@
 # Modelos de NVIDIA: cuáles sirven para el bicho
 
-Prueba del 2026-12-11: un pedido, **"poneme my curse"**, a cada uno de los 32 modelos que había en la lista. Se usó una copia de la base real, con `bicho-cli probar`, de a 8 modelos en paralelo. En la base hay dos versiones de *My Curse* de Killswitch Engage: la de estudio y la en vivo de 2012.
+Prueba del 2026-12-11: un pedido, **"poneme my curse"**, a cada uno de los 32 modelos que había en la lista. Se usó una copia de la base real, con `bicho-cli try`, de a 8 modelos en paralelo. En la base hay dos versiones de *My Curse* de Killswitch Engage: la de estudio y la en vivo de 2012.
 
 Para servir, el modelo tiene que poder chatear **y** usar herramientas (`sql`, `play`).
 
@@ -71,6 +71,6 @@ Con la lista de modelos en `models.txt`, uno por línea, y la clave en `trash/.e
 ```sh
 printf 'poneme my curse\n' > one.txt
 while read m; do
-  timeout 100 bicho-cli probar --db bicho.db --key "$NVIDIA_KEY" --modelo $m one.txt > "m/$(echo $m | tr / _).txt" 2>&1 &
+  timeout 100 bicho-cli try --db bicho.db --key "$NVIDIA_KEY" --model $m one.txt > "m/$(echo $m | tr / _).txt" 2>&1 &
 done < models.txt; wait
 ```

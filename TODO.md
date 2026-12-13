@@ -4,8 +4,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 
 ## bicho: lo próximo
 
-- [ ] **i18n, lo que falta en inglés:** la consola (`bicho-cli`), que sigue en español.
-- [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli probar` con cada modelo antes de recomendar uno. Primera pasada, un solo pedido: [bicho/modelos-nvidia.md](bicho/modelos-nvidia.md) (9 de 32 sirven).
+- [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli try` con cada modelo antes de recomendar uno. Primera pasada, un solo pedido: [bicho/modelos-nvidia.md](bicho/modelos-nvidia.md) (9 de 32 sirven).
 - [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
 - [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual. Con el look nuevo cambiaron de lugar los botones: revisar las coordenadas de los clics.
 - [ ] **Hablarle al bicho con el micrófono** ("¡dame metalcore!"):
@@ -18,11 +17,12 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
 - [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
 
+- [x] La consola (`bicho-cli`) en inglés: comandos (`ask`, `search`, `try`, `models`, `tag`, `bands`, `fix`, `now`, `cover`, `gen-sample`; `control pause|stop|next|prev`), opciones (`--player`, `--path`, `--enqueue`, `--model`, `--provider`, `--playing`, `--at`, `--no-llm`), mensajes y nombres de las pruebas. `render-mock chat|selector|scan|settings`; capturas `tests/golden/{chat,selector,scan,settings}.png`. El selftest sigue probando los textos en español. Los paquetes de Linux y la prueba de XP llevan la carpeta `lang/`.
 - [x] i18n: los errores también (LLM, red y certificados, carpetas, reproductor, escaneo, etiquetado, Discogs, base) y las respuestas cortas del cerebro. La carpeta de los idiomas se llama `lang/`. Los errores del parser de JSON y los logs internos, en inglés.
 - [x] i18n (español e inglés), como i18next: `t("chats.new")`, con los textos en `bicho/assets/i18n/{es,en}.json` (se copian a `lang/` al lado del .exe; si no están, va la copia de adentro). Plurales `_one`/`_other`, datos `{{nombre}}`, miles y decimales por idioma. Ajustes → idioma; la primera vez, el del sistema. Pasados: la ventana, los paneles, el escaneo y las respuestas fijas del DJ. `render-mock ... --lang en` avisa las claves que faltan.
 - [x] El CD que gira de la barra va sin borde.
 - [x] Logo nuevo (el bicho con la punta amarilla): ícono del .exe y la cara en las respuestas.
-- [x] Look nuevo (los mocks de `bicho/mockups`): un solo tema oscuro con acento amarillo #FFE600, Nunito + IBM Plex Mono, barra de título de Windows oscura. Globos para tus mensajes, la cara del bicho en las respuestas, la lista en una tarjeta con el tema que suena en amarillo, botón amarillo de enviar, menú ⋮ por chat (pinnear, renombrar, borrar). Se fueron el tema claro, F12 y DM Sans/Space Mono. Goldens: `tests/golden/{chat,selector,escanear,ajustes}.png`.
+- [x] Look nuevo (los mocks de `bicho/mockups`): un solo tema oscuro con acento amarillo #FFE600, Nunito + IBM Plex Mono, barra de título de Windows oscura. Globos para tus mensajes, la cara del bicho en las respuestas, la lista en una tarjeta con el tema que suena en amarillo, botón amarillo de enviar, menú ⋮ por chat (pinnear, renombrar, borrar). Se fueron el tema claro, F12 y DM Sans/Space Mono. Goldens: `tests/golden/{chat,selector,scan,settings}.png`.
 - [x] El modelo puede pasarle a play la consulta en vez de copiar los números de los temas: "dame todo el metal" bajó de 4 minutos a 40 segundos con Ultra.
 - [x] El pie de cada respuesta va en dos líneas: arriba modelo y hora; abajo "15 s en responder", tok/s y tokens.
 - [x] Chats: con el mouse encima aparecen fijar, renombrar y borrar. Los fijados van arriba con un alfiler; renombrar es en el mismo renglón (Enter o un clic en cualquier otro lado guarda, Esc no); borrar pregunta "¿borrar? sí / no".
@@ -34,7 +34,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Corregir una banda desde el chat ("esta banda es power metal"): con un panel abierto, "esta banda" es la del panel (va junto al pedido); el modelo guarda lo que decís sin discutir; el panel se actualiza solo y dice "corregido por vos".
 - [x] El "sí" a "¿te pongo X?" tarda ~2 s en vez de 10-15: el modelo usa los ids que ya buscó, y si lo primero que hace es poner música (o pasar de tema) no hay otra vuelta solo para decir "te puse…". `play` solo cuando se lo pidieron, no mientras pregunta. Las celdas del SQL cortadas a 2000 no parten una letra.
 - [x] Varios chats pensando a la vez: un pedido por chat (antes uno para todo el programa: el Enter de otro chat no hacía nada). Si uno cambia la colección, se recarga cuando terminen todos.
-- [x] DeepSeek en ajustes, como tercer proveedor (clave y lista de modelos, como NVIDIA); su grupo en el selector de modelo; `bicho-cli ... --proveedor deepseek`. `deepseek-flash` contesta en ~1 s por vuelta ([bicho/modelos-nvidia.md](bicho/modelos-nvidia.md)).
+- [x] DeepSeek en ajustes, como tercer proveedor (clave y lista de modelos, como NVIDIA); su grupo en el selector de modelo; `bicho-cli ... --provider deepseek`. `deepseek-flash` contesta en ~1 s por vuelta ([bicho/modelos-nvidia.md](bicho/modelos-nvidia.md)).
 - [x] Géneros: el modelo busca por la etiqueta de la banda (`artists.genres`), no por el tag del disco, que suele ser genérico ("Death Metal" en una banda de grindcore); el resumen de la colección avisa que la lista de géneros está cortada. En la última vuelta, sin herramientas, no dice "te pongo…" si no puso nada. El selftest revisa que el JSON de las herramientas se lea.
 - [x] Ajustes: los títulos de los proveedores (ollama, nvidia, deepseek) en negrita.
 - [x] Google AI (Gemini) como cuarto proveedor: clave (`AQ.` o `AIza`) y modelos en ajustes, grupo "google" en el selector. Usa la puerta estilo OpenAI de Gemini y le devuelve la firma de cada llamada a herramientas (Gemini 3 la pide). Probado: `gemini-3.1-flash-lite` contesta en 3–6 s y pone grindcore; los flash grandes daban 503 (saturados) ese día.
@@ -55,7 +55,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] [bicho/features.md](bicho/features.md): todo lo que hace el bicho, en castellano llano.
 ## Hecho (2026-12-10)
 
-- [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli probar` con conversaciones de prueba.
+- [x] El LLM busca con SQL, sin muletas para modelos chicos ([bicho/muletas.md](bicho/muletas.md)); el chat anterior va completo; `bicho-cli try` con conversaciones de prueba.
 - [x] Versiones: número de commits + fecha, con su tag de git en cada commit.
 - [x] Si el LLM se cuelga a mitad de camino (NVIDIA que no contesta), repite esa vuelta una vez; si vuelve a fallar dice "se cortó a mitad de camino", sin decir que buscó directo.
 - [x] Cuando el modelo pone un LIMIT, el bicho le dice cuántos hay sin él, y el modelo avisa "puse 15 de 82, ¿querés el resto?"; si no entran en la lista (tope 100), lo dice en vez de inventar una cola.

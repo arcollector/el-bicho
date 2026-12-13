@@ -30,7 +30,7 @@ linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32
     sh bicho/tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so &&
     { out/linux$2/bicho-cli selftest > /tmp/st.txt; r=\$?; tail -1 /tmp/st.txt; [ \$r = 0 ]; } &&
     rm -rf /tmp/p && mkdir -p /tmp/p/bicho out/dist &&
-    cp out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so /tmp/p/bicho/ &&
+    cp -r out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/libsqlite3.so out/linux$2/libgui.so out/linux$2/lang /tmp/p/bicho/ &&
     tar -C /tmp/p -czf out/dist/bicho-linux$2.tar.gz bicho && echo out/dist/bicho-linux$2.tar.gz"
 }
 

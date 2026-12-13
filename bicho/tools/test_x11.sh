@@ -39,7 +39,7 @@ esac; done
 EOF
 chmod +x "$FAKE/audacious" "$FAKE/audtool"
 export PATH="$FAKE:$PATH"
-rm -rf /tmp/muestra && $BIN/bicho-cli gen-muestra /tmp/muestra >/dev/null
+rm -rf /tmp/muestra && $BIN/bicho-cli gen-sample /tmp/muestra >/dev/null
 sleep 1
 $BIN/bicho --demo &   # los chats del mock, en memoria
 APP=$!
@@ -112,7 +112,7 @@ xdotool type --delay 10 "/tmp/muestra"
 xdotool key Return
 sleep 2
 shot 4_escaneo
-check "escaneo desde la ventana" "$($BIN/bicho-cli stats --db $XDG_CONFIG_HOME/bicho/bicho.db | cut -d" " -f1-4)" "6 discos · 18"
+check "escaneo desde la ventana" "$($BIN/bicho-cli stats --db $XDG_CONFIG_HOME/bicho/bicho.db | cut -d" " -f1-4)" "6 albums · 18"
 check "raíz guardada en bicho.ini" "$(grep raices $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "raices = /tmp/muestra"
 
 # 7. Ajustes: la raíz aparece sola.
@@ -129,7 +129,7 @@ xdotool key Return
 sleep 2.5
 shot 6_sonando
 check "play desde la ventana" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista 2>/dev/null)" "3"
-check "qué suena" "$($BIN/bicho-cli sonando --reproductor audacious | head -1 | cut -d, -f1)" "Audacious: sonando"
+check "qué suena" "$($BIN/bicho-cli now --player audacious | head -1 | cut -d, -f1)" "Audacious: playing"
 # El CD de la barra (44x44 en x = 164, centrado en y = 31.5) gira mientras suena y se queda quieto en pausa.
 disc() { xwd -root -silent | convert xwd:- -crop "44x44+$((X + 164))+$((Y + 10))" +repage -depth 8 rgb:- | md5sum; }
 d1=$(disc); sleep 0.4; d2=$(disc)
@@ -157,7 +157,7 @@ INI=$XDG_CONFIG_HOME/bicho/bicho.ini
 export BICHO_LOG=/tmp/cerebro.log
 : > $BICHO_LOG
 HAVE_OLLAMA=0
-if $BIN/bicho-cli modelos --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
+if $BIN/bicho-cli models --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
   HAVE_OLLAMA=1
   sed -i "s|^url = .*|url = $OLLAMA|" "$INI"
   # Con herramientas hace falta un modelo mediano: el 4B dice "te lo pongo" y no lo pone.
@@ -185,12 +185,12 @@ check "pedido con el cerebro ($REQ)" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)"
 xdotool type --delay 10 "Poneme Terror Rises de los Screams of Windows Son"
 xdotool key Return
 # Se espera a que la respuesta quede guardada.
-for i in $(seq 1 300); do $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | grep -q "· 6 mensajes" && break; sleep 1; done
+for i in $(seq 1 300); do $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | grep -q "· 6 messages" && break; sleep 1; done
 check "tema puntual" "$(grep -c terror_rises $FAKE_AUD/lista)" "1"
 sleep 0.5
 shot 8_chat
 kill $APP; wait $APP 2>/dev/null
-check "chat guardado" "$($BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1)" "$REQ · 6 mensajes"
+check "chat guardado" "$($BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1)" "$REQ · 6 messages"
 $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
 ZONAS=/tmp/zonas
 BICHO_ZONAS=$ZONAS $BIN/bicho &
@@ -219,21 +219,21 @@ sleep 0.3
 xdotool key End
 xdotool type --delay 10 " ya"
 xdotool key Return
-for i in $(seq 1 300); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && [ "$(msgs)" = "6 mensajes" ] && break; sleep 1; done
+for i in $(seq 1 300); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && [ "$(msgs)" = "6 messages" ] && break; sleep 1; done
 sleep 0.5
 shot 9b_editado
 check "editar el pedido y rehacerlo" "$(msgs) / $($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '> Poneme Terror Rises')" \
-  "6 mensajes / 1"
+  "6 messages / 1"
 click_foot 2
 sleep 0.5
-check "borrar pedido y respuesta" "$(msgs)" "3 mensajes"
+check "borrar pedido y respuesta" "$(msgs)" "3 messages"
 
 # 9c. "¿De dónde son estos?" con Terror Rises sonando: The Screams Of Widow's Son no existe, así que el
 #     único lugar de donde sacar el dato es el .nfo de la muestra ("grabado en Rosario ñ Córdoba").
 if [ $HAVE_OLLAMA = 1 ]; then
   xdotool type --delay 10 "de donde son estos?"
   xdotool key Return
-  for i in $(seq 1 300); do [ "$(msgs)" = "5 mensajes" ] && break; sleep 1; done
+  for i in $(seq 1 300); do [ "$(msgs)" = "5 messages" ] && break; sleep 1; done
   sleep 0.5
   shot 9c_de_donde
   $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | sed 's/^/      /'
@@ -242,10 +242,10 @@ if [ $HAVE_OLLAMA = 1 ]; then
 
   # 9d. Fase 7: la ventana etiquetó las bandas sola (el LLM; acá no hay volcado de Discogs) mientras tanto. Ningún mp3 de la
   #     muestra dice el país: "algo argentino" solo puede salir de las etiquetas.
-  for i in $(seq 1 300); do [ "$($BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" = "0" ] && break; sleep 1; done
-  $BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
-  check "bandas etiquetadas" "$($BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" "0"
-  check "Nasum es de Suecia" "$($BIN/bicho-cli bandas --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^  Nasum .*Sweden')" "1"
+  for i in $(seq 1 300); do [ "$($BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" = "0" ] && break; sleep 1; done
+  $BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
+  check "bandas etiquetadas" "$($BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" "0"
+  check "Nasum es de Suecia" "$($BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^  Nasum .*Sweden')" "1"
   : > $FAKE_AUD/lista
   xdotool type --delay 10 "poneme algo argentino"
   xdotool key Return
