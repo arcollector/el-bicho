@@ -72,7 +72,6 @@
   "brain": {
     "play": "Sure.",
     "pause": "Paused.",
-    "stop": "Done, stopped.",
     "next": "Next one.",
     "prev": "Previous one.",
     "playing_one": "Sure, here's **{{track}}**.",

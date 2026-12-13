@@ -135,7 +135,7 @@ class App : public WindowHandler {
         break;
       case WinEvent::Resize: window_invalidate(); break;
       case WinEvent::ThumbButton:
-        if (e.button >= 1 && e.button <= 5) monitor_.command((PlayerCmd)(e.button - 1));
+        if (e.button >= 1 && e.button <= 5 && e.button != (int)PlayerCmd::Stop + 1) monitor_.command((PlayerCmd)(e.button - 1));
         break;
       case WinEvent::Wake:
         scan_progress();
@@ -706,13 +706,12 @@ class App : public WindowHandler {
     if (!a.play.empty() && play_tracks(a.play, false, &err) && pos > 0) monitor_.seek_when_playing(a.play[0].path, pos);
   }
 
-  // Windows 7+: anterior, play, pausa, stop y siguiente en la miniatura de la barra de tareas, como Winamp.
+  // Windows 7+: anterior, play, pausa y siguiente en la miniatura (los de la barra de arriba) de la barra de tareas, como Winamp.
   // El id de cada botón es su PlayerCmd + 1.
   void set_thumb_buttons() {
     struct B { PlayerCmd cmd; uint32_t cp; const char* tip; };
-    const B bs[5] = {{PlayerCmd::Prev, 0xE045, "bar.prev"}, {PlayerCmd::Play, 0xE037, "bar.play"},
-                     {PlayerCmd::Pause, 0xE034, "bar.pause"}, {PlayerCmd::Stop, 0xE047, "bar.stop"},
-                     {PlayerCmd::Next, 0xE044, "bar.next"}};
+    const B bs[4] = {{PlayerCmd::Prev, 0xE045, "bar.prev"}, {PlayerCmd::Play, 0xE037, "bar.play"},
+                     {PlayerCmd::Pause, 0xE034, "bar.pause"}, {PlayerCmd::Next, 0xE044, "bar.next"}};
     int n = window_thumb_icon_size();
     std::vector<ThumbButton> out;
     for (const B& b : bs) {

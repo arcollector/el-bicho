@@ -72,7 +72,6 @@
   "brain": {
     "play": "Dale.",
     "pause": "Pausa.",
-    "stop": "Listo, parado.",
     "next": "Va el que sigue.",
     "prev": "Va el anterior.",
     "playing_one": "Dale, ahí va **{{track}}**.",

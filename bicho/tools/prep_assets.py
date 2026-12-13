@@ -37,7 +37,6 @@ ICONS = {
     "skip_next": 0xE044,
     "skip_previous": 0xE045,
     "speed": 0xE9E4,
-    "stop": 0xE047,
     "timer": 0xE425,
     "toll": 0xE8E0,
     "volume_off": 0xE04F,
@@ -48,7 +47,7 @@ ICONS = {
 # En el mock los íconos heredan el peso del texto (la fuente es variable): los botones de la barra
 # (text-title-md, 600) y el "+" de "nuevo chat" (font-bold, 700) salen más gruesos.
 ICONS_HEAVY = {
-    600: ["play_arrow", "pause", "skip_next", "skip_previous", "stop", "volume_up", "volume_off", "arrow_forward"],
+    600: ["play_arrow", "pause", "skip_next", "skip_previous", "volume_up", "volume_off", "arrow_forward"],
     700: ["add"],
 }
 
