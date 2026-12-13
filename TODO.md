@@ -4,6 +4,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 
 ## bicho: lo próximo
 
+- [ ] **i18n, lo que falta en inglés:** los errores de los LLM (`llm/client.cpp`: "no tenés saldo", "revisá la clave"…), los de las carpetas (`os/`), la pista de la key de Google ("AQ. o AIza"), y la consola (`bicho-cli`), que sigue en español.
 - [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli probar` con cada modelo antes de recomendar uno. Primera pasada, un solo pedido: [bicho/modelos-nvidia.md](bicho/modelos-nvidia.md) (9 de 32 sirven).
 - [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
 - [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual. Con el look nuevo cambiaron de lugar los botones: revisar las coordenadas de los clics.
@@ -17,6 +18,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [ ] **Discogs: el país de las bandas.** El volcado de masters no lo trae; está en el de artists (en el texto del perfil) o en el de releases.
 - [ ] **Discogs: bandas que no están en masters** (Despoil, Inhumation): solo aparecen en el volcado de releases (10,6 GB). Ver si conviene leerlo también.
 
+- [x] i18n (español e inglés), como i18next: `t("chats.new")`, con los textos en `bicho/assets/i18n/{es,en}.json` (se copian a `idiomas/` al lado del .exe; si no están, va la copia de adentro). Plurales `_one`/`_other`, datos `{{nombre}}`, miles y decimales por idioma. Ajustes → idioma; la primera vez, el del sistema. Pasados: la ventana, los paneles, el escaneo y las respuestas fijas del DJ. `render-mock ... --idioma en` avisa las claves que faltan.
 - [x] El CD que gira de la barra va sin borde.
 - [x] Logo nuevo (el bicho con la punta amarilla): ícono del .exe y la cara en las respuestas.
 - [x] Look nuevo (los mocks de `bicho/mockups`): un solo tema oscuro con acento amarillo #FFE600, Nunito + IBM Plex Mono, barra de título de Windows oscura. Globos para tus mensajes, la cara del bicho en las respuestas, la lista en una tarjeta con el tema que suena en amarillo, botón amarillo de enviar, menú ⋮ por chat (pinnear, renombrar, borrar). Se fueron el tema claro, F12 y DM Sans/Space Mono. Goldens: `tests/golden/{chat,selector,escanear,ajustes}.png`.

@@ -1,0 +1,179 @@
+{
+  "_name": "english",
+  "_thousands": ",",
+  "_decimal": ".",
+  "common": {
+    "yes": "yes",
+    "no": "no",
+    "tracks_one": "{{count}} track",
+    "tracks_other": "{{count}} tracks",
+    "not_found": "can't find {{path}}",
+    "write_failed": "couldn't write {{path}}"
+  },
+  "bar": {
+    "idle": "nothing playing"
+  },
+  "nav": {
+    "scan": "scan hdd",
+    "settings": "settings"
+  },
+  "chats": {
+    "new": "new chat",
+    "untitled": "new chat",
+    "header": "CHATS",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "rename": "Rename",
+    "delete": "Delete",
+    "delete_ask": "delete?"
+  },
+  "prompt": {
+    "placeholder": "ask the bicho something...",
+    "no_llm": "no llm",
+    "editing": "editing the request · esc cancels"
+  },
+  "models": {
+    "none": "set up a model in settings",
+    "local": "local",
+    "api": "api",
+    "ollama_empty": "no models",
+    "add_in_settings": "add models in settings",
+    "small": "small model ({{size}}): may answer anything"
+  },
+  "list": {
+    "replace": "replace list",
+    "queue": "enqueue (/ADD)"
+  },
+  "foot": {
+    "answer_s": "{{s}} s to answer",
+    "answer_min": "{{min}} min {{s}} s to answer",
+    "direct_search": "direct search"
+  },
+  "time": {
+    "now": "just now",
+    "minutes_one": "a minute ago",
+    "minutes_other": "{{count}} minutes ago",
+    "hours_one": "an hour ago",
+    "hours_other": "{{count}} hours ago",
+    "days_one": "a day ago",
+    "days_other": "{{count}} days ago",
+    "yesterday": "yesterday {{time}}",
+    "months": "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec",
+    "date": "{{month}} {{day}}",
+    "date_year": "{{month}} {{day}}, {{year}}"
+  },
+  "answer": {
+    "thinking": "{gris|thinking… (Esc stops)}",
+    "cancelled": "{gris|stopped.}",
+    "llm_cut": "{error|It stopped halfway (tried twice): {{error}}.}",
+    "llm_down": "{error|Can't reach the LLM: {{error}}.} I searched your collection directly; check [settings](bicho:ajustes).",
+    "playing_in": "Now playing in {{player}}.",
+    "queued_in": "Queued in {{player}}.",
+    "player_error": "{error|Couldn't open {{player}}: {{error}}.} Check the path in [settings](bicho:ajustes)."
+  },
+  "dj": {
+    "no_library": "I haven't read your music yet. Go to [scan hdd](bicho:escanear) and then ask me again.",
+    "not_found": "I found nothing like `{{query}}` in your collection. Try \"artist track\" or \"artist album\". Or look it up on {{links}}.",
+    "track": "**{{track}}** by {{artist}}, from the album `{{album}}`{{year}}.",
+    "album_one": "Put on **{{album}}** by {{artist}}{{year}}, {{count}} track.",
+    "album_other": "Put on **{{album}}** by {{artist}}{{year}}, {{count}} tracks.",
+    "artist": "Put on everything by **{{artist}}** you have: {{albums}}, {{tracks}}.",
+    "albums_one": "{{count}} album",
+    "albums_other": "{{count}} albums",
+    "more_one": "… and {{count}} more",
+    "more_other": "… and {{count}} more"
+  },
+  "panel": {
+    "album_by": "{{album}}, by **{{artist}}**.",
+    "album_from": "{{album}}, from **{{track}}**.",
+    "band_all_one": "Everything by **{{band}}**: {{count}} track.",
+    "band_all_other": "Everything by **{{band}}**: {{count}} tracks.",
+    "band_album": "`{{album}}`, by **{{band}}**."
+  },
+  "band": {
+    "untagged": "not tagged yet",
+    "corrected": "corrected by you",
+    "play_all": "play all",
+    "your_albums": "YOUR ALBUMS ({{n}})",
+    "loose_one": "and {{count}} loose track on compilations",
+    "loose_other": "and {{count}} loose tracks on compilations",
+    "none": "none.",
+    "missing": "ON DISCOGS, NOT IN YOUR COLLECTION ({{n}})"
+  },
+  "album": {
+    "play": "play album",
+    "queue": "enqueue",
+    "open_folder": "open folder",
+    "tracks": "TRACKS ({{n}})"
+  },
+  "wiki": {
+    "searching": "searching…",
+    "missing": "no article found.",
+    "error": "couldn't search: {{error}}",
+    "read": "read on wikipedia"
+  },
+  "scan": {
+    "title": "reading your shitty hdd...",
+    "mode_all": "scan the whole hdd",
+    "mode_folder": "read your shitty folder",
+    "folder": "folder:",
+    "scan": "scan",
+    "scanning": "scanning…",
+    "scanned": "scanned",
+    "tag": "tag",
+    "tagged": "tagged",
+    "files": "files",
+    "files_busy": "scanning files",
+    "counting": "counting folders… {{n}}",
+    "reading": "{{done}} / {{total}} folders · {{tracks}} tracks · {{nfos}} .nfo",
+    "index_stats": "in the index: {{albums}} albums · {{tracks}} tracks · {{nfos}} .nfo",
+    "enter_again": "Enter to scan again (only reads what changed)",
+    "enter_resume": "Enter to pick up where it stopped",
+    "empty": "the index is empty",
+    "pick_folder": "pick a folder and press Enter",
+    "write_folder": "type a folder",
+    "start_failed": "couldn't start the scan",
+    "summary_done": "done: {{folders}} folders · {{tracks}} tracks · {{nfos}} .nfo",
+    "summary_cut": "stopped: {{folders}} folders · {{tracks}} tracks · {{nfos}} .nfo",
+    "errors_one": "{{count}} error",
+    "errors_other": "{{count}} errors",
+    "bands": "band info",
+    "bands_busy": "looking up band info",
+    "bands_progress": "{{done}} / {{total}} bands",
+    "bands_discogs_llm": "discogs and the llm",
+    "bands_llm_only": "the llm (no discogs dump)",
+    "bands_tagged": "{{done}} / {{total}} bands tagged",
+    "bands_none": "no bands yet",
+    "bands_after": "new ones get tagged when the scan ends"
+  },
+  "settings": {
+    "title": "settings",
+    "player": "player",
+    "path": "path:",
+    "no_path": "the path is missing",
+    "llm": "llm providers",
+    "url": "url:",
+    "key": "api key:",
+    "checking": "checking…",
+    "connected": "connected",
+    "no_answer": "not answering",
+    "bad_key": "key rejected",
+    "bad_url": "the ollama url has to start with http://",
+    "key_shape": "the {{provider}} key starts with {{prefix}}",
+    "source": "source",
+    "folders": "folders",
+    "roots": "root:",
+    "add_model": "type a model name and enter...",
+    "roots_hint": "added on their own when scanning",
+    "server": "server:",
+    "later": "coming later",
+    "server_later": "jellyfin / navidrome / plex: coming later",
+    "and_more_one": " and {{count}} more",
+    "and_more_other": " and {{count}} more",
+    "remove_root": "remove {{what}} from the index? Enter / Esc",
+    "wait_scan": "wait for the scan to finish",
+    "autostart": "start when the computer starts",
+    "autostart_failed": "couldn't change it",
+    "language": "language"
+  }
+}

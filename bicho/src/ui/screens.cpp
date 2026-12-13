@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/i18n.h"
 #include "core/strutil.h"
 #include "gui/image.h"
 #include "ui/ui.h"
@@ -112,7 +113,7 @@ struct Painter : Gui {
     cv.fill_ring(dcx, dcy, 4, 5, th.line);
     float lx = x + kDisc + MD;
     bool idle = now.title.empty();
-    const std::string& label = idle ? std::string("nada sonando") : now.title;
+    const std::string& label = idle ? t("bar.idle") : now.title;
     float tw = now.time.empty() ? 0 : text_width(ui.mono_sm, now.time) + MD;
     float avail = left_max - lx - tw, ty = cy + (kRow - 18) / 2.0f;
     const TextStyle& ts = ui.body_sm_medium;  // font-semibold
@@ -161,13 +162,13 @@ struct Painter : Gui {
       return;
     }
     if (d.confirm_delete == i) {
-      tx += text(s, tx, ty, "\xC2\xBF" "borrar?", th.text);
+      tx += text(s, tx, ty, t("chats.delete_ask"), th.text);
       tx += SM;
       int z_yes = act + CHAT_DELETE_YES, z_no = act + CHAT_DELETE_NO;
-      float yw = text(ui.body_sm_bold, tx, ty, "s\xC3\xAD", th.error, st.hover == z_yes ? 0.75f : 1.0f);
+      float yw = text(ui.body_sm_bold, tx, ty, t("common.yes"), th.error, st.hover == z_yes ? 0.75f : 1.0f);
       ui.add_zone(Rect{(int)tx - 2, (int)y, (int)yw + 4, kH}, z_yes);
       tx += yw + SM;
-      float nw = text(s, tx, ty, "no", st.hover == z_no ? th.text : th.text2);
+      float nw = text(s, tx, ty, t("common.no"), st.hover == z_no ? th.text : th.text2);
       ui.add_zone(Rect{(int)tx - 2, (int)y, (int)nw + 4, kH}, z_no);
       return;
     }
@@ -198,10 +199,10 @@ struct Painter : Gui {
     cv.fill_round_rect(box, 16, th.sidebar);
     cv.stroke_round_rect(box, 16, th.line);
     ui.add_zone(box, Z_CHAT_MENU);
-    struct Item { uint32_t icon; const char* label; int action; };
-    const Item items[3] = {{ICON_PIN, c.pinned ? "Despinnear" : "Pinnear", CHAT_PIN},
-                           {ICON_EDIT, "Renombrar", CHAT_RENAME},
-                           {ICON_DELETE, "Borrar", CHAT_DELETE}};
+    struct Item { uint32_t icon; std::string label; int action; };
+    const Item items[3] = {{ICON_PIN, t(c.pinned ? "chats.unpin" : "chats.pin"), CHAT_PIN},
+                           {ICON_EDIT, t("chats.rename"), CHAT_RENAME},
+                           {ICON_DELETE, t("chats.delete"), CHAT_DELETE}};
     int act = Z_CHAT_ACT + CHAT_ACTIONS * i;
     float y = (float)(box.y + 1 + kPadY);
     for (const Item& it : items) {
@@ -275,11 +276,11 @@ struct Painter : Gui {
     for (const std::string& g : split(b.genres, ';'))
       if (!trim(g).empty()) facts += (facts.empty() ? "" : " \xC2\xB7 ") + trim(g);
     if (!b.country.empty()) facts += (facts.empty() ? "" : " \xC2\xB7 ") + b.country;
-    if (facts.empty()) facts = "sin etiquetar todav\xC3\xAD" "a";
+    if (facts.empty()) facts = t("band.untagged");
     y += para(facts, ui.mono_sm, InkRole::Text2, x, y, w);
     if (b.locked) {
       y += XS;
-      y += para("corregido por vos", ui.mono_sm, InkRole::Accent, x, y, w);
+      y += para(t("band.corrected"), ui.mono_sm, InkRole::Accent, x, y, w);
     }
     if (!b.notes.empty()) {
       y += SM;
@@ -291,7 +292,7 @@ struct Painter : Gui {
     {
       bool hot = st.hover == Z_BAND_PLAY;
       icon(ICON_PLAY, ui.icon_14, x, y + 2, th.accent);
-      float tw = text(ui.body_sm_bold, x + 14 + XS, y, "poner todo", hot ? th.text : th.accent);
+      float tw = text(ui.body_sm_bold, x + 14 + XS, y, t("band.play_all"), hot ? th.text : th.accent);
       zone(Rect{(int)x - 2, (int)y - 2, (int)(14 + XS + tw) + 4, 22}, Z_BAND_PLAY);
       y += 18;
     }
@@ -300,13 +301,13 @@ struct Painter : Gui {
     switch (b.wiki) {
       case BandPanel::WikiNone:
       case BandPanel::WikiLoading:
-        y += para("buscando\xE2\x80\xA6", ui.body_sm, InkRole::Text2, x, y, w);
+        y += para(t("wiki.searching"), ui.body_sm, InkRole::Text2, x, y, w);
         break;
       case BandPanel::WikiMissing:
-        y += para("no encontr\xC3\xA9 un art\xC3\xAD" "culo.", ui.body_sm, InkRole::Text2, x, y, w);
+        y += para(t("wiki.missing"), ui.body_sm, InkRole::Text2, x, y, w);
         break;
       case BandPanel::WikiError:
-        y += para("no se pudo buscar: " + b.wiki_error, ui.body_sm, InkRole::Error, x, y, w);
+        y += para(t("wiki.error", {{"error", b.wiki_error}}), ui.body_sm, InkRole::Error, x, y, w);
         break;
       case BandPanel::WikiOk: {
         y += para(b.wiki_title, ui.body_sm_bold, InkRole::Text, x, y, w);
@@ -314,7 +315,7 @@ struct Painter : Gui {
         y += para(b.wiki_text, ui.body_sm, InkRole::Text, x, y, w);
         y += XS;
         bool hot = st.hover == Z_BAND_WIKI;
-        float tw = text(ui.body_sm, x, y, "leer en wikipedia", hot ? th.text : th.accent);
+        float tw = text(ui.body_sm, x, y, t("wiki.read"), hot ? th.text : th.accent);
         zone(Rect{(int)x - 2, (int)y - 2, (int)tw + 4, 22}, Z_BAND_WIKI);
         y += 18;
         break;
@@ -322,7 +323,7 @@ struct Painter : Gui {
     }
 
     // Sus discos: año, título y cuántos temas. Clic = suena.
-    section("TUS DISCOS (" + std::to_string(b.albums.size()) + ")");
+    section(t("band.your_albums", {{"n", num((int64_t)b.albums.size())}}));
     constexpr int kRow = 26;
     float year_w = text_width(ui.mono_sm, "0000") + SM;
     for (size_t i = 0; i < b.albums.size(); ++i) {
@@ -334,7 +335,7 @@ struct Painter : Gui {
       float ty = y + (kRow - 18) / 2.0f;
       text(ui.mono_sm, x, ty + 1, a.year ? std::to_string(a.year) : "", th.text2);
       // A la derecha: cuántos temas; con el mouse encima, un ▶ que lo pone a sonar.
-      std::string n = std::to_string(a.tracks) + (a.tracks == 1 ? " tema" : " temas");
+      std::string n = t("common.tracks", (int64_t)a.tracks);
       float nw = text_width(ui.mono_sm, n);
       text(ui.mono_sm, x + w - nw - (hot ? 14 + SM : 0), ty + 1, n, th.text2);
       text(ui.body_sm, x + year_w, ty, ellipsize(ui.body_sm, a.title, w - year_w - nw - SM - (hot ? 14 + SM : 0)),
@@ -349,15 +350,14 @@ struct Painter : Gui {
     }
     if (b.loose_tracks > 0) {
       y += XS;
-      std::string s = "y " + std::to_string(b.loose_tracks) +
-                      (b.loose_tracks == 1 ? " tema suelto en compilados" : " temas sueltos en compilados");
+      std::string s = t("band.loose", (int64_t)b.loose_tracks);
       y += para(s, ui.body_sm, InkRole::Text2, x, y, w);
     }
-    if (b.albums.empty() && b.loose_tracks == 0) y += para("ninguno.", ui.body_sm, InkRole::Text2, x, y, w);
+    if (b.albums.empty() && b.loose_tracks == 0) y += para(t("band.none"), ui.body_sm, InkRole::Text2, x, y, w);
 
     // Los de Discogs que no están en la colección.
     if (!b.missing.empty()) {
-      section("EN DISCOGS, QUE NO TEN\xC3\x89S (" + std::to_string(b.missing.size()) + ")");
+      section(t("band.missing", {{"n", num((int64_t)b.missing.size())}}));
       for (const auto& m : b.missing) {
         float ty = y + (kRow - 18) / 2.0f;
         text(ui.mono_sm, x, ty + 1, m.first ? std::to_string(m.first) : "", th.text2);
@@ -435,13 +435,13 @@ struct Painter : Gui {
       float ax = x;
       bool hot = st.hover == Z_ALBUM_PLAY;
       icon(ICON_PLAY, ui.icon_14, ax, y + 2, th.accent);
-      float bw = text(ui.body_sm_bold, ax + 14 + XS, y, "poner disco", hot ? th.text : th.accent);
+      float bw = text(ui.body_sm_bold, ax + 14 + XS, y, t("album.play"), hot ? th.text : th.accent);
       zone(Rect{(int)ax - 2, (int)y - 2, (int)(14 + XS + bw) + 4, 22}, Z_ALBUM_PLAY);
       ax += 14 + XS + bw + LG;
       for (int k = 0; k < 2; ++k) {
         int z = k ? Z_ALBUM_FOLDER : Z_ALBUM_QUEUE;
         hot = st.hover == z;
-        bw = text(ui.body_sm, ax, y, k ? "abrir carpeta" : "encolar", hot ? th.text : th.text2);
+        bw = text(ui.body_sm, ax, y, t(k ? "album.open_folder" : "album.queue"), hot ? th.text : th.text2);
         zone(Rect{(int)ax - 2, (int)y - 2, (int)bw + 4, 22}, z);
         ax += bw + LG;
       }
@@ -452,26 +452,26 @@ struct Painter : Gui {
     switch (a.wiki) {
       case BandPanel::WikiNone:
       case BandPanel::WikiLoading:
-        y += para("buscando\xE2\x80\xA6", ui.body_sm, InkRole::Text2, x, y, w);
+        y += para(t("wiki.searching"), ui.body_sm, InkRole::Text2, x, y, w);
         break;
       case BandPanel::WikiMissing:
-        y += para("no encontr\xC3\xA9 un art\xC3\xAD" "culo.", ui.body_sm, InkRole::Text2, x, y, w);
+        y += para(t("wiki.missing"), ui.body_sm, InkRole::Text2, x, y, w);
         break;
       case BandPanel::WikiError:
-        y += para("no se pudo buscar: " + a.wiki_error, ui.body_sm, InkRole::Error, x, y, w);
+        y += para(t("wiki.error", {{"error", a.wiki_error}}), ui.body_sm, InkRole::Error, x, y, w);
         break;
       case BandPanel::WikiOk:
         y += para(a.wiki_title, ui.body_sm_bold, InkRole::Text, x, y, w);
         y += XS;
         y += para(a.wiki_text, ui.body_sm, InkRole::Text, x, y, w);
         y += XS;
-        link(x, y, "leer en wikipedia", Z_ALBUM_WIKI, false);
+        link(x, y, t("wiki.read"), Z_ALBUM_WIKI, false);
         y += 18;
         break;
     }
 
     // Los temas: número, título (y el artista si es otro) y duración. Clic = suena desde ahí.
-    section("TEMAS (" + std::to_string(a.tracks.size()) + ")");
+    section(t("album.tracks", {{"n", num((int64_t)a.tracks.size())}}));
     constexpr int kRow = 26;
     float num_w = text_width(ui.mono_sm, "00") + SM;
     for (size_t i = 0; i < a.tracks.size(); ++i) {
@@ -529,10 +529,10 @@ struct Painter : Gui {
       Rect nb{x, (int)y, w, kH};
       bool hot = st.hover == Z_NEW_CHAT;
       cv.fill_round_rect(nb, 12, th.accent, hot ? 0.9f : 1.0f);
-      float cw = 14 + XS + text_width(ui.body_sm_bold, "nuevo chat");
+      float cw = 14 + XS + text_width(ui.body_sm_bold, t("chats.new"));
       float cx = std::round(x + (w - cw) / 2);
       icon(ICON_ADD, ui.icon_14_bold, cx, y + (kH - 14) / 2.0f, th.on_accent);
-      text(ui.body_sm_bold, cx + 14 + XS, y + (kH - 18) / 2.0f, "nuevo chat", th.on_accent);
+      text(ui.body_sm_bold, cx + 14 + XS, y + (kH - 18) / 2.0f, t("chats.new"), th.on_accent);
       ui.add_zone(nb, Z_NEW_CHAT);
       y += kH + LG;
     }
@@ -543,7 +543,7 @@ struct Painter : Gui {
     int list_bottom = by - MD - 1 - MD;
 
     // "CHATS" (mayúsculas, tracking-wider, pb-1 y raya abajo, mb-1) + lista (los que entran)
-    tracked(ui.mono_sm, x, y, "CHATS", 0.05f * 12, th.text2);
+    tracked(ui.mono_sm, x, y, t("chats.header"), 0.05f * 12, th.text2);
     y += 16 + XS;
     hline(x, (int)y, w, th.line);
     y += 1 + XS + XS;
@@ -574,8 +574,8 @@ struct Painter : Gui {
     scrollbar(Rect{kSidebarW - 1 - MD / 2 - 1, lr.y, 3, lr.h}, content, lr.h, d.chats_scroll);
 
     hline(x, by - MD - 1, w, th.line);
-    struct Item { const char* label; int id; Screen screen; };
-    Item items[2] = {{"escanear hdd", Z_SCAN, Screen::Scan}, {"ajustes", Z_SETTINGS, Screen::Settings}};
+    struct Item { std::string label; int id; Screen screen; };
+    Item items[2] = {{t("nav.scan"), Z_SCAN, Screen::Scan}, {t("nav.settings"), Z_SETTINGS, Screen::Settings}};
     for (const Item& it : items) {
       bool active = st.screen == it.screen;
       bool h = st.hover == it.id;
@@ -613,7 +613,7 @@ struct Painter : Gui {
     // Abajo de todo, la caja del pedido (rounded-2xl, borde, py-2 pr-2 pl-4): el campo (crece hacia
     // arriba hasta 6 líneas), el modelo en una pastilla ("qwen3 4B ⌄") y el botón amarillo de mandar.
     ModelPicker& mp = d.models;
-    std::string label = mp.label.empty() ? std::string("sin llm") : mp.label;
+    std::string label = mp.label.empty() ? t("prompt.no_llm") : mp.label;
     float label_w = text_width(ui.mono_sm, label);
     constexpr float kSend = 36, kPillH = 28;
     float pill_w = std::ceil(10 + label_w + 6 + 13 + 10);  // px-2.5, gap-1.5, ícono body-sm
@@ -710,7 +710,7 @@ struct Painter : Gui {
       if (bot > top) ui.add_zone(Rect{r.x, top, r.w, bot - top}, id);
     };
     if (empty) {
-      text(ui.mono_sm, lx, y + 8, "configur\xC3\xA1 un modelo en ajustes", th.text2);
+      text(ui.mono_sm, lx, y + 8, t("models.none"), th.text2);
       zone(Rect{inner.x, (int)y, inner.w, kOpt}, Z_SETTINGS);
     }
     int flat = 0;
@@ -722,7 +722,7 @@ struct Painter : Gui {
       }
       // Título del grupo: mayúsculas con tracking-wider; a la derecha, "local" o "api".
       tracked(ui.mono_sm, lx, y + 4, gr.title, 0.05f * 12, th.text2);
-      const char* where = lower_ascii(gr.title) == "ollama" ? "local" : "api";
+      std::string where = t(lower_ascii(gr.title) == "ollama" ? "models.local" : "models.api");
       text(ui.mono_sm, rx - text_width(ui.mono_sm, where), y + 4, where, th.text2, 0.75f);
       y += kHead;
       for (const ModelItem& it : gr.items) {
@@ -780,13 +780,13 @@ struct Painter : Gui {
     float y = m.y + std::max(0.0f, (m.h - (h1 + SECTION + h2 + h3)) / 2);
 
     float bl = std::round(baseline_for(ui.title_lg, y));
-    draw_text(cv, ui.title_lg, x, bl, "leyendo tu hdd de mierda...", ink(th.text));
-    modes(x + w, bl, {"escanear todo el hdd", "leer tu folder de mierda"}, d.scan_mode, true, MG_SCAN);
+    draw_text(cv, ui.title_lg, x, bl, t("scan.title"), ink(th.text));
+    modes(x + w, bl, {t("scan.mode_all"), t("scan.mode_folder")}, d.scan_mode, true, MG_SCAN);
     y += 24 + LG;
 
     // folder: [campo]  ✓ escaneado ⟳ (o "escanear ⟳", o "escaneando…" mientras lee).
     float go_w = scan_go(x + w, y + 1);
-    float lw = text(ui.mono_sm, x, y + 1, "folder:", th.text2);
+    float lw = text(ui.mono_sm, x, y + 1, t("scan.folder"), th.text2);
     field(Z_FIELD_FOLDER, x + lw + SM, y, w - lw - SM - (go_w > 0 ? go_w + MD : 0));
     hline((int)x, (int)y + 18 + SM, (int)w, st.focus == Z_FIELD_FOLDER ? th.accent : th.line);
     y += 27 + SECTION;
@@ -850,15 +850,15 @@ struct Painter : Gui {
   // "✓ escaneado ⟳" alineado a la derecha en (right, top). Devuelve el ancho (0 si no hay nada).
   float scan_go(float right, float top) {
     const ScanView& sv = d.scan;
-    if (sv.scanning) return action(ui.mono_sm, ui.icon_12, right, top, "escaneando\xE2\x80\xA6", 0, 0, 0, &th.text2);
-    return action(ui.mono_sm, ui.icon_12, right, top, sv.indexed ? "escaneado" : "escanear", sv.indexed ? ICON_CHECK : 0,
+    if (sv.scanning) return action(ui.mono_sm, ui.icon_12, right, top, t("scan.scanning"), 0, 0, 0, &th.text2);
+    return action(ui.mono_sm, ui.icon_12, right, top, t(sv.indexed ? "scan.scanned" : "scan.scan"), sv.indexed ? ICON_CHECK : 0,
                   ICON_REFRESH, Z_SCAN_GO);
   }
 
   // "etiquetar ⟳" (o "✓ etiquetado") alineado a la derecha, como el de escanear. Devuelve el ancho.
   float tag_go(float right, float top) {
-    if (!d.scan.band_pending) return action(ui.mono_sm, ui.icon_12, right, top, "etiquetado", ICON_CHECK, 0, 0);
-    return action(ui.mono_sm, ui.icon_12, right, top, "etiquetar", 0, ICON_REFRESH, Z_TAG_GO);
+    if (!d.scan.band_pending) return action(ui.mono_sm, ui.icon_12, right, top, t("scan.tagged"), ICON_CHECK, 0, 0);
+    return action(ui.mono_sm, ui.icon_12, right, top, t("scan.tag"), 0, ICON_REFRESH, Z_TAG_GO);
   }
 
   void settings() {
@@ -874,7 +874,7 @@ struct Painter : Gui {
                   MD + prov_h(d.google_models.size()) + MD + prov_h(d.openai_models.size()) + MD +
                   prov_h(d.openrouter_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
-                  LG + 16;
+                  LG + 16 + LG + 1 + LG + 16;
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
     Rect view{kSidebarW, kBarH, cv.width() - kSidebarW, cv.height() - kBarH};
     float max_scroll = std::max(0.0f, total - m.h);
@@ -884,7 +884,7 @@ struct Painter : Gui {
     size_t first_zone = ui.zones_.size();
     cv.push_clip(view);
 
-    text(ui.title_lg, x, y, "ajustes", th.text);
+    text(ui.title_lg, x, y, t("settings.title"), th.text);
     if (!d.version.empty()) {
       float vw = text_width(ui.mono_sm, d.version);
       text(ui.mono_sm, x + w - vw, y + 6, d.version, th.text2);
@@ -892,7 +892,7 @@ struct Painter : Gui {
     y += 24 + SECTION;
 
     // Título de sección a la izquierda, modos a la derecha y, en el medio, el aviso en color Error.
-    auto header = [&](const char* label, std::vector<std::string> opts, int active, int group, int sect) {
+    auto header = [&](const std::string& label, std::vector<std::string> opts, int active, int group, int sect) {
       float bl = std::round(baseline_for(ui.mono_sm, y));
       float label_w = draw_text(cv, ui.mono_sm, x, bl, label, ink(th.text2));
       float modes_w = opts.empty() ? 0 : modes(x + w, bl, opts, active, true, group);
@@ -904,7 +904,7 @@ struct Painter : Gui {
       y += 16;
     };
     // "etiqueta: campo" en una línea.
-    auto row = [&](float rx, const char* label, int zone) {
+    auto row = [&](float rx, const std::string& label, int zone) {
       float lw = text(ui.mono_sm, rx, y, label, th.text2);
       field(zone, rx + lw + SM, y, x + w - (rx + lw + SM));
       y += 16;
@@ -916,20 +916,20 @@ struct Painter : Gui {
     };
 
     // 1. Reproductor.
-    header("reproductor", {"winamp (xp)", "audacious (linux)"}, d.player, MG_PLAYER, SS_PLAYER);
+    header(t("settings.player"), {"winamp (xp)", "audacious (linux)"}, d.player, MG_PLAYER, SS_PLAYER);
     y += MD;
-    row(x, "ruta:", Z_FIELD_PLAYER);
+    row(x, t("settings.path"), Z_FIELD_PLAYER);
     divider();
 
     // 2. Cerebro: Ollama y los de internet (NVIDIA, DeepSeek, Google, OpenAI, OpenRouter), cada uno con una raya a la izquierda (border-l + pl-gutter-md).
-    header("llm providers", {}, 0, -1, SS_LLM);
+    header(t("settings.llm"), {}, 0, -1, SS_LLM);
     y += MD;
     float bx = x + 1 + MD;
     float top = y;
     text(ui.mono_sm, bx, y, "ollama", th.text);
     ollama_status(x + w, y);
     y += 16 + XS;
-    row(bx, "url:", Z_FIELD_OLLAMA);
+    row(bx, t("settings.url"), Z_FIELD_OLLAMA);
     vline((int)x, (int)top, (int)(y - top), th.line);
     y += MD;
 
@@ -940,7 +940,7 @@ struct Painter : Gui {
       float ptop = y;
       text(ui.mono_sm, bx, y, name, th.text);
       y += 16 + XS;
-      row(bx, "api key:", key_zone);
+      row(bx, t("settings.key"), key_zone);
       y += 2 * XS;
       for (int i = 0; i < n; ++i) {
         text(ui.mono_sm, bx, y, ellipsize(ui.mono_sm, models[i], x + w - bx - 12 - MD), th.text);
@@ -965,17 +965,23 @@ struct Painter : Gui {
     divider();
 
     // 3. Fuente: carpetas, o un servidor (jellyfin / navidrome / plex: todavía no).
-    header("fuente", {"carpetas", "jellyfin / navidrome / plex"}, d.source, MG_SOURCE, SS_ROOTS);
+    header(t("settings.source"), {t("settings.folders"), "jellyfin / navidrome / plex"}, d.source, MG_SOURCE, SS_ROOTS);
     y += MD;
-    row(x, "ra\xC3\xADz:", Z_FIELD_ROOTS);
+    row(x, t("settings.roots"), Z_FIELD_ROOTS);
     y += MD;
-    float lw = text(ui.mono_sm, x, y, "server:", th.text2);
+    float lw = text(ui.mono_sm, x, y, t("settings.server"), th.text2);
     text(ui.mono_sm, x + lw + SM, y, ellipsize(ui.mono_sm, d.server, w - lw - SM), th.text2);
     y += 16;
     divider();
 
     // 4. Arrancar con el sistema (registro de Windows / autostart de Linux).
-    header("arrancar al prender la compu", {"no", "s\xC3\xAD"}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
+    header(t("settings.autostart"), {t("common.no"), t("common.yes")}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
+    divider();
+
+    // 5. Idioma: los de la carpeta idiomas/, cada uno con su nombre.
+    std::vector<std::string> langs;
+    for (const Language& l : i18n_languages()) langs.push_back(l.name);
+    header(t("settings.language"), langs, d.language, MG_LANG, SS_LANG);
 
     cv.pop_clip();
     // Las zonas que quedaron fuera de la vista (con scroll) no se pueden clickear.
@@ -987,11 +993,11 @@ struct Painter : Gui {
   void ollama_status(float right, float top) {
     if (d.ollama == Probe::None) return;
     if (d.ollama == Probe::Checking) {
-      action(ui.mono_sm, ui.icon_12, right, top, "probando\xE2\x80\xA6", 0, 0, 0, &th.text2);
+      action(ui.mono_sm, ui.icon_12, right, top, t("settings.checking"), 0, 0, 0, &th.text2);
       return;
     }
     bool ok = d.ollama == Probe::Ok;
-    action(ui.mono_sm, ui.icon_12, right, top, ok ? "conectado" : "no responde", ok ? ICON_CHECK : 0, ICON_REFRESH,
+    action(ui.mono_sm, ui.icon_12, right, top, t(ok ? "settings.connected" : "settings.no_answer"), ok ? ICON_CHECK : 0, ICON_REFRESH,
            Z_OLLAMA_CHECK, ok ? nullptr : &th.error);
   }
 };

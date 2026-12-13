@@ -10,6 +10,7 @@
 #include <string>
 
 #include "core/config.h"
+#include "core/i18n.h"
 #include "core/version.h"
 #include "core/strutil.h"
 #include "os/fs.h"
@@ -35,7 +36,6 @@
 
 namespace {
 
-const char* kEllipsis = "\xE2\x80\xA6";  // …
 
 // ¿Existe el programa? Con ruta, se mira el archivo; sin ruta ("audacious"), se busca en el PATH.
 bool program_exists(const std::string& p) {
@@ -82,6 +82,8 @@ class App : public WindowHandler {
     if (!demo_) data_.version = std::string("bicho ") + kBichoVersion;  // el demo no: las capturas no cambian
     std::string dir = data_dir();
     cfg_.load(join_path(dir, "bicho.ini"));
+    i18n_init(exe_dir(), cfg_.lang);
+    data_.language = language_index();
     db_path_ = join_path(dir, "bicho.db");
     photos_dir_ = join_path(dir, "fotos");
     if (demo_) {
@@ -509,7 +511,7 @@ class App : public WindowHandler {
       while (at < (int)data_.chats.size() && data_.chats[at].pinned) ++at;
       if (at >= (int)data_.chats.size() || data_.chats[at].id != 0 || !data_.chats[at].convo.msgs.empty()) {
         ChatData chat;
-        chat.title = "chat nuevo";
+        chat.title = t("chats.untitled");
         chat.uid = ++uid_seq_;
         data_.chats.insert(data_.chats.begin() + at, std::move(chat));
       }
@@ -545,12 +547,15 @@ class App : public WindowHandler {
         case MG_PLAYER: set_player(opt); break;
         case MG_SOURCE:
           // Jellyfin / Navidrome / Plex vienen más adelante: por ahora solo carpetas.
-          if (opt == 1) data_.settings_err[SS_ROOTS] = "jellyfin / navidrome / plex: m\xC3\xA1s adelante";
+          if (opt == 1) data_.settings_err[SS_ROOTS] = t("settings.server_later");
+          break;
+        case MG_LANG:
+          if (opt >= 0 && opt < (int)i18n_languages().size()) set_language(i18n_languages()[opt].code);
           break;
         case MG_AUTOSTART:
           if (demo_) data_.autostart = opt;
           else if (set_autostart(opt == 1)) data_.autostart = autostart_enabled() ? 1 : 0;
-          else data_.settings_err[SS_AUTOSTART] = "no pude cambiarlo";
+          else data_.settings_err[SS_AUTOSTART] = t("settings.autostart_failed");
           break;
       }
     }
@@ -609,7 +614,7 @@ class App : public WindowHandler {
         data_.chats.erase(data_.chats.begin() + i);
         if (data_.chats.empty()) {
           ChatData n;
-          n.title = "chat nuevo";
+          n.title = t("chats.untitled");
           n.uid = ++uid_seq_;
           data_.chats.push_back(std::move(n));
         }
@@ -875,7 +880,7 @@ class App : public WindowHandler {
       edit_chat_uid_ = chat.uid;
       edit_from_ = req;
       data_.prompt.set_text(c->msgs[req].src);
-      data_.prompt_note = "editando el pedido \xC2\xB7 esc cancela";
+      data_.prompt_note = t("prompt.editing");
       set_focus(Z_PROMPT);
       return;
     }
@@ -947,7 +952,7 @@ class App : public WindowHandler {
     std::vector<LlmMsg> hist;
     for (const Message& m : c->msgs)
       if (m.kind == Message::User) hist.push_back({"user", m.src});
-      else if (m.kind == Message::Bicho && m.src != kThinking) {
+      else if (m.kind == Message::Bicho && m.src != ::t("answer.thinking")) {
         for (const LlmMsg& st : brain_steps_parse(m.steps)) hist.push_back(st);
         hist.push_back({"assistant", m.src});
       }
@@ -964,7 +969,7 @@ class App : public WindowHandler {
     c->add(u);
     Message think;
     think.kind = Message::Bicho;
-    think.src = kThinking;
+    think.src = ::t("answer.thinking");
     c->add(think);
     c->scroll_to_bottom();
     history_.push_back(t);
@@ -1003,21 +1008,21 @@ class App : public WindowHandler {
     }
     // Debajo de la respuesta: con qué modelo se contestó (el LLM pudo haber elegido uno de Ollama).
     std::string meta = r.used_llm ? model_label(j->llm, ollama_size(j->llm.model))
-                                                         : std::string("b\xC3\xBAsqueda directa");
+                                                         : t("foot.direct_search");
     ChatData* chat = nullptr;
     for (ChatData& ch : data_.chats)
       if (ch.uid == j->chat_uid) chat = &ch;
     if (chat) {
       Conversation& c = chat->convo;
       for (int i = (int)c.msgs.size() - 1; i >= 0; --i)
-        if (c.msgs[i].kind == Message::Bicho && c.msgs[i].src == kThinking) {
+        if (c.msgs[i].kind == Message::Bicho && c.msgs[i].src == t("answer.thinking")) {
           c.remove(i);
           break;
         }
       if (r.cancelled) {
         Message b;
         b.kind = Message::Bicho;
-        b.src = "{gris|cortado.}";
+        b.src = t("answer.cancelled");
         c.add(b);  // no se guarda
       } else {
         // El LLM falló: de entrada (se contestó con la búsqueda directa) o a mitad de camino.
@@ -1025,10 +1030,9 @@ class App : public WindowHandler {
           Message e;
           e.kind = Message::Bicho;
           if (r.llm_cut)
-            e.src = "{error|Se cort\xC3\xB3 a mitad de camino (prob\xC3\xA9 dos veces): " + md_escape(r.llm_error) + ".}";
+            e.src = t("answer.llm_cut", {{"error", md_escape(r.llm_error)}});
           else
-            e.src = "{error|No llego al LLM: " + md_escape(r.llm_error) + ".} Busqu\xC3\xA9 directo en tu colecci\xC3\xB3n; "
-                    "revis\xC3\xA1 [ajustes](bicho:ajustes).";
+            e.src = t("answer.llm_down", {{"error", md_escape(r.llm_error)}});
           save_message(*chat, e);
           c.add(e);
         }
@@ -1066,7 +1070,7 @@ class App : public WindowHandler {
     if (!a.play.empty()) {
       std::string err;
       if (play_tracks(a.play, enqueue, &err)) {
-        b.src += (enqueue ? " Lo encol\xC3\xA9 en " : " Ya suena en ") + monitor_.player_name() + ".";
+        b.src += " " + t(enqueue ? "answer.queued_in" : "answer.playing_in", {{"player", monitor_.player_name()}});
         if (!enqueue && a.start_s > 0) monitor_.seek_when_playing(a.play[0].path, a.start_s);
       }
       else b.src += " " + player_error(err);
@@ -1109,7 +1113,7 @@ class App : public WindowHandler {
     u.src = name;
     save_message(chat, u);
     c->add(u);
-    deliver(chat, dj_answer(lib_, searcher_.search(name), name, ""), "b\xC3\xBAsqueda directa");
+    deliver(chat, dj_answer(lib_, searcher_.search(name), name, ""), t("foot.direct_search"));
     c->scroll_to_bottom();
     window_invalidate();
   }
@@ -1342,7 +1346,7 @@ class App : public WindowHandler {
     if (!al.genre.empty()) f.push_back(al.genre);
     if (!info.label.empty()) f.push_back(info.label);
     if (!info.format.empty()) f.push_back(info.format);
-    f.push_back(std::to_string(al.tracks.size()) + (al.tracks.size() == 1 ? " tema" : " temas"));
+    f.push_back(t("common.tracks", (int64_t)al.tracks.size()));
     if (secs > 0) f.push_back(std::to_string((secs + 30) / 60) + " min");
     for (const std::string& s : f) a.facts += (a.facts.empty() ? "" : " \xC2\xB7 ") + s;
     // Los temas.
@@ -1408,7 +1412,7 @@ class App : public WindowHandler {
       return;
     } else if (z == Z_ALBUM_PLAY || z == Z_ALBUM_QUEUE) {
       play_from_panel(lib_.albums[ai].tracks, a.artist + " \xE2\x80\x94 " + a.title,
-                      "[" + md_escape(a.title) + "](bicho:disco/" + std::to_string(a.id) + "), de **" + md_escape(a.artist) + "**.",
+                      t("panel.album_by", {{"album", "[" + md_escape(a.title) + "](bicho:disco/" + std::to_string(a.id) + ")"}, {"artist", md_escape(a.artist)}}),
                       z == Z_ALBUM_QUEUE);
     } else if (z == Z_ALBUM_FOLDER) {
       open_url(lib_.album_dir(ai));
@@ -1423,8 +1427,8 @@ class App : public WindowHandler {
       if (i < all.size()) {
         std::vector<int> from(all.begin() + i, all.end());
         play_from_panel(from, a.artist + " \xE2\x80\x94 " + a.title,
-                        "[" + md_escape(a.title) + "](bicho:disco/" + std::to_string(a.id) + "), desde **" +
-                            md_escape(a.tracks[i].title) + "**.");
+                        t("panel.album_from", {{"album", "[" + md_escape(a.title) + "](bicho:disco/" + std::to_string(a.id) + ")"},
+                                                  {"track", md_escape(a.tracks[i].title)}}));
       }
     }
   }
@@ -1455,8 +1459,7 @@ class App : public WindowHandler {
     } else if (z == Z_BAND_PLAY) {
       std::vector<int> tracks = band_tracks(band_index(b.name));
       if (!tracks.empty())
-        play_from_panel(tracks, b.name, "Todo lo de **" + md_escape(b.name) + "**: " + std::to_string(tracks.size()) +
-                                            (tracks.size() == 1 ? " tema." : " temas."));
+        play_from_panel(tracks, b.name, t("panel.band_all", (int64_t)tracks.size(), {{"band", md_escape(b.name)}}));
     } else if (z == Z_BAND_WIKI) {
       open_url(wiki_page_url(b.wiki_title));
     } else if (z >= Z_BAND_ALBUM && z < Z_BAND_ALBUM_PLAY) {
@@ -1468,7 +1471,7 @@ class App : public WindowHandler {
         int ai = lib_.album_index(b.albums[i].id);
         if (ai >= 0)
           play_from_panel(lib_.albums[ai].tracks, b.name + " \xE2\x80\x94 " + b.albums[i].title,
-                          "`" + md_escape(b.albums[i].title) + "`, de **" + md_escape(b.name) + "**.");
+                          t("panel.band_album", {{"album", md_escape(b.albums[i].title)}, {"band", md_escape(b.name)}}));
       }
     }
   }
@@ -1514,7 +1517,7 @@ class App : public WindowHandler {
     }
     if (data_.chats.empty()) {
       ChatData c;
-      c.title = "chat nuevo";
+      c.title = t("chats.untitled");
       c.uid = ++uid_seq_;
       data_.chats.push_back(std::move(c));
     }
@@ -1620,9 +1623,9 @@ class App : public WindowHandler {
           model_display(m.first, m.second, name, size);
           g.items.push_back({"ollama:" + m.first, name, size});
         }
-        if (g.items.empty()) g.items.push_back({"", "no tiene modelos", ""});
+        if (g.items.empty()) g.items.push_back({"", t("models.ollama_empty"), ""});
       } else {
-        g.items.push_back({"", data_.ollama == Probe::Error ? "no responde" : "probando\xE2\x80\xA6", ""});
+        g.items.push_back({"", t(data_.ollama == Probe::Error ? "settings.no_answer" : "settings.checking"), ""});
       }
       mp.groups.push_back(g);
     }
@@ -1633,7 +1636,7 @@ class App : public WindowHandler {
         model_display(m, "", name, size);
         g.items.push_back({std::string(kNetName[i]) + ":" + m, name, size});
       }
-      if (g.items.empty()) g.items.push_back({"", "agreg\xC3\xA1 modelos en ajustes", ""});
+      if (g.items.empty()) g.items.push_back({"", t("models.add_in_settings"), ""});
       mp.groups.push_back(g);
     }
     LlmConfig c = current_llm();
@@ -1646,7 +1649,7 @@ class App : public WindowHandler {
       mp.label = name + (size.empty() ? "" : " " + size);
       float b = model_billions(size);
       if (b > 0 && b < kSmallModelB)
-        mp.warn = "modelo chico (" + size + "): puede contestar cualquier cosa";
+        mp.warn = t("models.small", {{"size", size}});
     } else if (c.kind == LlmKind::Ollama) {
       mp.label = "ollama";  // todavía no se sabe qué modelo tiene
     }
@@ -1825,12 +1828,36 @@ class App : public WindowHandler {
 
   // El aviso de ajustes es corto: "no responde" o "no acepta la clave".
   static std::string short_error(const std::string& e) {
-    if (e.find("clave") != std::string::npos) return "no acepta la clave";
-    if (e.find("no responde") != std::string::npos) return "no responde";
+    if (e.find("clave") != std::string::npos) return t("settings.bad_key");
+    if (e.find("no responde") != std::string::npos) return t("settings.no_answer");
     return e.size() > 40 ? e.substr(0, 40) + "\xE2\x80\xA6" : e;
   }
 
   // --- Configuración ------------------------------------------------------------
+
+  // El idioma de la ventana: lo que se arma una vez (avisos, el escaneo, el selector) se vuelve a armar.
+  int language_index() const {
+    const std::vector<Language>& ls = i18n_languages();
+    for (size_t i = 0; i < ls.size(); ++i)
+      if (ls[i].code == i18n_lang()) return (int)i;
+    return 0;
+  }
+
+  void set_language(const std::string& code) {
+    i18n_set(code);
+    data_.language = language_index();
+    ui_placeholders(data_);
+    data_.roots.placeholder = t("settings.roots_hint");
+    data_.server = t("settings.later");
+    data_.settings_err[SS_ROOTS].clear();
+    if (!demo_) {
+      cfg_.lang = code;
+      save_config();
+      if (scanner_.busy()) scan_progress();
+      else show_index_stats();
+    }
+    refresh_models();
+  }
 
   void load_config_into_ui() {
     data_.scan_mode = cfg_.scan_mode;
@@ -1842,9 +1869,9 @@ class App : public WindowHandler {
     show_key();
     show_models();
     data_.roots.set_text(join_roots(cfg_.roots));
-    data_.roots.placeholder = "se agregan solas al escanear";
+    data_.roots.placeholder = t("settings.roots_hint");
     data_.source = 0;
-    data_.server = "m\xC3\xA1s adelante";
+    data_.server = t("settings.later");
     data_.autostart = !demo_ && autostart_enabled() ? 1 : 0;
     refresh_models();
   }
@@ -1910,8 +1937,8 @@ class App : public WindowHandler {
         if (!pending_remove_.empty()) {
           // Sacar una raíz borra sus discos del índice: se pregunta en la misma línea.
           std::string what = pending_remove_[0];
-          if (pending_remove_.size() > 1) what += " y " + std::to_string(pending_remove_.size() - 1) + " m\xC3\xA1s";
-          data_.roots_confirm = "\xC2\xBFsacar " + what + " del \xC3\xADndice? Enter / Esc";
+          if (pending_remove_.size() > 1) what += t("settings.and_more", (int64_t)pending_remove_.size() - 1);
+          data_.roots_confirm = t("settings.remove_root", {{"what", what}});
           return;  // se guarda al confirmar
         }
         cfg_.roots = now;
@@ -1927,7 +1954,7 @@ class App : public WindowHandler {
   void confirm_remove_roots(bool yes) {
     data_.roots_confirm.clear();
     if (yes && scanner_.busy()) {
-      data_.settings_err[SS_ROOTS] = "esper\xC3\xA1 a que termine el escaneo";
+      data_.settings_err[SS_ROOTS] = t("settings.wait_scan");
       yes = false;
     }
     if (yes) {
@@ -1968,24 +1995,24 @@ class App : public WindowHandler {
   void validate_settings() {
     std::string& p = data_.settings_err[SS_PLAYER];
     const std::string& pp = cfg_.player_path[cfg_.player];
-    if (pp.empty()) p = "falta la ruta";
-    else if (!program_exists(pp)) p = "no encuentro " + path_name(pp);
+    if (pp.empty()) p = t("settings.no_path");
+    else if (!program_exists(pp)) p = t("common.not_found", {{"path", path_name(pp)}});
     else p.clear();
 
     std::string& l = data_.settings_err[SS_LLM];
     l.clear();
     if (!cfg_.ollama_url.empty() && !starts_with(cfg_.ollama_url, "http://") && !starts_with(cfg_.ollama_url, "https://"))
-      l = "la url de ollama tiene que empezar con http://";
+      l = t("settings.bad_url");
     for (int i = 0; i < kNet && l.empty(); ++i)
       if (!net_key(i).empty() && !key_shape_ok(i, net_key(i)))
-        l = std::string("la key de ") + kNetName[i] + " empieza con " + kNetKeyHint[i];
+        l = t("settings.key_shape", {{"provider", kNetName[i]}, {"prefix", kNetKeyHint[i]}});
     if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de los de internet (Ollama tiene su "conectado")
 
     std::string& r = data_.settings_err[SS_ROOTS];
     r.clear();
     for (const std::string& root : cfg_.roots)
       if (!file_info(root).is_dir) {
-        r = "no encuentro " + root;
+        r = t("common.not_found", {{"path", root}});
         break;
       }
   }
@@ -2004,12 +2031,11 @@ class App : public WindowHandler {
     v.indexed = s.albums > 0;
     band_view();
     if (s.albums > 0) {
-      v.counters = "en el \xC3\xADndice: " + thousands(s.albums) + " discos \xC2\xB7 " + thousands(s.tracks) +
-                   " temas \xC2\xB7 " + thousands(s.nfos) + " .nfo";
-      v.current = "Enter para escanear de nuevo (solo lee lo que cambi\xC3\xB3)";
+      v.counters = t("scan.index_stats", {{"albums", num(s.albums)}, {"tracks", num(s.tracks)}, {"nfos", num(s.nfos)}});
+      v.current = t("scan.enter_again");
     } else {
-      v.counters = "el \xC3\xADndice est\xC3\xA1 vac\xC3\xADo";
-      v.current = "eleg\xC3\xAD una carpeta y apret\xC3\xA1 Enter";
+      v.counters = t("scan.empty");
+      v.current = t("scan.pick_folder");
     }
   }
 
@@ -2024,16 +2050,16 @@ class App : public WindowHandler {
       v.counters_error = true;
       window_invalidate();
     };
-    if (paths.empty()) return fail("escrib\xC3\xAD una carpeta");
+    if (paths.empty()) return fail(t("scan.write_folder"));
     for (const std::string& p : paths)
-      if (!file_info(p).is_dir) return fail("no encuentro " + p);
+      if (!file_info(p).is_dir) return fail(t("common.not_found", {{"path", p}}));
     if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
     // Cada carpeta escaneada queda registrada como raíz (R11), aunque se corte el escaneo.
     RootPlan plan = plan_roots(paths, cfg_.roots);
     cfg_.roots = plan.roots;
     data_.roots.set_text(join_roots(cfg_.roots));
     save_config();
-    if (!scanner_.start(db_path_, plan, [] { window_wake(); })) return fail("no pude arrancar el escaneo");
+    if (!scanner_.start(db_path_, plan, [] { window_wake(); })) return fail(t("scan.start_failed"));
     // Las bandas nuevas se etiquetan al terminar (cuando se sabe qué discos tiene cada una). Si había
     // una pasada corriendo se corta: vuelve a arrancar al final del escaneo.
     tag_tried_ = false;
@@ -2058,33 +2084,32 @@ class App : public WindowHandler {
     v.counters_error = false;
     v.scanning = s.busy();
     if (s.phase == ScanStatus::Done) v.indexed = true;
-    v.title = s.busy() ? "escaneando archivos" : "archivos";
+    v.title = t(s.busy() ? "scan.files_busy" : "scan.files");
     v.log.clear();
     for (const ScanLogLine& l : s.log)
       v.log.push_back({l.ok ? ScanLine::Ok : ScanLine::Err, (l.ok ? "ok " : "err ") + l.text});
     switch (s.phase) {
       case ScanStatus::Counting:
         v.progress = 0;
-        v.counters = "contando carpetas" + std::string(kEllipsis) + " " + thousands(s.folders_total);
+        v.counters = t("scan.counting", {{"n", num(s.folders_total)}});
         v.percent.clear();
         v.current = s.current;
-        v.bar = "escaneando" + std::string(kEllipsis);
+        v.bar = t("scan.scanning");
         break;
       case ScanStatus::Reading:
         v.progress = s.folders_total ? (float)s.folders_done / s.folders_total : 0;
-        v.counters = thousands(s.folders_done) + " / " + thousands(s.folders_total) + " carpetas \xC2\xB7 " +
-                     thousands(s.tracks) + " temas \xC2\xB7 " + thousands(s.nfos) + " .nfo";
+        v.counters = t("scan.reading", {{"done", num(s.folders_done)}, {"total", num(s.folders_total)}, {"tracks", num(s.tracks)}, {"nfos", num(s.nfos)}});
         v.percent = std::to_string(s.percent()) + "%";
         v.current = s.current;
         if (!s.current_album.empty()) v.log.push_back({ScanLine::Busy, "... " + s.current_album});
-        v.bar = "escaneando" + std::string(kEllipsis) + " " + v.percent;
+        v.bar = t("scan.scanning") + " " + v.percent;
         break;
       case ScanStatus::Done:
       case ScanStatus::Cancelled:
         v.progress = s.phase == ScanStatus::Done ? 1.0f : (s.folders_total ? (float)s.folders_done / s.folders_total : 0);
         v.counters = scan_summary(s);
         v.percent = s.phase == ScanStatus::Done ? "100%" : "";
-        v.current = s.phase == ScanStatus::Done ? "" : "Enter para seguir donde qued\xC3\xB3";
+        v.current = s.phase == ScanStatus::Done ? "" : t("scan.enter_resume");
         v.bar.clear();
         break;
       case ScanStatus::Failed:
@@ -2150,7 +2175,7 @@ class App : public WindowHandler {
     if (tag_busy_) {
       TagStatus s = tagger_.snapshot();
       if (s.busy()) {
-        v.band_title = "buscando info de las bandas";
+        v.band_title = t("scan.bands_busy");
         if (s.reading) {
           v.band_progress = s.read_percent / 100.0f;
           v.band_percent = std::to_string(s.read_percent) + "%";
@@ -2158,8 +2183,8 @@ class App : public WindowHandler {
           v.band_progress = s.total ? (float)s.done / s.total : 0;
           v.band_percent = std::to_string(s.percent()) + "%";
         }
-        v.band_counters = thousands(s.done) + " / " + thousands(s.total) + " bandas \xC2\xB7 " +
-                          (s.no_dump ? "el llm (sin volcado de discogs)" : "discogs y el llm");
+        v.band_counters = t("scan.bands_progress", {{"done", num(s.done)}, {"total", num(s.total)}}) + " \xC2\xB7 " +
+                          t(s.no_dump ? "scan.bands_llm_only" : "scan.bands_discogs_llm");
         v.band_current = !s.current.empty() ? "... " + s.current : "";
         v.band_busy = true;
         return;
@@ -2171,16 +2196,15 @@ class App : public WindowHandler {
       Db db;
       if (db.open(db_path_)) db.tag_counts(total, tagged);
     }
-    v.band_title = "info de las bandas";
+    v.band_title = t("scan.bands");
     v.band_progress = total ? (float)tagged / total : 0;
     v.band_percent = total ? std::to_string(tagged * 100 / total) + "%" : "";
-    v.band_counters = total ? thousands(tagged) + " / " + thousands(total) + " bandas etiquetadas"
-                            : "todav\xC3\xAD" "a no hay bandas";
+    v.band_counters = total ? t("scan.bands_tagged", {{"done", num(tagged)}, {"total", num(total)}}) : t("scan.bands_none");
     v.band_current = tag_error_;
     v.band_error = !tag_error_.empty();
     v.band_pending = tagged < total;
     if (scanner_.busy() && tagged < total) {
-      v.band_current = "las nuevas se etiquetan al terminar el escaneo";
+      v.band_current = t("scan.bands_after");
       v.band_error = false;
     }
   }
@@ -2210,7 +2234,7 @@ class App : public WindowHandler {
     for (const MsgTrack& m : tracks) items.push_back({m.path, m.title, m.duration_s});
     std::string m3u = join_path(path_parent(db_path_), "bicho.m3u8");
     if (!write_playlist(m3u, items)) {
-      if (err) *err = "no pude escribir " + m3u;
+      if (err) *err = t("common.write_failed", {{"path", m3u}});
       return false;
     }
     return monitor_.open(m3u, enqueue, err);
@@ -2222,7 +2246,7 @@ class App : public WindowHandler {
       if (ch == '\\' || ch == '{' || ch == '}' || ch == '[' || ch == ']' || ch == '*' || ch == '`') e += '\\';
       e += ch;
     }
-    return "{error|No pude abrir " + monitor_.player_name() + ": " + e + ".} Revis\xC3\xA1 la ruta en [ajustes](bicho:ajustes).";
+    return t("answer.player_error", {{"player", monitor_.player_name()}, {"error", e}});
   }
 
   // El monitor avisó que cambió algo: se arma "Artista — Tema" (los tags), el tiempo y la tapa.
@@ -2319,7 +2343,6 @@ class App : public WindowHandler {
     std::vector<std::string> names, sizes;     // modelos de Ollama y su tamaño
     std::vector<std::string> ids[kNet];        // los de cada proveedor de internet
   };
-  static constexpr const char* kThinking = "{gris|pensando\xE2\x80\xA6 (Esc corta)}";
   std::vector<std::unique_ptr<BrainJob>> jobs_;  // uno por chat que está pensando
   BrainJob* job_of(int chat_uid) {
     for (auto& j : jobs_)

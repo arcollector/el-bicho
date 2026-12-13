@@ -1,6 +1,7 @@
 // Datos de muestra para la fase 2 (y para render-mock). Después esto sale de la base y del LLM.
 #include <string>
 
+#include "core/i18n.h"
 #include "ui/ui.h"
 
 namespace {
@@ -113,7 +114,6 @@ void demo_fill(AppData& d, const Ui& ui) {
 // Campos con los valores del mock. Se llama aparte porque necesita los estilos de Ui.
 void ui_fields_init(AppData& d, const Ui& ui) {
   field(d.prompt, ui.body_md, "", true);
-  d.prompt.placeholder = "pedile algo al bicho...";
   field(d.folder, ui.mono_md, "");
   field(d.player_path, ui.mono_sm, "");
   field(d.ollama_url, ui.mono_sm, "");
@@ -122,24 +122,27 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   field(d.nvidia_key, ui.mono_sm, "");
   d.nvidia_key.placeholder = "nvapi-...";
   field(d.nvidia_add, ui.mono_sm, "");
-  d.nvidia_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.deepseek_key, ui.mono_sm, "");
   d.deepseek_key.placeholder = "sk-...";
   field(d.deepseek_add, ui.mono_sm, "");
-  d.deepseek_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.google_key, ui.mono_sm, "");
   d.google_key.placeholder = "AQ....";
   field(d.google_add, ui.mono_sm, "");
-  d.google_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.openai_key, ui.mono_sm, "");
   d.openai_key.placeholder = "sk-...";
   field(d.openai_add, ui.mono_sm, "");
-  d.openai_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.openrouter_key, ui.mono_sm, "");
   d.openrouter_key.placeholder = "sk-or-...";
   field(d.openrouter_add, ui.mono_sm, "");
-  d.openrouter_add.placeholder = "escribir nombre del modelo y enter...";
   field(d.chat_title, ui.body_sm, "");
+  ui_placeholders(d);
+}
+
+// Los textos de ejemplo de los campos que dependen del idioma (se vuelven a poner al cambiarlo).
+void ui_placeholders(AppData& d) {
+  d.prompt.placeholder = t("prompt.placeholder");
+  for (TextEdit* f : {&d.nvidia_add, &d.deepseek_add, &d.google_add, &d.openai_add, &d.openrouter_add})
+    f->placeholder = t("settings.add_model");
 }
 
 static void demo_fields(AppData& d, const Ui& ui) {

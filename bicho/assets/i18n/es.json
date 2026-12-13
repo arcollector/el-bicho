@@ -1,0 +1,179 @@
+{
+  "_name": "español",
+  "_thousands": ".",
+  "_decimal": ",",
+  "common": {
+    "yes": "sí",
+    "no": "no",
+    "tracks_one": "{{count}} tema",
+    "tracks_other": "{{count}} temas",
+    "not_found": "no encuentro {{path}}",
+    "write_failed": "no pude escribir {{path}}"
+  },
+  "bar": {
+    "idle": "nada sonando"
+  },
+  "nav": {
+    "scan": "escanear hdd",
+    "settings": "ajustes"
+  },
+  "chats": {
+    "new": "nuevo chat",
+    "untitled": "chat nuevo",
+    "header": "CHATS",
+    "pin": "Pinnear",
+    "unpin": "Despinnear",
+    "rename": "Renombrar",
+    "delete": "Borrar",
+    "delete_ask": "¿borrar?"
+  },
+  "prompt": {
+    "placeholder": "pedile algo al bicho...",
+    "no_llm": "sin llm",
+    "editing": "editando el pedido · esc cancela"
+  },
+  "models": {
+    "none": "configurá un modelo en ajustes",
+    "local": "local",
+    "api": "api",
+    "ollama_empty": "no tiene modelos",
+    "add_in_settings": "agregá modelos en ajustes",
+    "small": "modelo chico ({{size}}): puede contestar cualquier cosa"
+  },
+  "list": {
+    "replace": "reemplazar lista",
+    "queue": "encolar (/ADD)"
+  },
+  "foot": {
+    "answer_s": "{{s}} s en responder",
+    "answer_min": "{{min}} min {{s}} s en responder",
+    "direct_search": "búsqueda directa"
+  },
+  "time": {
+    "now": "hace un instante",
+    "minutes_one": "hace un minuto",
+    "minutes_other": "hace {{count}} minutos",
+    "hours_one": "hace una hora",
+    "hours_other": "hace {{count}} horas",
+    "days_one": "hace un día",
+    "days_other": "hace {{count}} días",
+    "yesterday": "ayer {{time}}",
+    "months": "ene,feb,mar,abr,may,jun,jul,ago,sep,oct,nov,dic",
+    "date": "{{day}} {{month}}",
+    "date_year": "{{day}} {{month}} {{year}}"
+  },
+  "answer": {
+    "thinking": "{gris|pensando… (Esc corta)}",
+    "cancelled": "{gris|cortado.}",
+    "llm_cut": "{error|Se cortó a mitad de camino (probé dos veces): {{error}}.}",
+    "llm_down": "{error|No llego al LLM: {{error}}.} Busqué directo en tu colección; revisá [ajustes](bicho:ajustes).",
+    "playing_in": "Ya suena en {{player}}.",
+    "queued_in": "Lo encolé en {{player}}.",
+    "player_error": "{error|No pude abrir {{player}}: {{error}}.} Revisá la ruta en [ajustes](bicho:ajustes)."
+  },
+  "dj": {
+    "no_library": "Todavía no leí tu música. Andá a [escanear hdd](bicho:escanear) y después pedime de nuevo.",
+    "not_found": "No encontré nada parecido a `{{query}}` en tu colección. Probá con \"artista tema\" o \"artista disco\". O buscalo en {{links}}.",
+    "track": "**{{track}}** de {{artist}}, del disco `{{album}}`{{year}}.",
+    "album_one": "Puse **{{album}}** de {{artist}}{{year}}, {{count}} tema.",
+    "album_other": "Puse **{{album}}** de {{artist}}{{year}}, {{count}} temas.",
+    "artist": "Puse todo lo de **{{artist}}** que tenés: {{albums}}, {{tracks}}.",
+    "albums_one": "{{count}} disco",
+    "albums_other": "{{count}} discos",
+    "more_one": "… y {{count}} más",
+    "more_other": "… y {{count}} más"
+  },
+  "panel": {
+    "album_by": "{{album}}, de **{{artist}}**.",
+    "album_from": "{{album}}, desde **{{track}}**.",
+    "band_all_one": "Todo lo de **{{band}}**: {{count}} tema.",
+    "band_all_other": "Todo lo de **{{band}}**: {{count}} temas.",
+    "band_album": "`{{album}}`, de **{{band}}**."
+  },
+  "band": {
+    "untagged": "sin etiquetar todavía",
+    "corrected": "corregido por vos",
+    "play_all": "poner todo",
+    "your_albums": "TUS DISCOS ({{n}})",
+    "loose_one": "y {{count}} tema suelto en compilados",
+    "loose_other": "y {{count}} temas sueltos en compilados",
+    "none": "ninguno.",
+    "missing": "EN DISCOGS, QUE NO TENÉS ({{n}})"
+  },
+  "album": {
+    "play": "poner disco",
+    "queue": "encolar",
+    "open_folder": "abrir carpeta",
+    "tracks": "TEMAS ({{n}})"
+  },
+  "wiki": {
+    "searching": "buscando…",
+    "missing": "no encontré un artículo.",
+    "error": "no se pudo buscar: {{error}}",
+    "read": "leer en wikipedia"
+  },
+  "scan": {
+    "title": "leyendo tu hdd de mierda...",
+    "mode_all": "escanear todo el hdd",
+    "mode_folder": "leer tu folder de mierda",
+    "folder": "folder:",
+    "scan": "escanear",
+    "scanning": "escaneando…",
+    "scanned": "escaneado",
+    "tag": "etiquetar",
+    "tagged": "etiquetado",
+    "files": "archivos",
+    "files_busy": "escaneando archivos",
+    "counting": "contando carpetas… {{n}}",
+    "reading": "{{done}} / {{total}} carpetas · {{tracks}} temas · {{nfos}} .nfo",
+    "index_stats": "en el índice: {{albums}} discos · {{tracks}} temas · {{nfos}} .nfo",
+    "enter_again": "Enter para escanear de nuevo (solo lee lo que cambió)",
+    "enter_resume": "Enter para seguir donde quedó",
+    "empty": "el índice está vacío",
+    "pick_folder": "elegí una carpeta y apretá Enter",
+    "write_folder": "escribí una carpeta",
+    "start_failed": "no pude arrancar el escaneo",
+    "summary_done": "listo: {{folders}} carpetas · {{tracks}} temas · {{nfos}} .nfo",
+    "summary_cut": "cortado: {{folders}} carpetas · {{tracks}} temas · {{nfos}} .nfo",
+    "errors_one": "{{count}} error",
+    "errors_other": "{{count}} errores",
+    "bands": "info de las bandas",
+    "bands_busy": "buscando info de las bandas",
+    "bands_progress": "{{done}} / {{total}} bandas",
+    "bands_discogs_llm": "discogs y el llm",
+    "bands_llm_only": "el llm (sin volcado de discogs)",
+    "bands_tagged": "{{done}} / {{total}} bandas etiquetadas",
+    "bands_none": "todavía no hay bandas",
+    "bands_after": "las nuevas se etiquetan al terminar el escaneo"
+  },
+  "settings": {
+    "title": "ajustes",
+    "player": "reproductor",
+    "path": "ruta:",
+    "no_path": "falta la ruta",
+    "llm": "llm providers",
+    "url": "url:",
+    "key": "api key:",
+    "checking": "probando…",
+    "connected": "conectado",
+    "no_answer": "no responde",
+    "bad_key": "no acepta la clave",
+    "bad_url": "la url de ollama tiene que empezar con http://",
+    "key_shape": "la key de {{provider}} empieza con {{prefix}}",
+    "source": "fuente",
+    "folders": "carpetas",
+    "roots": "raíz:",
+    "add_model": "escribir nombre del modelo y enter...",
+    "roots_hint": "se agregan solas al escanear",
+    "server": "server:",
+    "later": "más adelante",
+    "server_later": "jellyfin / navidrome / plex: más adelante",
+    "and_more_one": " y {{count}} más",
+    "and_more_other": " y {{count}} más",
+    "remove_root": "¿sacar {{what}} del índice? Enter / Esc",
+    "wait_scan": "esperá a que termine el escaneo",
+    "autostart": "arrancar al prender la compu",
+    "autostart_failed": "no pude cambiarlo",
+    "language": "idioma"
+  }
+}

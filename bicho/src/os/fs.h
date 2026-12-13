@@ -68,6 +68,9 @@ std::string home_dir();
 bool autostart_enabled();
 bool set_autostart(bool on);
 
+// El idioma del sistema, en dos letras ("es", "en"). Vacío si no se sabe.
+std::string system_language();
+
 // "Escanear todo el hdd": en Windows, las unidades fijas (C:\, D:\...); en Linux, $HOME y lo
 // montado en /mnt y /media.
 std::vector<std::string> all_disk_roots();

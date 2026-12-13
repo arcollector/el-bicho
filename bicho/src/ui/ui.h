@@ -81,7 +81,7 @@ enum ZoneId {
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
 };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART };
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG };
 
 // Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
 enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_MENU, CHAT_ACTIONS };
@@ -126,7 +126,7 @@ struct NowView {
   double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
 };
 
-enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_COUNT };
+enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_COUNT };
 
 // El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA, DEEPSEEK) como un <optgroup>.
 struct ModelItem {
@@ -212,6 +212,7 @@ struct AppData {
   std::string prompt_note;  // arriba a la derecha del prompt: "editando el pedido · esc cancela"
   int scan_mode = 1, player = 0, source = 0;
   int autostart = 0;  // 1: arranca al prender la compu
+  int language = 0;   // índice en i18n_languages()
   std::vector<std::string> nvidia_models;  // la lista de ajustes, con su ×
   std::vector<std::string> deepseek_models;
   std::vector<std::string> google_models;
@@ -277,3 +278,4 @@ class Ui {
 void demo_fill(AppData& d, const Ui& ui);
 // Estilos de los campos de texto (prompt y ajustes), sin contenido. demo_fill ya lo llama.
 void ui_fields_init(AppData& d, const Ui& ui);
+void ui_placeholders(AppData& d);

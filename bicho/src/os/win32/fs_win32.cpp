@@ -383,3 +383,16 @@ bool set_autostart(bool on) {
   RegCloseKey(k);
   return r == ERROR_SUCCESS;
 }
+
+std::string system_language() {
+  // GetUserDefaultUILanguage anda desde 2000/XP. El idioma principal son los 10 bits de abajo.
+  switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+    case LANG_SPANISH: return "es";
+    case LANG_ENGLISH: return "en";
+    case LANG_PORTUGUESE: return "pt";
+    case LANG_FRENCH: return "fr";
+    case LANG_ITALIAN: return "it";
+    case LANG_GERMAN: return "de";
+    default: return "";
+  }
+}

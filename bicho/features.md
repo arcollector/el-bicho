@@ -108,6 +108,7 @@ Se configuran en Ajustes, y en el chat se cambia de modelo con un menú:
 - **Cerebro:** la URL de Ollama, y la clave y los modelos de cada proveedor.
 - **Fuente:** las carpetas de tu música.
 - **Arrancar al prender la compu:** sí o no.
+- **Idioma:** español o inglés. La primera vez, el del sistema. Los textos están en `idiomas/es.json` y `idiomas/en.json`, al lado del programa: se pueden editar, y un `.json` nuevo es un idioma más.
 
 ## La ventana
 

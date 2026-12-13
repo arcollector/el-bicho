@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <ctime>
 
+#include "core/i18n.h"
+#include "core/strutil.h"
 #include "ui/markup.h"
 #include "ui/ui.h"
 
@@ -19,10 +21,6 @@ int64_t local_midnight(int64_t t) {
   return (int64_t)std::mktime(&tm);
 }
 
-// "hace un minuto", "hace una hora", "hace 10 minutos".
-std::string plural(int64_t n, const char* one, const char* many) {
-  return "hace " + std::string(n == 1 ? one : std::to_string(n) + " " + many);
-}
 
 // Íconos del pie de cada respuesta (Material Symbols, assets/gen/icons.ttf).
 constexpr uint32_t kFootIcons[FOOT_ACTIONS] = {0xE14D /* content_copy */, 0xF097 /* edit */, 0xE92E /* delete */};
@@ -36,35 +34,20 @@ std::string answer_time(double total_ms) {
   if (total_ms <= 0) return "";
   long s = std::lround(total_ms / 1000.0);
   if (s < 1) s = 1;
-  char buf[48];
-  if (s < 60) std::snprintf(buf, sizeof buf, "%ld s en responder", s);
-  else std::snprintf(buf, sizeof buf, "%ld min %ld s en responder", s / 60, s % 60);
-  return buf;
+  if (s < 60) return t("foot.answer_s", {{"s", std::to_string(s)}});
+  return t("foot.answer_min", {{"min", std::to_string(s / 60)}, {"s", std::to_string(s % 60)}});
 }
 
 std::string tok_rate(int tokens, double gen_ms) {
   if (tokens <= 0 || gen_ms <= 0) return "";
   double r = tokens / (gen_ms / 1000.0);
-  char buf[32];
-  // Con coma decimal por debajo de 10 ("4,8 tok/s"); arriba, entero ("48 tok/s").
-  if (r < 9.95) {
-    std::snprintf(buf, sizeof buf, "%.1f tok/s", r);
-    for (char* p = buf; *p; ++p)
-      if (*p == '.') *p = ',';
-  } else {
-    std::snprintf(buf, sizeof buf, "%.0f tok/s", r);
-  }
-  return buf;
+  // Con un decimal por debajo de 10 ("4,8 tok/s"); arriba, entero ("48 tok/s").
+  return (r < 9.95 ? num1(r) : num(std::llround(r))) + " tok/s";
 }
 
-// "15.200 → 340 tokens": lo que leyó y lo que escribió (sin lo leído, "340 tokens"). Con punto de miles.
+// "15.200 → 340 tokens": lo que leyó y lo que escribió (sin lo leído, "340 tokens"). Con el separador de miles del idioma.
 std::string tok_count(int in, int out) {
-  auto group = [](int n) {
-    std::string s = std::to_string(n);
-    for (int i = (int)s.size() - 3; i > 0; i -= 3) s.insert((size_t)i, ".");
-    return s;
-  };
-  return (in > 0 ? group(in) + " \xE2\x86\x92 " : "") + group(out) + " tokens";
+  return (in > 0 ? num(in) + " \xE2\x86\x92 " : "") + num(out) + " tokens";
 }
 
 int Conversation::request_of(int k) const {
@@ -91,27 +74,27 @@ std::string Conversation::answer_text(int k) const {
   return out;
 }
 
-std::string time_ago(int64_t t, int64_t now) {
-  int64_t d = std::max<int64_t>(1, now - t);
-  if (d < 60) return "hace un instante";
-  if (d < 3600) return plural(d / 60, "un minuto", "minutos");
+std::string time_ago(int64_t when, int64_t now) {
+  int64_t d = std::max<int64_t>(1, now - when);
+  if (d < 60) return t("time.now");
+  if (d < 3600) return t("time.minutes", d / 60);
   // Días de calendario (no de 24 horas): ayer a la noche es "ayer" aunque hayan pasado 2 horas.
-  int64_t days = (int64_t)std::llround((local_midnight(now) - local_midnight(t)) / 86400.0);
-  std::time_t tt = (std::time_t)t;
+  int64_t days = (int64_t)std::llround((local_midnight(now) - local_midnight(when)) / 86400.0);
+  std::time_t tt = (std::time_t)when;
   std::tm tm = *std::localtime(&tt);
-  if (days <= 0) return plural(d / 3600, "una hora", "horas");
-  char buf[32];
-  if (days == 1) {
-    std::snprintf(buf, sizeof buf, "ayer %02d:%02d", tm.tm_hour, tm.tm_min);
-    return buf;
-  }
-  if (days < 7) return plural(days, "un d\xC3\xAD" "a", "d\xC3\xAD" "as");
-  static const char* kMonths[] = {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"};
+  if (days <= 0) return t("time.hours", d / 3600);
+  char hm[16];
+  std::snprintf(hm, sizeof hm, "%02d:%02d", tm.tm_hour, tm.tm_min);
+  if (days == 1) return t("time.yesterday", {{"time", hm}});
+  if (days < 7) return t("time.days", days);
+  // Los meses van en una sola clave, separados por coma ("ene,feb,...").
+  std::vector<std::string> months = split(t("time.months"), ',');
+  std::string month = tm.tm_mon < (int)months.size() ? months[tm.tm_mon] : std::to_string(tm.tm_mon + 1);
   std::time_t nn = (std::time_t)now;
   int this_year = std::localtime(&nn)->tm_year;
-  if (tm.tm_year == this_year) std::snprintf(buf, sizeof buf, "%d %s", tm.tm_mday, kMonths[tm.tm_mon]);
-  else std::snprintf(buf, sizeof buf, "%d %s %d", tm.tm_mday, kMonths[tm.tm_mon], tm.tm_year + 1900);
-  return buf;
+  std::string day = std::to_string(tm.tm_mday);
+  if (tm.tm_year == this_year) return t("time.date", {{"day", day}, {"month", month}});
+  return t("time.date_year", {{"day", day}, {"month", month}, {"year", std::to_string(tm.tm_year + 1900)}});
 }
 
 namespace {
@@ -135,7 +118,7 @@ float gap_between(const Message& a, const Message& b) {
   return XL;
 }
 
-const char* kModes[2] = {"reemplazar lista", "encolar (/ADD)"};
+const char* kModes[2] = {"list.replace", "list.queue"};  // claves de i18n
 
 }  // namespace
 
@@ -439,7 +422,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       float my = top + m.text_h + MD;
       float bl = std::round(baseline_for(ui.mono_sm, my));
       Gui g{cv, th, ui.zones_, hover_zone};
-      g.modes(ui.mono_sm, x + kIndent, bl, {kModes[0], kModes[1]}, m.mode, false, zone_base + 2 * k);
+      g.modes(ui.mono_sm, x + kIndent, bl, {t(kModes[0]), t(kModes[1])}, m.mode, false, zone_base + 2 * k);
     }
     if (m.foot_y >= 0) {
       // Copiar · editar el pedido · borrar, después "ollama · qwen3 4B · hace un instante"; abajo, alineado

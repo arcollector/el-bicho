@@ -339,3 +339,15 @@ bool set_autostart(bool on) {
   return write_file_atomic(f, "[Desktop Entry]\nType=Application\nName=El Bicho Musical\nExec=\"" + exe +
                                   "\"\nX-GNOME-Autostart-enabled=true\n");
 }
+
+std::string system_language() {
+  // Como gettext: LC_ALL, después LC_MESSAGES, después LANG ("es_AR.UTF-8" -> "es"). "C" y "POSIX" no dicen nada.
+  for (const char* v : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+    const char* s = std::getenv(v);
+    if (!s || !*s) continue;
+    std::string l(s);
+    if (l == "C" || l == "POSIX" || l.rfind("C.", 0) == 0) return "";
+    return l.substr(0, l.find_first_of("_.@"));
+  }
+  return "";
+}

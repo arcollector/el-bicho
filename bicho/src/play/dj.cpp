@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <set>
 
+#include "core/i18n.h"
 #include "core/strutil.h"
 
 namespace {
@@ -42,7 +43,7 @@ void dj_fill(const Library& lib, const std::vector<int>& tracks, DjAnswer& a) {
     a.play.push_back(m);
   }
   if ((int)tracks.size() > kMaxListLines)
-    a.lines.push_back("\xE2\x80\xA6 y " + thousands((int64_t)tracks.size() - kMaxListLines) + " m\xC3\xA1s");
+    a.lines.push_back(t("dj.more", (int64_t)tracks.size() - kMaxListLines));
 }
 
 std::string format_time(int s) {
@@ -66,39 +67,38 @@ std::string track_line(const Library& lib, int t, int n) {
 DjAnswer dj_answer(const Library& lib, const SearchResult& r, const std::string& query, const std::string& player) {
   DjAnswer a;
   if (lib.empty()) {
-    a.text = "Todav\xC3\xAD" "a no le\xC3\xAD tu m\xC3\xBAsica. Andá a [escanear hdd](bicho:escanear) y despu\xC3\xA9s "
-             "pedime de nuevo.";
+    a.text = t("dj.no_library");
     return a;
   }
   if (r.kind == SearchResult::None || r.tracks.empty()) {
-    a.text = "No encontr\xC3\xA9 nada parecido a `" + esc(query) + "` en tu colecci\xC3\xB3n. Prob\xC3\xA1 con "
-             "\"artista tema\" o \"artista disco\"." +
-             " O buscalo en " + web_links(query) + ".";
+    a.text = t("dj.not_found", {{"query", esc(query)}, {"links", web_links(query)}});
     return a;
   }
   dj_fill(lib, r.tracks, a);
 
-  std::string sounds = player.empty() ? "" : " Ya suena en " + player + ".";
+  std::string sounds = player.empty() ? "" : " " + t("answer.playing_in", {{"player", player}});
   switch (r.kind) {
     case SearchResult::Track: {
-      const LibTrack& t = lib.tracks[r.track];
-      const LibAlbum& al = lib.albums[t.album];
-      a.text = "**" + esc(t.title) + "** de " + esc(artist_of(lib, r.track)) + ", del disco `" + esc(al.album) + "`" +
-               (al.year ? " (" + std::to_string(al.year) + ")" : "") + "." + sounds;
+      const LibTrack& tk = lib.tracks[r.track];
+      const LibAlbum& al = lib.albums[tk.album];
+      a.text = t("dj.track", {{"track", esc(tk.title)}, {"artist", esc(artist_of(lib, r.track))}, {"album", esc(al.album)},
+                              {"year", al.year ? " (" + std::to_string(al.year) + ")" : ""}}) +
+               sounds;
       break;
     }
     case SearchResult::Album: {
       const LibAlbum& al = lib.albums[r.album];
-      a.text = "Puse **" + esc(al.album) + "** de " + esc(al.artist) + (al.year ? " (" + std::to_string(al.year) + ")" : "") +
-               ", " + std::to_string(al.tracks.size()) + (al.tracks.size() == 1 ? " tema." : " temas.") + sounds;
+      a.text = t("dj.album", (int64_t)al.tracks.size(),
+                 {{"album", esc(al.album)}, {"artist", esc(al.artist)}, {"year", al.year ? " (" + std::to_string(al.year) + ")" : ""}}) +
+               sounds;
       break;
     }
     case SearchResult::Artist: {
       std::set<int> albums;
-      for (int t : r.tracks) albums.insert(lib.tracks[t].album);
-      a.text = "Puse todo lo de **" + esc(r.artist) + "** que ten\xC3\xA9s: " + thousands((int64_t)albums.size()) +
-               (albums.size() == 1 ? " disco, " : " discos, ") + thousands((int64_t)r.tracks.size()) +
-               (r.tracks.size() == 1 ? " tema." : " temas.") + sounds;
+      for (int ti : r.tracks) albums.insert(lib.tracks[ti].album);
+      a.text = t("dj.artist", {{"artist", esc(r.artist)}, {"albums", t("dj.albums", (int64_t)albums.size())},
+                               {"tracks", t("common.tracks", (int64_t)r.tracks.size())}}) +
+               sounds;
       break;
     }
     default:

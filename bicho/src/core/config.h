@@ -24,6 +24,7 @@ enum PlayerKind { PLAYER_WINAMP = 0, PLAYER_AUDACIOUS = 1 };
 struct Config {
   int scan_mode = 1;            // 0 = todo el hdd, 1 = la carpeta de "folder:"
   std::string folder;           // última carpeta escaneada a mano
+  std::string lang;             // [general] idioma = es | en | ... (vacío = el del sistema)
   int player = 0;               // PlayerKind
   std::string player_path[2];   // una ruta por reproductor
   std::string ollama_url;

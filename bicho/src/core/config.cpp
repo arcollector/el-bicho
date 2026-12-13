@@ -73,6 +73,7 @@ bool Config::load(const std::string& path) {
   ini_.parse(text);
   scan_mode = ini_.get("general", "escanear") == "todo" ? 0 : 1;
   folder = ini_.get("general", "folder");
+  lang = trim(ini_.get("general", "idioma"));
   std::string p = ini_.get("reproductor", "usar");
   if (p == "winamp") player = PLAYER_WINAMP;
   else if (p == "audacious") player = PLAYER_AUDACIOUS;
@@ -119,6 +120,7 @@ bool Config::save() const {
   if (path_.empty()) return false;
   ini_.set("general", "escanear", scan_mode == 0 ? "todo" : "folder");
   ini_.set("general", "folder", folder);
+  ini_.set("general", "idioma", lang);
   ini_.set("reproductor", "usar", player == PLAYER_WINAMP ? "winamp" : "audacious");
   ini_.set("reproductor", "winamp", player_path[PLAYER_WINAMP]);
   ini_.set("reproductor", "audacious", player_path[PLAYER_AUDACIOUS]);

@@ -1,9 +1,10 @@
 // bicho-cli(.exe): herramientas de consola para desarrollar.
 //   bicho-cli --version
-//   bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto]
+//   bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto] [--idioma en]
 #include <sqlite3.h>
 #include <zlib.h>
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <memory>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "core/config.h"
+#include "core/i18n.h"
 #include "core/version.h"
 #include "core/strutil.h"
 #include "net/https.h"
@@ -46,7 +48,7 @@ int usage() {
   std::fprintf(stderr,
                "uso:\n"
                "  bicho-cli --version\n"
-               "  bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto]\n"
+               "  bicho-cli render-mock chat[0-3]|selector|escanear|ajustes salida.png [ancho alto] [--idioma en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (motor de texto, editor, selección)\n"
                "  bicho-cli bench         (chat de 300 mensajes)\n"
@@ -828,6 +830,26 @@ int selftest() {
   Ui ui;
   if (!ui.init()) return 1;
 
+  // Idiomas: los dos JSON con las mismas claves; plurales, datos y números.
+  {
+    std::vector<std::string> es = i18n_keys("es"), en = i18n_keys("en"), only;
+    for (const std::string& k : es)
+      if (!std::binary_search(en.begin(), en.end(), k)) only.push_back("en le falta " + k);
+    for (const std::string& k : en)
+      if (!std::binary_search(es.begin(), es.end(), k)) only.push_back("es le falta " + k);
+    expect(es.size() > 50 && only.empty(), "i18n mismas claves", only.empty() ? "" : only[0]);
+    i18n_set("en");
+    expect(t("common.tracks", 1) == "1 track" && t("common.tracks", 2450) == "2,450 tracks", "i18n plural en", t("common.tracks", 2450));
+    expect(t("common.not_found", {{"path", "C:\\x"}}) == "can't find C:\\x", "i18n datos", t("common.not_found", {{"path", "C:\\x"}}));
+    expect(num1(4.8) == "4.8", "i18n decimal en");
+    i18n_set("es");
+    expect(t("common.tracks", 2450) == "2.450 temas" && num1(4.8) == "4,8", "i18n plural es", t("common.tracks", 2450));
+    i18n_clear_missing();
+    t("no.existe");
+    expect(t("no.existe") == "no.existe" && !i18n_missing().empty(), "i18n clave que falta");
+    i18n_clear_missing();
+  }
+
   // Markup.
   RichText rt;
   MarkupStyles ms{ui.body_md, ui.body_md_bold, ui.mono_md, InkRole::Text2};
@@ -993,7 +1015,15 @@ int bench() {
 }
 
 int render_mock(int argc, char** argv) {
+  // "--idioma en" al final: la pantalla en otro idioma (las capturas de referencia van en español).
+  std::string lang = "es";
+  if (argc >= 6 && !std::strcmp(argv[argc - 2], "--idioma")) {
+    lang = argv[argc - 1];
+    argc -= 2;
+  }
   if (argc < 4) return usage();
+  i18n_init(exe_dir(), lang);
+  i18n_clear_missing();
   UiState st;
   font_system_fallback(false);  // el dibujo no depende de las fuentes de la máquina
   st.focus = Z_NONE;  // sin caret, como el mock
@@ -1019,6 +1049,8 @@ int render_mock(int argc, char** argv) {
   AppData data;
   demo_fill(data, ui);
   data.models.open = menu;
+  for (size_t i = 0; i < i18n_languages().size(); ++i)
+    if (i18n_languages()[i].code == i18n_lang()) data.language = (int)i;
   Canvas cv;
   cv.resize(w, h);
   ui.draw(cv, st, data);
@@ -1032,6 +1064,7 @@ int render_mock(int argc, char** argv) {
     return 1;
   }
   std::printf("%s (%dx%d)\n", out, w, h);
+  for (const std::string& k : i18n_missing()) std::printf("falta %s\n", k.c_str());
   return 0;
 }
 
@@ -1522,6 +1555,7 @@ int cmd_gen_sample(const std::vector<std::string>& args) {
 
 int main(int argc, char** argv) {
   if (argc < 2) return usage();
+  i18n_init("", "es");  // la consola habla en español (y las pruebas esperan esos textos)
   if (!std::strcmp(argv[1], "--version")) {
     std::printf("bicho %s\n", kBichoVersion);
     return 0;

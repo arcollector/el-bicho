@@ -4,6 +4,7 @@
 #include <chrono>
 #include <map>
 
+#include "core/i18n.h"
 #include "core/strutil.h"
 #include "os/fs.h"
 #include "scan/db.h"
@@ -85,12 +86,11 @@ std::string album_line(const AlbumInfo& a) {
 }
 
 std::string scan_summary(const ScanStatus& s) {
-  std::string head = s.phase == ScanStatus::Cancelled ? "cortado: " : "listo: ";
-  std::string t = head + thousands(s.folders_done);
-  if (s.phase == ScanStatus::Cancelled) t += " / " + thousands(s.folders_total);
-  t += std::string(" carpetas") + kDot + thousands(s.tracks) + " temas" + kDot + thousands(s.nfos) + " .nfo" + kDot +
-       thousands(s.errors) + (s.errors == 1 ? " error" : " errores");
-  return t;
+  std::string folders = num(s.folders_done);
+  if (s.phase == ScanStatus::Cancelled) folders += " / " + num(s.folders_total);
+  return t(s.phase == ScanStatus::Cancelled ? "scan.summary_cut" : "scan.summary_done",
+           {{"folders", folders}, {"tracks", num(s.tracks)}, {"nfos", num(s.nfos)}}) +
+         kDot + t("scan.errors", s.errors);
 }
 
 AlbumInfo read_album(const AlbumDir& dir, const std::string& root, std::vector<WalkError>* errors) {
