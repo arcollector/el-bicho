@@ -128,7 +128,7 @@
   },
   "list": {
     "replace": "replace list",
-    "queue": "enqueue (/ADD)"
+    "queue": "enqueue"
   },
   "foot": {
     "answer_s": "{{s}} s to answer",

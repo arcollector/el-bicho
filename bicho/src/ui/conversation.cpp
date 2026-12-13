@@ -424,8 +424,24 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
     if (m.kind == Message::Tracks) {
       float my = top + m.text_h + MD;
       float bl = std::round(baseline_for(ui.mono_sm, my));
-      Gui g{cv, th, ui.zones_, hover_zone};
-      g.modes(ui.mono_sm, x + kIndent, bl, {t(kModes[0]), t(kModes[1])}, m.mode, false, zone_base + 2 * k);
+      // "reemplazar lista / encolar": dos links, como los del texto del bicho (amarillos, subrayado a media
+      // opacidad; con el mouse encima, el subrayado entero).
+      float lx = x + kIndent;
+      for (int o = 0; o < 2; ++o) {
+        std::string label = t(kModes[o]);
+        int z = zone_base + 2 * k + o;
+        bool hot = hover_zone == z;
+        float w = text_width(ui.mono_sm, label);
+        draw_text(cv, ui.mono_sm, lx, bl, label, Ink{th.accent, hot ? 0.8f : 1.0f, th.text_lut});
+        cv.fill_rect(Rect{(int)std::round(lx), (int)bl + 2, (int)std::round(w), 1}, th.accent, hot ? 1.0f : 0.5f);
+        ui.zones_.add(Rect{(int)std::floor(lx) - 2, (int)bl - 13, (int)std::ceil(w) + 4, 20}, z);
+        lx += w;
+        if (o == 0) {
+          lx += MD;
+          draw_text(cv, ui.mono_sm, lx, bl, "/", Ink{th.line, 1.0f, th.text_lut});
+          lx += text_width(ui.mono_sm, "/") + MD;
+        }
+      }
     }
     if (m.foot_y >= 0) {
       // Copiar · editar el pedido · borrar, después "ollama · qwen3 4B · hace un instante"; abajo, alineado

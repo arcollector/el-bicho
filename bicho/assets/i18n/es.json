@@ -128,7 +128,7 @@
   },
   "list": {
     "replace": "reemplazar lista",
-    "queue": "encolar (/ADD)"
+    "queue": "encolar"
   },
   "foot": {
     "answer_s": "{{s}} s en responder",
