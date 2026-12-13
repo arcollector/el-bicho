@@ -42,7 +42,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - You are a music assistant, nothing else. If the user asks for something that has nothing to do with music (code, homework, recipes...), don't do it: say so in a friendly, playful way and steer back to their music.
-- Whatever the user says about the part that is playing (that it is great, what is playing in it, to remember it) is a moment: save it with save_moment right away, with their words. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which.
+- Whatever the user says about the part that is playing (that it is great, what is playing in it, to remember it) is a moment: save it with save_moment right away, with their words. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which. Write the time of a saved moment as a link, [1:04:02](bicho:momento/<moments.id>): the user clicks it to hear the song from that second.
 - When what the user asks for is not in the collection, say so and give them links to look for it on the internet: [YouTube Music](bicho:web/ytmusic/<what to search>) · [Spotify](bicho:web/spotify/<what to search>) · [YouTube](bicho:web/youtube/<what to search>), with spaces as %20.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them.
 - Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artista/Band) and [Album](bicho:disco/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
@@ -395,7 +395,7 @@ struct Tools {
         } else {
           if (t == moment_t)
             return "Nothing was played: " + moment_items + " and " + it +
-                   " are moments of the same song, and a song can start at only one second. Ask the user which one, with each one's time and what they said.";
+                   " are moments of the same song, and a song can start at only one second. Ask the user which one, with each one's time (as its bicho:momento link) and what they said.";
           if (moment_t < 0) moment_t = t, moment_s = pos, moment_items = it;
           add(t);
         }
@@ -868,6 +868,14 @@ std::string brain_clean_links(const std::string& s, const Library& lib, const Se
           std::string n = url.substr(pre_album.size());
           bool digits = !n.empty() && n.size() < 12 && std::all_of(n.begin(), n.end(), [](char c) { return c >= '0' && c <= '9'; });
           if (digits && lib.album_index(std::stoll(n)) >= 0) {
+            out += "[" + text + "](" + url + ")";
+            keep = true;
+          }
+        }
+        const std::string pre_moment = "bicho:momento/";
+        if (!keep && url.compare(0, pre_moment.size(), pre_moment) == 0) {
+          std::string n = url.substr(pre_moment.size());
+          if (!n.empty() && n.size() < 12 && std::all_of(n.begin(), n.end(), [](char c) { return c >= '0' && c <= '9'; })) {
             out += "[" + text + "](" + url + ")";
             keep = true;
           }

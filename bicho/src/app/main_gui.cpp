@@ -673,6 +673,8 @@ class App : public WindowHandler {
         open_band(url_unescape(what.substr(8)));
       } else if (what.rfind("disco/", 0) == 0) {
         open_album(std::atoll(what.c_str() + 6));
+      } else if (what.rfind("momento/", 0) == 0) {
+        play_moment(std::atoll(what.c_str() + 8));
       } else if (what.rfind("web/", 0) == 0) {
         // Buscar en YouTube Music, Spotify o YouTube lo que no está en la colección.
         size_t sl = what.find('/', 4);
@@ -684,6 +686,20 @@ class App : public WindowHandler {
       return;
     }
     open_url(url);
+  }
+
+  // Un momento guardado (el link de la hora): su tema, desde ese segundo.
+  void play_moment(int64_t id) {
+    Db db;
+    std::string path;
+    int pos = 0;
+    if (!db.open(db_path_) || !db.moment(id, &path, &pos)) return;
+    int tr = lib_.find_path(path);
+    if (tr < 0) return;
+    DjAnswer a;
+    dj_fill(lib_, {tr}, a);
+    std::string err;
+    if (!a.play.empty() && play_tracks(a.play, false, &err) && pos > 0) monitor_.seek_when_playing(a.play[0].path, pos);
   }
 
   // --- Teclado ----------------------------------------------------------------

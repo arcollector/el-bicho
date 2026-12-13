@@ -51,6 +51,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] El bicho solo hace música: si le piden otra cosa (código, tareas...) lo dice con onda y vuelve a la música (lo decide el LLM, por el prompt).
 - [x] Momentos: "esta parte está buenísima" guarda el tema y el segundo (save_moment, tabla moments); "poneme la parte buena" lo pone desde ahí (play moment:N, salta cuando arranca). Winamp: play en pausa ya no vuelve el tema a cero (sigue), y pausar algo pausado no lo hace seguir (Audacious igual).
 - [x] Momentos: lo que el usuario dice de la parte que suena ("acá suena suburban train") también se guarda; si varios momentos sirven para lo que pide, los lista y pregunta cuál (dos del mismo tema no pueden arrancar juntos).
+- [x] Momentos: la hora de cada uno va como link (`[1:04:02](bicho:momento/<id>)`): clic = suena ese tema desde ese segundo.
 - [x] Ajustes: "arrancar al prender la compu: no / sí". Windows: valor "El Bicho Musical" en HKCU\...\Run (anda en XP, sin admin); Linux: ~/.config/autostart/bicho.desktop.
 - [x] Lo que no está en la colección: links para buscarlo en YouTube Music, Spotify y YouTube (bicho:web/servicio/pedido; el LLM los escribe, y la búsqueda directa también los da, con el pedido tal cual).
 - [x] [bicho/features.md](bicho/features.md): todo lo que hace el bicho, en castellano llano.

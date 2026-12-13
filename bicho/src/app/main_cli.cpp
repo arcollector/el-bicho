@@ -779,6 +779,8 @@ void selftest_scan() {
     std::string disco = "bicho:disco/" + std::to_string(lib.albums.empty() ? 0 : lib.albums[0].id);
     cl = brain_clean_links("[Uno](" + disco + ") y [Otro](bicho:disco/999999) y [Raro](bicho:disco/12x)", lib, se);
     expect(cl == "[Uno](" + disco + ") y Otro y Raro", "LLM links: only albums in the index", cl);
+    cl = brain_clean_links("[1:04:02](bicho:momento/7) y [1:13:55](bicho:momento/x)", lib, se);
+    expect(cl == "[1:04:02](bicho:momento/7) y 1:13:55", "LLM links: saved moments", cl);
     // Lo que no está: links de búsqueda en YouTube Music, Spotify y YouTube, con el pedido tal cual.
     cl = brain_clean_links("[YT](bicho:web/youtube/Daft Punk) [S](bicho:web/spotify/Ti%C3%ABsto) [N](bicho:web/napster/x)", lib, se);
     expect(cl == "[YT](bicho:web/youtube/Daft%20Punk) [S](bicho:web/spotify/Ti\xC3\xABsto) N", "LLM links: web searches", cl);
