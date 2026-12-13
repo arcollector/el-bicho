@@ -271,8 +271,6 @@
   },
   "voice": {
     "desc": {
-      "tiny": "instantáneo, se equivoca bastante",
-      "base": "muy rápido, regular",
       "small": "rápido, entiende bien el castellano",
       "medium": "lento, muy bueno",
       "large-v3": "el mejor, muy lento sin placa de video",

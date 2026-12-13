@@ -41,8 +41,6 @@ bool windows_is_64bit() {
 
 const std::vector<VoiceModel>& voice_models() {
   static const std::vector<VoiceModel> m = {
-      {"tiny", "ggml-tiny.bin", 75, false},
-      {"base", "ggml-base.bin", 142, false},
       {"small", "ggml-small.bin", 466, true},
       {"medium", "ggml-medium.bin", 1500, false},
       {"large-v3", "ggml-large-v3.bin", 2900, false},

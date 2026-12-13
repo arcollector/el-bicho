@@ -1075,7 +1075,7 @@ int render_mock(int argc, char** argv) {
   data.models.open = menu;
   for (size_t i = 0; i < i18n_languages().size(); ++i)
     if (i18n_languages()[i].code == i18n_lang()) data.language = (int)i;
-  // Voz a texto: small bajado y en uso, base bajando.
+  // Voz a texto: small bajado y en uso, medium bajando.
   for (const VoiceModel& m : voice_models()) {
     AppData::VoiceRow r;
     r.name = m.id;
@@ -1083,7 +1083,7 @@ int render_mock(int argc, char** argv) {
     r.desc = t((std::string("voice.desc.") + m.id).c_str());
     r.recommended = m.recommended;
     r.ready = r.selected = std::string(m.id) == "small";
-    r.downloading = std::string(m.id) == "base";
+    r.downloading = std::string(m.id) == "medium";
     r.status = r.downloading ? "45%" : "";
     data.voice.push_back(r);
   }

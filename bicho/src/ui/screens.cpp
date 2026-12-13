@@ -615,8 +615,9 @@ struct Painter : Gui {
     float label_w = text_width(ui.mono_sm, label);
     constexpr float kSend = 36, kPillH = 28;
     float pill_w = std::ceil(10 + label_w + 6 + 13 + 10);  // px-2.5, gap-1.5, ícono body-sm
-    float fx = x + MD;
-    float fw = x + w - SM - kSend - SM - kSend - SM - pill_w - SM - fx;
+    // El micrófono va a la izquierda de todo; el campo, entre él y la pastilla del modelo.
+    float fx = x + 1 + SM + kSend + SM;
+    float fw = x + w - SM - kSend - SM - pill_w - SM - fx;
     d.prompt.set_width(fw);
     float ph = d.prompt.height();
     float box_h = std::max(kSend, ph) + 2 * SM + 2;
@@ -640,9 +641,9 @@ struct Painter : Gui {
     icon_centered(ICON_ARROW_FORWARD, ui.icon_15_semibold, send, th.on_accent);
     ui.add_zone(send, Z_SEND);
 
-    // El micrófono (mismo tamaño, con borde): grabando, amarillo y con un fondo que late con la voz;
+    // El micrófono, en la punta izquierda (mismo tamaño que mandar, con borde): grabando, amarillo y con un fondo que late con la voz;
     // pasando a texto, "…".
-    Rect micr{send.x - SM - (int)kSend, send.y, (int)kSend, (int)kSend};
+    Rect micr{box.x + 1 + SM, send.y, (int)kSend, (int)kSend};
     bool mic_hot = st.hover == Z_MIC;
     if (d.mic == AppData::MicState::Recording) {
       cv.fill_round_rect(micr, 12, th.accent_bg);
@@ -657,7 +658,7 @@ struct Painter : Gui {
     ui.add_zone(micr, Z_MIC);
 
     // La pastilla del modelo (borde, rounded-lg, px-2.5 py-1.5).
-    Rect pill{micr.x - SM - (int)pill_w, (int)std::round(cy - kPillH / 2), (int)pill_w, (int)kPillH};
+    Rect pill{send.x - SM - (int)pill_w, (int)std::round(cy - kPillH / 2), (int)pill_w, (int)kPillH};
     bool hot = st.hover == Z_MODEL_PICK;
     Color lc = mp.open || hot ? th.text : th.text2;
     cv.stroke_round_rect(pill, 8, mp.open ? th.accent : th.line);

@@ -271,8 +271,6 @@
   },
   "voice": {
     "desc": {
-      "tiny": "instant, makes many mistakes",
-      "base": "very fast, so-so",
       "small": "fast, understands well",
       "medium": "slow, very good",
       "large-v3": "the best, very slow without a GPU",
