@@ -890,7 +890,7 @@ struct Painter : Gui {
                   prov_h(d.openrouter_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
                   LG + 16 + LG + 1 + LG + 16;
-    total += LG + 1 + LG + 16 + MD + (16 + SM + 16 + MD) + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
+    total += LG + 1 + LG + 16 + MD + (16 + SM + 16 + SM + 16 + MD) + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
     Rect view{kSidebarW, kBarH, cv.width() - kSidebarW, cv.height() - kBarH};
     float max_scroll = std::max(0.0f, total - m.h);
@@ -1012,6 +1012,8 @@ struct Painter : Gui {
       modes(x + w, bl, opts, active, true, group);
       y += 16;
     };
+    option(t("settings.mic_hold"), {t("settings.mic_hold_click"), t("settings.mic_hold_hold")}, d.mic_hold, MG_MIC_HOLD);
+    y += SM;
     option(t("settings.mic_button"),
            {t("settings.mic_none"), t("settings.mic_back"), t("settings.mic_forward"), t("settings.mic_middle")},
            d.mic_button, MG_MIC_BUTTON);

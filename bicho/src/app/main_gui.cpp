@@ -353,6 +353,13 @@ class App : public WindowHandler {
     }
     // Renombrando un chat: un clic en cualquier otro lado lo guarda (como Enter).
     if (state_.focus == Z_FIELD_CHAT && z != Z_FIELD_CHAT) set_focus(state_.screen == Screen::Chat ? Z_PROMPT : Z_NONE);
+    // El micrófono del chat, en modo "mantener": graba mientras está apretado (como el botón del mouse).
+    if (z == Z_MIC && cfg_.voice_hold) {
+      pressed_ = Z_NONE;
+      hot_button(true);
+      mic_held_ = hot_recording_;
+      return;
+    }
     int clicks = count_click(z, e.x, e.y);
     bool shift = e.mods & KMOD_SHIFT;
     pressed_ = z;
@@ -383,6 +390,10 @@ class App : public WindowHandler {
 
   void mouse_up(const WinEvent& e) {
     end_drag();
+    if (mic_held_) {
+      mic_held_ = false;
+      hot_button(false);
+    }
     int z = ui_.hit(e.x, e.y);
     if (z == Z_CONVO && !pressed_link_.empty()) {
       float lx, ly;
@@ -619,6 +630,11 @@ class App : public WindowHandler {
           cfg_.voice_button = opt == 1 ? "back" : opt == 2 ? "forward" : opt == 3 ? "middle" : "none";
           cfg_.save();
           apply_hot_button();
+          refresh_voice();
+          break;
+        case MG_MIC_HOLD:
+          cfg_.voice_hold = opt == 1;
+          cfg_.save();
           refresh_voice();
           break;
         case MG_MIC_SEND:
@@ -2391,6 +2407,7 @@ class App : public WindowHandler {
       if (i18n_languages()[i].code == cfg_.voice_lang) data_.voice_lang = (int)i + 1;
     data_.mic_button = cfg_.voice_button == "back" ? 1 : cfg_.voice_button == "forward" ? 2 : cfg_.voice_button == "middle" ? 3 : 0;
     data_.mic_send = cfg_.voice_send ? 1 : 0;
+    data_.mic_hold = cfg_.voice_hold ? 1 : 0;
     data_.voice.clear();
     const std::vector<VoiceModel>& ms = voice_models();
     for (size_t i = 0; i < ms.size(); ++i) {
@@ -2722,6 +2739,7 @@ class App : public WindowHandler {
   };
   std::unique_ptr<SttJob> stt_;
   bool hot_recording_ = false;  // la grabación la empezó el botón del mouse (se corta al soltarlo)
+  bool mic_held_ = false;       // ídem, pero con el micrófono del chat apretado (modo "mantener")
   struct VoiceDownload {
     Thread thread;
     std::atomic<bool> done{false}, cancel{false};

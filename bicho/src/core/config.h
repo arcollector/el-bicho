@@ -49,6 +49,7 @@ struct Config {
   std::string voice_lang;       // [voice] language: en qué idioma se habla ("es", "en"; vacío = automático)
   std::string voice_button = "back";  // [voice] button: back | forward | middle | none: mantener apretado para hablar
   bool voice_send = true;       // [voice] send = 1: lo dicho con ese botón se manda solo
+  bool voice_hold = true;       // [voice] hold = 1: el micrófono del chat graba mientras está apretado
   // [window] x, y, width, height, maximized: dónde quedó la ventana al cerrar (width 0 = centrada).
   int win_x = 0, win_y = 0, win_w = 0, win_h = 0;
   bool win_max = false;
