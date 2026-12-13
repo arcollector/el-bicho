@@ -20,7 +20,7 @@
   },
   "net": {
     "cert_date": "the server certificate isn't valid for this PC's date: check the clock",
-    "cert_untrusted": "the server certificate isn't trusted (missing root CA): update cacert.pem with ca_file= in the ini",
+    "cert_untrusted": "the server certificate isn't trusted (missing root CA): point [network] ca_file in bicho.ini to a newer cacert.pem",
     "cert_other": "the certificate belongs to another server",
     "cert_rejected": "certificate rejected: {{error}}",
     "bad_url": "invalid URL (must start with http:// or https://): {{url}}",

@@ -688,10 +688,27 @@ void selftest_scan() {
       cf.save();
       std::string txt;
       read_file(ini, txt, 1 << 16);
-      expect(txt.find("modo") == std::string::npos && txt.find("modelos = meta/x; nvidia/y") != std::string::npos &&
+      expect(txt.find("modo") == std::string::npos && txt.find("models = meta/x; nvidia/y") != std::string::npos &&
                  txt.find("[ollama]") != std::string::npos && txt.find("[deepseek]") == std::string::npos &&
                  txt.find("[google]") == std::string::npos,
              "bicho.ini saved in the new format (no [deepseek] or [google] when unused)", txt);
+      // Las claves en español de antes se leen, y al guardar quedan solo las nuevas.
+      std::string es_ini = join_path(base, "es.ini");
+      write_file_atomic(es_ini, "[general]\nescanear = todo\nidioma = en\n[reproductor]\nusar = winamp\nwinamp = C:\\\\W\\\\winamp.exe\n"
+                                "[nvidia]\nmodelos = a; b\n[llm]\nmodelo = nvidia:a\n[carpetas]\nraices = /m/x\n");
+      Config ce;
+      ce.load(es_ini);
+      expect(ce.scan_mode == 0 && ce.lang == "en" && ce.player == PLAYER_WINAMP && ce.player_path[PLAYER_WINAMP] == "C:\\\\W\\\\winamp.exe" &&
+                 ce.nvidia_models.size() == 2 && ce.llm_choice == "nvidia:a" && ce.roots.size() == 1,
+             "old Spanish ini keys are read", ce.lang + " | " + ce.llm_choice);
+      ce.save();
+      std::string et;
+      read_file(es_ini, et, 1 << 16);
+      expect(et.find("reproductor") == std::string::npos && et.find("raices") == std::string::npos &&
+                 et.find("modelo") == std::string::npos && et.find("idioma") == std::string::npos &&
+                 et.find("escanear") == std::string::npos && et.find("scan = all") != std::string::npos &&
+                 et.find("roots = /m/x") != std::string::npos && et.find("use = winamp") != std::string::npos,
+             "old Spanish ini keys are rewritten in English", et);
       cf.deepseek_key = "sk-abc";
       cf.deepseek_models = {"deepseek-flash", "deepseek-v4-pro"};
       cf.save();
@@ -1241,6 +1258,7 @@ LlmConfig cli_llm(std::vector<std::string>& args) {
   std::string host = take_opt(args, "--host"), key = take_opt(args, "--key"), model = take_opt(args, "--model");
   std::string ca = take_opt(args, "--ca");
   std::string prov = take_opt(args, "--provider");  // deepseek: su clave es sk-..., como la de OpenAI
+  if (ca.empty()) ca = cfg.ca_file;
   if (!ca.empty()) https_set_ca_file(ca);
   if (!host.empty()) return llm_make(LlmKind::Ollama, host, model);
   if (!key.empty()) return llm_make(prov == "deepseek" ? LlmKind::DeepSeek : llm_kind_from_key(key), key, model);

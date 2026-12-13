@@ -101,3 +101,10 @@ void Ini::set(const std::string& section, const std::string& key, const std::str
   }
   lines_.insert(lines_.begin() + last_in_section + 1, ln);
 }
+
+void Ini::remove_section(const std::string& section) {
+  std::vector<Line> keep;
+  for (Line& l : lines_)
+    if (l.section != section) keep.push_back(std::move(l));
+  lines_ = std::move(keep);
+}

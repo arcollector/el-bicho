@@ -166,7 +166,7 @@ $r = Guest-Run "C:\bicho\bicho-cli.exe stats --db C:\bicho\bicho.db" 30000
 if ($r.Code -eq 0 -and ($r.Out -join "`n") -match '^6 albums') { Ok "escaneo desde la ventana: $png" }
 else { Fail "escaneo desde la ventana ($png)" $r.Out }
 $r = Guest-Run "type C:\bicho\bicho.ini" 30000
-if (($r.Out -join "`n") -match 'raices = C:\\bicho\\muestra') { Ok "raíz guardada en bicho.ini" } else { Fail "raíz en bicho.ini" $r.Out }
+if (($r.Out -join "`n") -match 'roots = C:\\bicho\\muestra') { Ok "raíz guardada en bicho.ini" } else { Fail "raíz en bicho.ini" $r.Out }
 Guest-Kill
 
 # Reproducir con Winamp (fase 4). Winamp tiene que estar instalado y abierto una vez a mano
@@ -244,9 +244,9 @@ if ($r.Code -ne 0) {
   # En la ventana: los 4 pedidos por el teclado, y quedan en un chat guardado.
   # El ini entero de nuevo: agregar otra sección [llm] al final no sirve (vale la primera).
   Guest-Kill
-  Guest-Run ("(echo [general]& echo folder = C:\bicho\muestra& echo [reproductor]& echo usar = winamp& " +
-    "echo winamp = $winamp& echo [ollama]& echo url = $ollama& echo [llm]& echo modelo = ollama:$model& " +
-    "echo [carpetas]& echo raices = C:\bicho\muestra)> C:\bicho\bicho.ini") 30000 | Out-Null
+  Guest-Run ("(echo [general]& echo folder = C:\bicho\muestra& echo [player]& echo use = winamp& " +
+    "echo winamp = $winamp& echo [ollama]& echo url = $ollama& echo [llm]& echo model = ollama:$model& " +
+    "echo [library]& echo roots = C:\bicho\muestra)> C:\bicho\bicho.ini") 30000 | Out-Null
   # La ventana sigue en el último chat (el de la prueba de play): se cuenta desde ahí.
   $n = 0
   $r = Guest-Run "C:\bicho\bicho-cli.exe chats --db C:\bicho\bicho.db" 30000

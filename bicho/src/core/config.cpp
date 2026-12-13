@@ -1,5 +1,7 @@
 #include "core/config.h"
 
+#include <cstring>
+
 #include "core/strutil.h"
 #include "os/fs.h"
 
@@ -62,6 +64,41 @@ std::string join_roots(const std::vector<std::string>& roots) {
   return s;
 }
 
+namespace {
+
+// Los bicho.ini viejos tenían las claves en español; se leen si no está la nueva, y al guardar quedan
+// solo las nuevas.
+struct OldKey {
+  const char* section;
+  const char* key;
+  const char* old_section;
+  const char* old_key;
+};
+const OldKey kOldKeys[] = {
+    {"general", "scan", "general", "escanear"},     {"general", "language", "general", "idioma"},
+    {"player", "use", "reproductor", "usar"},       {"player", "winamp", "reproductor", "winamp"},
+    {"player", "audacious", "reproductor", "audacious"}, {"nvidia", "models", "nvidia", "modelos"},
+    {"deepseek", "models", "deepseek", "modelos"},  {"google", "models", "google", "modelos"},
+    {"openai", "models", "openai", "modelos"},      {"openrouter", "models", "openrouter", "modelos"},
+    {"llm", "model", "llm", "modelo"},              {"library", "roots", "carpetas", "raices"},
+};
+
+std::string get_new_or_old(const Ini& ini, const char* section, const char* key) {
+  if (ini.has(section, key)) return ini.get(section, key);
+  for (const OldKey& o : kOldKeys)
+    if (!std::strcmp(o.section, section) && !std::strcmp(o.key, key)) return ini.get(o.old_section, o.old_key);
+  return "";
+}
+
+std::vector<std::string> model_list(const std::string& s) {
+  std::vector<std::string> out;
+  for (const std::string& m : split(s, ';'))
+    if (!trim(m).empty()) out.push_back(trim(m));
+  return out;
+}
+
+}  // namespace
+
 bool Config::load(const std::string& path) {
   path_ = path;
   player = kDefaultPlayer;
@@ -71,91 +108,90 @@ bool Config::load(const std::string& path) {
   if (!file_info(path).exists) return true;
   if (!read_file(path, text, 1 << 20)) return false;
   ini_.parse(text);
-  scan_mode = ini_.get("general", "escanear") == "todo" ? 0 : 1;
+  auto get = [&](const char* s, const char* k) { return get_new_or_old(ini_, s, k); };
+  std::string sm = get("general", "scan");
+  scan_mode = sm == "all" || sm == "todo" ? 0 : 1;
   folder = ini_.get("general", "folder");
-  lang = trim(ini_.get("general", "idioma"));
-  std::string p = ini_.get("reproductor", "usar");
+  lang = trim(get("general", "language"));
+  std::string p = get("player", "use");
   if (p == "winamp") player = PLAYER_WINAMP;
   else if (p == "audacious") player = PLAYER_AUDACIOUS;
-  std::string w = ini_.get("reproductor", "winamp"), a = ini_.get("reproductor", "audacious");
+  std::string w = get("player", "winamp"), a = get("player", "audacious");
   if (!w.empty()) player_path[PLAYER_WINAMP] = w;
   if (!a.empty()) player_path[PLAYER_AUDACIOUS] = a;
-  // El LLM. Lo viejo ([llm] modo / host / key, de la fase 5) vale si no está lo nuevo.
+  // El LLM. Lo más viejo ([llm] modo / host / key, de la fase 5) vale si no está lo nuevo.
   bool old_external = ini_.get("llm", "modo") == "externo";
   std::string old_key = trim(ini_.get("llm", "key"));
   ollama_url = trim(ini_.has("ollama", "url") ? ini_.get("ollama", "url") : ini_.get("llm", "host"));
   nvidia_key = trim(ini_.get("nvidia", "key"));
   if (!ini_.has("nvidia", "key") && starts_with(old_key, "nvapi-")) nvidia_key = old_key;
-  nvidia_models.clear();
-  for (const std::string& m : split(ini_.get("nvidia", "modelos"), ';'))
-    if (!trim(m).empty()) nvidia_models.push_back(trim(m));
+  nvidia_models = model_list(get("nvidia", "models"));
   deepseek_key = trim(ini_.get("deepseek", "key"));
-  deepseek_models.clear();
-  for (const std::string& m : split(ini_.get("deepseek", "modelos"), ';'))
-    if (!trim(m).empty()) deepseek_models.push_back(trim(m));
+  deepseek_models = model_list(get("deepseek", "models"));
   google_key = trim(ini_.get("google", "key"));
-  google_models.clear();
-  for (const std::string& m : split(ini_.get("google", "modelos"), ';'))
-    if (!trim(m).empty()) google_models.push_back(trim(m));
+  google_models = model_list(get("google", "models"));
   openai_key = trim(ini_.get("openai", "key"));
-  openai_models.clear();
-  for (const std::string& m : split(ini_.get("openai", "modelos"), ';'))
-    if (!trim(m).empty()) openai_models.push_back(trim(m));
+  openai_models = model_list(get("openai", "models"));
   openrouter_key = trim(ini_.get("openrouter", "key"));
-  openrouter_models.clear();
-  for (const std::string& m : split(ini_.get("openrouter", "modelos"), ';'))
-    if (!trim(m).empty()) openrouter_models.push_back(trim(m));
-  llm_choice = trim(ini_.get("llm", "modelo"));
+  openrouter_models = model_list(get("openrouter", "models"));
+  llm_choice = trim(get("llm", "model"));
   bool known = false;  // "<proveedor>:<modelo>"; si no, es un modelo escrito a mano en el formato viejo
   for (const char* p : {"ollama:", "nvidia:", "deepseek:", "google:", "openai:", "openrouter:"})
     known = known || starts_with(llm_choice, p);
   if (!llm_choice.empty() && !known)
     llm_choice = (old_external && !nvidia_key.empty() ? "nvidia:" : "ollama:") + llm_choice;
   if (llm_choice.empty() && old_external && !nvidia_key.empty()) llm_choice = "nvidia:";
-  roots = parse_roots(ini_.get("carpetas", "raices"));
+  roots = parse_roots(get("library", "roots"));
+  ca_file = trim(ini_.get("network", "ca_file"));
+  old_format_ = ini_.has("general", "tema") || ini_.has("bandas", "internet") || ini_.has("llm", "modo") || ini_.has("llm", "host");
+  for (const OldKey& o : kOldKeys)
+    old_format_ = old_format_ || ((std::strcmp(o.old_key, o.key) != 0 || std::strcmp(o.old_section, o.section) != 0) && ini_.has(o.old_section, o.old_key));
   return true;
 }
 
 bool Config::save() const {
   if (path_.empty()) return false;
-  ini_.set("general", "escanear", scan_mode == 0 ? "todo" : "folder");
+  ini_.set("general", "scan", scan_mode == 0 ? "all" : "folder");
   ini_.set("general", "folder", folder);
-  ini_.set("general", "idioma", lang);
-  ini_.set("reproductor", "usar", player == PLAYER_WINAMP ? "winamp" : "audacious");
-  ini_.set("reproductor", "winamp", player_path[PLAYER_WINAMP]);
-  ini_.set("reproductor", "audacious", player_path[PLAYER_AUDACIOUS]);
+  ini_.set("general", "language", lang);
+  ini_.set("player", "use", player == PLAYER_WINAMP ? "winamp" : "audacious");
+  ini_.set("player", "winamp", player_path[PLAYER_WINAMP]);
+  ini_.set("player", "audacious", player_path[PLAYER_AUDACIOUS]);
   ini_.set("ollama", "url", ollama_url);
+  auto join = [](const std::vector<std::string>& ms) {
+    std::string s;
+    for (const std::string& m : ms) s += (s.empty() ? "" : "; ") + m;
+    return s;
+  };
   ini_.set("nvidia", "key", nvidia_key);
-  std::string models;
-  for (const std::string& m : nvidia_models) models += (models.empty() ? "" : "; ") + m;
-  ini_.set("nvidia", "modelos", models);
+  ini_.set("nvidia", "models", join(nvidia_models));
   // [deepseek], [google], [openai] y [openrouter] solo si se usan: los bicho.ini de los demás no cambian.
   if (!deepseek_key.empty() || !deepseek_models.empty() || ini_.has("deepseek", "key")) {
-    std::string ds;
-    for (const std::string& m : deepseek_models) ds += (ds.empty() ? "" : "; ") + m;
     ini_.set("deepseek", "key", deepseek_key);
-    ini_.set("deepseek", "modelos", ds);
+    ini_.set("deepseek", "models", join(deepseek_models));
   }
   if (!google_key.empty() || !google_models.empty() || ini_.has("google", "key")) {
-    std::string go;
-    for (const std::string& m : google_models) go += (go.empty() ? "" : "; ") + m;
     ini_.set("google", "key", google_key);
-    ini_.set("google", "modelos", go);
+    ini_.set("google", "models", join(google_models));
   }
   if (!openai_key.empty() || !openai_models.empty() || ini_.has("openai", "key")) {
-    std::string oa;
-    for (const std::string& m : openai_models) oa += (oa.empty() ? "" : "; ") + m;
     ini_.set("openai", "key", openai_key);
-    ini_.set("openai", "modelos", oa);
+    ini_.set("openai", "models", join(openai_models));
   }
   if (!openrouter_key.empty() || !openrouter_models.empty() || ini_.has("openrouter", "key")) {
-    std::string orr;
-    for (const std::string& m : openrouter_models) orr += (orr.empty() ? "" : "; ") + m;
     ini_.set("openrouter", "key", openrouter_key);
-    ini_.set("openrouter", "modelos", orr);
+    ini_.set("openrouter", "models", join(openrouter_models));
   }
-  ini_.set("llm", "modelo", llm_choice);
-  for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato viejo
-  ini_.set("carpetas", "raices", join_roots(roots));
+  ini_.set("llm", "model", llm_choice);
+  for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato de la fase 5
+  ini_.set("library", "roots", join_roots(roots));
+  // Las claves en español se van; las secciones que quedaron vacías, también.
+  for (const OldKey& o : kOldKeys)
+    if (std::strcmp(o.old_key, o.key) != 0 || std::strcmp(o.old_section, o.section) != 0) ini_.remove(o.old_section, o.old_key);
+  ini_.remove_section("reproductor");
+  ini_.remove_section("carpetas");
+  // Lo que ya no se usa: el tema claro/oscuro y [bandas] internet (de cuando se buscaba en Wikidata).
+  ini_.remove("general", "tema");
+  ini_.remove_section("bandas");
   return write_file_atomic(path_, ini_.serialize());
 }

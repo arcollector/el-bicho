@@ -10,21 +10,25 @@ enum PlayerKind { PLAYER_WINAMP = 0, PLAYER_AUDACIOUS = 1 };
 // Los proveedores se configuran a la vez; el modelo se elige al lado del prompt.
 //   [ollama] url = http://localhost:11434
 //   [nvidia] key = nvapi-...
-//   [nvidia] modelos = nvidia/nemotron-3.5-lightning-30b-a3b; nvidia/nemotron-3.5-bolt-e4b
+//   [nvidia] models = nvidia/nemotron-3.5-lightning-30b-a3b; nvidia/nemotron-3.5-bolt-e4b
 //   [deepseek] key = sk-...
-//   [deepseek] modelos = deepseek-flash; deepseek-v4-pro
+//   [deepseek] models = deepseek-flash; deepseek-v4-pro
 //   [google] key = AQ.... (o AIza...)
-//   [google] modelos = gemini-3.1-flash-lite; gemini-3.5-flash
+//   [google] models = gemini-3.1-flash-lite; gemini-3.5-flash
 //   [openai] key = sk-...
-//   [openai] modelos = gpt-5.4-mini
+//   [openai] models = gpt-5.4-mini
 //   [openrouter] key = sk-or-v1-...
-//   [openrouter] modelos = nvidia/nemotron-3.5-lightning:free
-//   [llm] modelo = ollama:qwen3-4b:latest   (o nvidia:meta/..., deepseek:..., google:..., openai:..., openrouter:...; vacío = automático)
-// Los bicho.ini viejos ([llm] modo / host / key) se leen y se pasan al formato nuevo al guardar.
+//   [openrouter] models = nvidia/nemotron-3.5-lightning:free
+//   [llm] model = ollama:qwen3-4b:latest   (o nvidia:meta/..., deepseek:..., google:..., openai:..., openrouter:...; vacío = automático)
+//   [general] scan = all | folder, folder = ..., language = es | en (vacío = el del sistema)
+//   [player] use = winamp | audacious, winamp = ruta, audacious = ruta
+//   [library] roots = C:\Musica; D:\Flac
+//   [network] ca_file = cacert.pem (opcional: otra lista de CA raíz)
+// Los bicho.ini viejos (claves en español, o [llm] modo / host / key) se leen y se pasan al formato nuevo al guardar.
 struct Config {
   int scan_mode = 1;            // 0 = todo el hdd, 1 = la carpeta de "folder:"
   std::string folder;           // última carpeta escaneada a mano
-  std::string lang;             // [general] idioma = es | en | ... (vacío = el del sistema)
+  std::string lang;             // [general] language = es | en | ... (vacío = el del sistema)
   int player = 0;               // PlayerKind
   std::string player_path[2];   // una ruta por reproductor
   std::string ollama_url;
@@ -40,15 +44,19 @@ struct Config {
   std::vector<std::string> openrouter_models;
   std::string llm_choice;       // "ollama:<modelo>" | "nvidia:<modelo>" | "deepseek:<modelo>" | "google:<modelo>" | "openai:<modelo>" | "openrouter:<modelo>" | ""
   std::vector<std::string> roots;
+  std::string ca_file;          // [network] ca_file: otra lista de CA raíz para HTTPS (vacío = la de adentro)
 
   // Lee el archivo. Si no existe deja los valores por defecto y devuelve true.
   bool load(const std::string& path);
   bool save() const;
   const std::string& path() const { return path_; }
+  // Tenía claves viejas (en español, o de antes): conviene guardarlo para pasarlo al formato nuevo.
+  bool old_format() const { return old_format_; }
 
  private:
   std::string path_;
   mutable Ini ini_;  // se conserva lo que el usuario escribió a mano
+  bool old_format_ = false;
 };
 
 // Ruta por defecto del reproductor en este sistema (busca winamp.exe en Archivos de programa).

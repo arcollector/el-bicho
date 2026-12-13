@@ -113,7 +113,7 @@ xdotool key Return
 sleep 2
 shot 4_escaneo
 check "escaneo desde la ventana" "$($BIN/bicho-cli stats --db $XDG_CONFIG_HOME/bicho/bicho.db | cut -d" " -f1-4)" "6 albums · 18"
-check "raíz guardada en bicho.ini" "$(grep raices $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "raices = /tmp/muestra"
+check "raíz guardada en bicho.ini" "$(grep roots $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "roots = /tmp/muestra"
 
 # 7. Ajustes: la raíz aparece sola.
 mv_to 60 671; xdotool click 1
@@ -163,7 +163,7 @@ if $BIN/bicho-cli models --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
   # Con herramientas hace falta un modelo mediano: el 4B dice "te lo pongo" y no lo pone.
   MODEL=${BICHO_OLLAMA_MODEL:-qwen3.5-9b-hauhau:latest}
   grep -q "$MODEL" /tmp/modelos.txt || MODEL=qwen3-4b:latest
-  sed -i "s|^modelo = .*|modelo = ollama:$MODEL|" "$INI"
+  sed -i "s|^model = .*|model = ollama:$MODEL|" "$INI"
   REQ="dame grindcore"
   echo "--    con Ollama en $OLLAMA ($MODEL)"
 else
@@ -254,17 +254,17 @@ if [ $HAVE_OLLAMA = 1 ]; then
   [ "$(grep -ci 'screams' $FAKE_AUD/lista)" -ge 1 ] || tail -40 $BICHO_LOG
 fi
 
-# 10. El selector de modelo (al lado del prompt): clic, flecha abajo y Enter cambia [llm] modelo.
+# 10. El selector de modelo (al lado del prompt): clic, flecha abajo y Enter cambia [llm] model.
 #     La ventana mide 1000x700: el botón queda a la derecha del prompt, abajo de todo.
 if [ $HAVE_OLLAMA = 1 ]; then
-  before=$(grep '^modelo =' "$INI")
+  before=$(grep '^model =' "$INI")
   eval "$(xdotool getwindowgeometry --shell "$(xdotool search --class bicho | head -1)")"
   mv_to 890 656; xdotool click 1
   sleep 0.5
   shot 10_selector
   xdotool key Down Return
   sleep 0.5
-  after=$(grep '^modelo =' "$INI")
+  after=$(grep '^model =' "$INI")
   [ "$before" != "$after" ] && check "elegir otro modelo" ok ok || check "elegir otro modelo" "$after" "distinto de $before"
 fi
 kill $APP; wait $APP 2>/dev/null
@@ -272,7 +272,7 @@ kill $APP; wait $APP 2>/dev/null
 # 11. NVIDIA, si la clave viene en el entorno (NVIDIA_KEY; nunca en este archivo).
 if [ -n "${NVIDIA_KEY:-}" ]; then
   echo "--    con NVIDIA"
-  sed -i "s|^key = .*|key = $NVIDIA_KEY|; s|^modelos = .*|modelos = nvidia/nemotron-3.5-lightning-30b-a3b|; s|^modelo = .*|modelo = nvidia:nvidia/nemotron-3.5-lightning-30b-a3b|" "$INI"
+  sed -i "s|^key = .*|key = $NVIDIA_KEY|; s|^models = .*|models = nvidia/nemotron-3.5-lightning-30b-a3b|; s|^model = .*|model = nvidia:nvidia/nemotron-3.5-lightning-30b-a3b|" "$INI"
   $BIN/bicho &
   APP=$!
   sleep 1.5

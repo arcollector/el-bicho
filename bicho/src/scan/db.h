@@ -134,6 +134,9 @@ class Db {
   };
   bool band_info(const std::string& name, BandInfo* out);
   bool set_band_wiki(int64_t id, const std::string& wiki, const std::string& img);
+  // La foto de la banda (los bytes del archivo). false si no hay.
+  bool band_photo(int64_t id, std::string* bytes);
+  bool set_band_photo(int64_t id, const std::string& bytes);
 
   // Lo que se sabe de un disco, para su panel.
   struct AlbumExtra {

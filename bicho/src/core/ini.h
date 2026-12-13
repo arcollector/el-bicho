@@ -14,6 +14,7 @@ class Ini {
   void set(const std::string& section, const std::string& key, const std::string& value);
   bool has(const std::string& section, const std::string& key) const;
   void remove(const std::string& section, const std::string& key);  // la línea entera
+  void remove_section(const std::string& section);  // el encabezado y todo lo que tiene adentro
 
  private:
   struct Line {

@@ -83,14 +83,16 @@ class App : public WindowHandler {
     std::string dir = data_dir();
     cfg_.load(join_path(dir, "bicho.ini"));
     i18n_init(exe_dir(), cfg_.lang);
+    if (!cfg_.ca_file.empty()) https_set_ca_file(cfg_.ca_file);
+    if (!demo_ && cfg_.old_format()) cfg_.save();  // el bicho.ini viejo queda con las claves nuevas
     data_.language = language_index();
     db_path_ = join_path(dir, "bicho.db");
-    photos_dir_ = join_path(dir, "fotos");
     if (demo_) {
       demo_fill(data_, ui_);
       for (ChatData& c : data_.chats) c.uid = ++uid_seq_;
     } else {
       ui_fields_init(data_, ui_);
+      migrate_photos(join_path(dir, "fotos"));
       chats_.open(db_path_);
       load_chat_list();
     }
@@ -1202,7 +1204,8 @@ class App : public WindowHandler {
     if (have && info.wiki_at && info.has_img) {
       if (!info.wiki_img.empty()) {
         std::string bytes;
-        if (read_file(photo_path(info.id), bytes, 8u << 20))
+        Db db;
+        if (db.open(db_path_) && db.band_photo(info.id, &bytes))
           b.photo_src = image_decode((const unsigned char*)bytes.data(), bytes.size());
       }
       if (info.wiki == "-" || info.wiki.empty()) {
@@ -1276,10 +1279,7 @@ class App : public WindowHandler {
         if (w->album) db.set_album_wiki(w->id, v);
         else db.set_band_wiki(w->id, v, w->image.empty() ? "" : w->image_url);
       }
-      if (!w->album && !w->image.empty()) {
-        make_dirs(photos_dir_);
-        write_file_atomic(photo_path(w->id), w->image);
-      }
+      if (!w->album && !w->image.empty() && db.is_open()) db.set_band_photo(w->id, w->image);
     }
     AlbumPanel& al = data_.album;
     if (w->album && al.open && al.id == w->id) {
@@ -1433,8 +1433,21 @@ class App : public WindowHandler {
     }
   }
 
-  std::string photo_path(int64_t artist_id) const {
-    return join_path(photos_dir_, "banda-" + std::to_string(artist_id));
+  // Antes las fotos de las bandas iban sueltas en una carpeta "fotos" ("banda-<id>"): pasan a la base
+  // y la carpeta se borra.
+  void migrate_photos(const std::string& folder) {
+    std::vector<DirEntry> files;
+    if (!file_info(folder).is_dir || !list_dir(folder, files)) return;
+    Db db;
+    if (!db.open(db_path_)) return;
+    bool all = true;
+    for (const DirEntry& f : files) {
+      if (f.is_dir || f.name.rfind("banda-", 0) != 0) continue;
+      std::string bytes;
+      int64_t id = std::atoll(f.name.c_str() + 6);
+      all = all && id > 0 && read_file(join_path(folder, f.name), bytes, 8u << 20) && db.set_band_photo(id, bytes);
+    }
+    if (all) remove_tree(folder);
   }
 
   static std::string wiki_page_url(const std::string& title) {
@@ -2397,7 +2410,6 @@ class App : public WindowHandler {
 
   Config cfg_;
   std::string db_path_;
-  std::string photos_dir_;  // las fotos de las bandas (de Wikipedia), una vez bajadas
   Scanner scanner_;
   Tagger tagger_;
   bool tag_busy_ = false;
