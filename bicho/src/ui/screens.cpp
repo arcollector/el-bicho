@@ -176,11 +176,11 @@ struct Painter : Gui {
       icon(ICON_PIN, ui.icon_14, tx - 1, y + (kH - 14) / 2.0f, th.accent);
       tx += 13 + XS;
     }
-    // ⋮ (p-1 mr-1): amarillo con el mouse encima o con el menú abierto.
+    // ⋮ (p-1 mr-1): solo con el mouse en la fila o con el menú abierto; amarillo con el mouse encima.
     Rect dots{x + w - XS - kDots, (int)y + (kH - kDots) / 2, kDots, kDots};
     int zd = act + CHAT_MENU;
     bool dots_on = st.hover == zd || d.chat_menu == i;
-    icon_centered(ICON_MORE_VERT, ui.icon_14, dots, dots_on ? th.accent : th.text2);
+    if (hot || d.chat_menu == i) icon_centered(ICON_MORE_VERT, ui.icon_14, dots, dots_on ? th.accent : th.text2);
     float tw = dots.x - SM - tx;
     text(s, tx, ty, ellipsize(s, c.title, tw), (active || hot) ? th.text : th.text2);
     ui.add_zone(dots, zd);
@@ -194,8 +194,6 @@ struct Painter : Gui {
     int top = (int)std::round(row_y + row_h + XS);
     if (top + h > cv.height() - SM) top = (int)std::round(row_y - XS - h);
     Rect box{row_right - kW, top, kW, h};
-    // Sombra (shadow-2xl), apenas: el fondo es casi negro.
-    cv.fill_round_rect(Rect{box.x - 2, box.y + 2, box.w + 4, box.h + 6}, 18, 0x000000, 0.35f);
     cv.fill_round_rect(box, 16, th.sidebar);
     cv.stroke_round_rect(box, 16, th.line);
     ui.add_zone(box, Z_CHAT_MENU);

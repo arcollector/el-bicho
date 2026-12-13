@@ -311,6 +311,13 @@ class App : public WindowHandler {
       pressed_ = Z_NONE;
       return;
     }
+    // Lo mismo con el menú ⋮ de un chat (el ⋮ de otro chat lo pasa a ese).
+    if (data_.chat_menu >= 0 && z != Z_CHAT_MENU && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) {
+      data_.chat_menu = -1;
+      pressed_ = Z_NONE;
+      window_invalidate();
+      return;
+    }
     // Renombrando un chat: un clic en cualquier otro lado lo guarda (como Enter).
     if (state_.focus == Z_FIELD_CHAT && z != Z_FIELD_CHAT) set_focus(state_.screen == Screen::Chat ? Z_PROMPT : Z_NONE);
     int clicks = count_click(z, e.x, e.y);
