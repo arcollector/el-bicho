@@ -645,6 +645,8 @@ void window_set_dark(bool dark) {
   XFlush(g_dpy);
 }
 
+void window_set_title_colors(uint32_t, uint32_t, uint32_t) {}  // la barra la pinta el escritorio
+
 void window_close() { g_running = false; }
 
 void window_set_cursor(MouseCursor c) {

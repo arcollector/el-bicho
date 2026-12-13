@@ -55,6 +55,9 @@ void window_invalidate();       // pedir que se redibuje
 void window_close();
 // Pide al sistema la barra de título oscura (Windows 10 1809+, GNOME/GTK). En XP no hace nada.
 void window_set_dark(bool dark);
+// Colores de la barra de título (0xRRGGBB): fondo, texto y borde. Solo Windows 11; en Windows 10, XP
+// y Linux no hace nada.
+void window_set_title_colors(uint32_t bg, uint32_t text, uint32_t border);
 void window_set_cursor(MouseCursor c);
 // Timer periódico (un solo timer por ventana). 0 lo apaga.
 void window_set_timer(int ms);

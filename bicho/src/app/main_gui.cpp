@@ -29,6 +29,7 @@
 #include "net/https.h"
 #include "gui/image.h"
 #include "os/thread.h"
+#include "ui/palette.h"
 #include "ui/ui.h"
 
 #include <atomic>
@@ -151,6 +152,8 @@ class App : public WindowHandler {
     if (!native_dark_) {  // la barra de título del sistema, oscura como el bicho
       native_dark_ = true;
       window_set_dark(true);
+      const Theme& th = theme_bicho();
+      window_set_title_colors(th.sidebar, th.text, th.sidebar);  // Windows 11: la barra del color del bicho
     }
     ui_.draw(canvas_, state_, data_);
     dump_zones();

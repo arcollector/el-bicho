@@ -22,6 +22,9 @@ bool g_tracking_leave = false;
 HCURSOR g_cursor = nullptr;
 wchar_t g_high_surrogate = 0;
 bool g_dark = false;
+bool g_title_colors = false;
+DWORD g_title[3];  // COLORREF: fondo, texto, borde
+void apply_title_colors();
 const DWORD kStyle = WS_OVERLAPPEDWINDOW;
 const DWORD kExStyle = WS_EX_APPWINDOW;
 const UINT WM_BICHO_WAKE = WM_APP + 1;
@@ -280,6 +283,7 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
     return 1;
   }
   if (g_dark) window_set_dark(true);
+  if (g_title_colors) apply_title_colors();
   ShowWindow(g_hwnd, SW_SHOW);
   UpdateWindow(g_hwnd);
 
@@ -318,6 +322,32 @@ void window_set_dark(bool dark) {
     DefWindowProcW(g_hwnd, WM_NCACTIVATE, FALSE, 0);
     DefWindowProcW(g_hwnd, WM_NCACTIVATE, TRUE, 0);
   }
+}
+
+static DWORD colorref(uint32_t rgb) { return ((rgb >> 16) & 0xFF) | (rgb & 0xFF00) | ((rgb & 0xFF) << 16); }
+
+namespace {
+void apply_title_colors() {
+  if (!g_hwnd) return;
+  // DWMWA_CAPTION_COLOR (35), DWMWA_TEXT_COLOR (36), DWMWA_BORDER_COLOR (34): Windows 11 en adelante.
+  // Antes la llamada falla y no pasa nada. dwmapi.dll se carga a mano (no existe en XP).
+  typedef HRESULT(WINAPI * SetAttr)(HWND, DWORD, LPCVOID, DWORD);
+  static HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+  if (!dwm) return;
+  SetAttr set = (SetAttr)(void*)GetProcAddress(dwm, "DwmSetWindowAttribute");
+  if (!set) return;
+  set(g_hwnd, 35, &g_title[0], sizeof(DWORD));
+  set(g_hwnd, 36, &g_title[1], sizeof(DWORD));
+  set(g_hwnd, 34, &g_title[2], sizeof(DWORD));
+}
+}  // namespace
+
+void window_set_title_colors(uint32_t bg, uint32_t text, uint32_t border) {
+  g_title_colors = true;
+  g_title[0] = colorref(bg);
+  g_title[1] = colorref(text);
+  g_title[2] = colorref(border);
+  apply_title_colors();
 }
 
 void window_set_cursor(MouseCursor c) {
