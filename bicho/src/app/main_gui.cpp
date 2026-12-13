@@ -116,6 +116,26 @@ class App : public WindowHandler {
 
   void open_scan() { click(Z_SCAN); }
 
+  // Dónde abrir la ventana: donde quedó al cerrar la última vez.
+  WindowPlace place() const {
+    WindowPlace p;
+    p.x = cfg_.win_x;
+    p.y = cfg_.win_y;
+    p.w = cfg_.win_w;
+    p.h = cfg_.win_h;
+    p.maximized = cfg_.win_max;
+    return p;
+  }
+  void save_place(const WindowPlace& p) {
+    if (demo_ || p.w <= 0 || p.h <= 0) return;
+    cfg_.win_x = p.x;
+    cfg_.win_y = p.y;
+    cfg_.win_w = p.w;
+    cfg_.win_h = p.h;
+    cfg_.win_max = p.maximized;
+    cfg_.save();
+  }
+
   void on_event(const WinEvent& e) override {
     switch (e.type) {
       case WinEvent::MouseMove: mouse_move(e); break;
@@ -2517,8 +2537,10 @@ int run(int argc, char** argv) {
   spec.min_h = 484;
   spec.title = "El Bicho Musical";
   spec.app_id = "bicho";
+  spec.place = app.place();
   std::string err;
   int rc = window_run(&app, spec, &err);
+  app.save_place(window_place());
   if (!err.empty()) std::fprintf(stderr, "bicho: %s\n", err.c_str());
   return rc;
 }

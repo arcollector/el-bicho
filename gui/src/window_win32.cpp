@@ -32,6 +32,21 @@ std::vector<ThumbButton> g_thumbs;
 UINT g_taskbar_created = 0;  // el mensaje "TaskbarButtonCreated": recién ahí se pueden agregar
 bool g_taskbar_ready = false, g_thumbs_added = false;
 void apply_thumbs();
+WindowPlace g_place;  // dónde estaba al cerrarse
+
+WindowPlace read_place(HWND hwnd) {
+  WindowPlace p;
+  WINDOWPLACEMENT wp{};
+  wp.length = sizeof(wp);
+  if (!GetWindowPlacement(hwnd, &wp)) return p;
+  const RECT& r = wp.rcNormalPosition;
+  p.x = r.left;
+  p.y = r.top;
+  p.w = r.right - r.left;
+  p.h = r.bottom - r.top;
+  p.maximized = wp.showCmd == SW_SHOWMAXIMIZED || (wp.showCmd == SW_SHOWMINIMIZED && (wp.flags & WPF_RESTORETOMAXIMIZED));
+  return p;
+}
 const DWORD kStyle = WS_OVERLAPPEDWINDOW;
 const DWORD kExStyle = WS_EX_APPWINDOW;
 const UINT WM_BICHO_WAKE = WM_APP + 1;
@@ -254,6 +269,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       break;
 
     case WM_CLOSE:
+      g_place = read_place(hwnd);
       DestroyWindow(hwnd);
       return 0;
 
@@ -308,7 +324,18 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
   }
   if (g_dark) window_set_dark(true);
   if (g_title_colors) apply_title_colors();
-  ShowWindow(g_hwnd, SW_SHOW);
+  // Donde quedó la última vez, si sigue entrando en algún monitor (si no, centrada).
+  const WindowPlace& p = spec.place;
+  RECT pr{p.x, p.y, p.x + p.w, p.y + p.h};
+  if (p.w > 0 && p.h > 0 && MonitorFromRect(&pr, MONITOR_DEFAULTTONULL)) {
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof(wp);
+    wp.showCmd = p.maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+    wp.rcNormalPosition = pr;
+    SetWindowPlacement(g_hwnd, &wp);
+  } else {
+    ShowWindow(g_hwnd, SW_SHOW);
+  }
   UpdateWindow(g_hwnd);
 
   MSG msg;
@@ -319,6 +346,8 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
   g_hwnd = nullptr;
   return (int)msg.wParam;
 }
+
+WindowPlace window_place() { return g_hwnd ? read_place(g_hwnd) : g_place; }
 
 void window_invalidate() {
   if (g_hwnd) InvalidateRect(g_hwnd, nullptr, FALSE);

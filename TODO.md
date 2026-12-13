@@ -28,6 +28,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Windows 7+: anterior, play, pausa y siguiente en la miniatura de la barra de tareas, como Winamp (`window_set_thumb_buttons`; en XP no hace nada).
 - [x] Listas: cada tema en un solo renglón; si no entra, "…" en el medio (se ven el principio, la banda y la duración).
 - [x] Debajo de cada lista, "reemplazar lista / encolar" (antes "encolar (/ADD)") como dos links, iguales a los del texto del bicho.
+- [x] La ventana abre donde quedó al cerrar (posición, tamaño y si estaba maximizada; `[window]` en `bicho.ini`). Si ese lugar ya no está en ningún monitor, centrada. Solo Windows; en Linux la pone el escritorio.
 - [x] El modelo puede pasarle a play la consulta en vez de copiar los números de los temas: "dame todo el metal" bajó de 4 minutos a 40 segundos con Ultra.
 - [x] El pie de cada respuesta va en dos líneas: arriba modelo y hora; abajo "15 s en responder", tok/s y tokens.
 - [x] Chats: con el mouse encima aparecen fijar, renombrar y borrar. Los fijados van arriba con un alfiler; renombrar es en el mismo renglón (Enter o un clic en cualquier otro lado guarda, Esc no); borrar pregunta "¿borrar? sí / no".

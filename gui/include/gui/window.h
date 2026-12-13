@@ -42,17 +42,27 @@ class WindowHandler {
   virtual const Canvas& on_paint(int w, int h) = 0;
 };
 
+// Dónde está la ventana: el rectángulo de afuera (con el marco) cuando no está maximizada, y si lo está.
+// En Windows, en las coordenadas de GetWindowPlacement. w = 0: no se sabe.
+struct WindowPlace {
+  int x = 0, y = 0, w = 0, h = 0;
+  bool maximized = false;
+};
+
 struct WindowSpec {
   int w = 800, h = 600;        // el área de adentro (el marco del sistema va aparte)
   int min_w = 0, min_h = 0;    // tamaño mínimo del área de adentro
   std::string title;           // UTF-8
   std::string app_id = "gui";  // clase de la ventana: WM_CLASS en X11, la clase de Win32
+  WindowPlace place;           // dónde quedó la última vez (w = 0: centrada, de w x h). Solo Windows
 };
 
 // Abre la ventana y procesa eventos hasta que se cierre. Devuelve el código de salida; en Linux, 1
 // si no hay pantalla o no está libX11 (`error` dice cuál).
 int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* error = nullptr);
 
+// Dónde está la ventana; después de cerrarse, dónde estaba al cerrarse. En Linux, w = 0.
+WindowPlace window_place();
 void window_invalidate();       // pedir que se redibuje
 void window_close();
 // Pide al sistema la barra de título oscura (Windows 10 1809+, GNOME/GTK). En XP no hace nada.

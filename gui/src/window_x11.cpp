@@ -650,6 +650,8 @@ void window_set_title_colors(uint32_t, uint32_t, uint32_t) {}  // la barra la pi
 void window_set_thumb_buttons(const std::vector<ThumbButton>&) {}  // no hay barra de tareas con eso
 int window_thumb_icon_size() { return 16; }
 
+WindowPlace window_place() { return WindowPlace(); }  // todavía no: la posición la decide el escritorio
+
 void window_close() { g_running = false; }
 
 void window_set_cursor(MouseCursor c) {

@@ -143,6 +143,11 @@ bool Config::load(const std::string& path) {
   if (llm_choice.empty() && old_external && !nvidia_key.empty()) llm_choice = "nvidia:";
   roots = parse_roots(get("library", "roots"));
   ca_file = trim(ini_.get("network", "ca_file"));
+  win_x = ini_.get_int("window", "x", 0);
+  win_y = ini_.get_int("window", "y", 0);
+  win_w = ini_.get_int("window", "width", 0);
+  win_h = ini_.get_int("window", "height", 0);
+  win_max = ini_.get_int("window", "maximized", 0) != 0;
   old_format_ = ini_.has("general", "tema") || ini_.has("bandas", "internet") || ini_.has("llm", "modo") || ini_.has("llm", "host");
   for (const OldKey& o : kOldKeys)
     old_format_ = old_format_ || ((std::strcmp(o.old_key, o.key) != 0 || std::strcmp(o.old_section, o.section) != 0) && ini_.has(o.old_section, o.old_key));
@@ -185,6 +190,13 @@ bool Config::save() const {
   ini_.set("llm", "model", llm_choice);
   for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato de la fase 5
   ini_.set("library", "roots", join_roots(roots));
+  if (win_w > 0 && win_h > 0) {
+    ini_.set("window", "x", std::to_string(win_x));
+    ini_.set("window", "y", std::to_string(win_y));
+    ini_.set("window", "width", std::to_string(win_w));
+    ini_.set("window", "height", std::to_string(win_h));
+    ini_.set("window", "maximized", win_max ? "1" : "0");
+  }
   // Las claves en español se van; las secciones que quedaron vacías, también.
   for (const OldKey& o : kOldKeys)
     if (std::strcmp(o.old_key, o.key) != 0 || std::strcmp(o.old_section, o.section) != 0) ini_.remove(o.old_section, o.old_key);
