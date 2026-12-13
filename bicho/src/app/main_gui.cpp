@@ -1539,7 +1539,11 @@ class App : public WindowHandler {
 
   void load_chat_list() {
     data_.chats.clear();
+    // Se abre el último que se usó, aunque haya fijados arriba.
+    int last = 0;
+    int64_t last_at = -1;
     for (const ChatRow& r : chats_.list()) {
+      if (r.updated_at > last_at) last_at = r.updated_at, last = (int)data_.chats.size();
       ChatData c;
       c.id = r.id;
       c.title = r.title;
@@ -1554,8 +1558,8 @@ class App : public WindowHandler {
       c.uid = ++uid_seq_;
       data_.chats.push_back(std::move(c));
     }
-    state_.active_chat = 0;
-    ensure_loaded(0);
+    state_.active_chat = last;
+    ensure_loaded(last);
   }
 
   void ensure_loaded(int i) {
