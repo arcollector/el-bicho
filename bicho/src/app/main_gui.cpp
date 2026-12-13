@@ -63,7 +63,7 @@ constexpr int kBlinkMs = 530;      // parpadeo del caret (el de Windows)
 constexpr int kDoubleClickMs = 500;
 constexpr int kAutoscrollMs = 30;  // mientras se arrastra una selección fuera de la vista
 constexpr int kSpinMs = 40;        // el CD de la barra gira a 25 cuadros por segundo
-constexpr float kSpinRadPerMs = 6.2831853f / 6000;  // una vuelta cada 6 s (animate-spin de 6s del mock)
+constexpr float kSpinRadPerMs = 6.2831853f / 1800;  // una vuelta cada 1,8 s, como un vinilo
 
 double now_ms() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
