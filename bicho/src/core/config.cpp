@@ -145,6 +145,8 @@ bool Config::load(const std::string& path) {
   ca_file = trim(ini_.get("network", "ca_file"));
   voice_model = trim(ini_.get("voice", "model"));
   voice_lang = trim(ini_.get("voice", "language"));
+  voice_button = ini_.has("voice", "button") ? trim(ini_.get("voice", "button")) : "back";
+  voice_send = ini_.get_int("voice", "send", 1) != 0;
   win_x = ini_.get_int("window", "x", 0);
   win_y = ini_.get_int("window", "y", 0);
   win_w = ini_.get_int("window", "width", 0);
@@ -194,6 +196,8 @@ bool Config::save() const {
   ini_.set("library", "roots", join_roots(roots));
   if (!voice_model.empty() || ini_.has("voice", "model")) ini_.set("voice", "model", voice_model);
   if (!voice_lang.empty() || ini_.has("voice", "language")) ini_.set("voice", "language", voice_lang);
+  ini_.set("voice", "button", voice_button);
+  ini_.set("voice", "send", voice_send ? "1" : "0");
   if (win_w > 0 && win_h > 0) {
     ini_.set("window", "x", std::to_string(win_x));
     ini_.set("window", "y", std::to_string(win_y));

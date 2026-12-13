@@ -890,7 +890,7 @@ struct Painter : Gui {
                   prov_h(d.openrouter_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
                   LG + 16 + LG + 1 + LG + 16;
-    total += LG + 1 + LG + 16 + MD + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
+    total += LG + 1 + LG + 16 + MD + (16 + SM + 16 + MD) + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
     Rect view{kSidebarW, kBarH, cv.width() - kSidebarW, cv.height() - kBarH};
     float max_scroll = std::max(0.0f, total - m.h);
@@ -991,7 +991,7 @@ struct Painter : Gui {
     divider();
 
     // 4. Arrancar con el sistema (registro de Windows / autostart de Linux).
-    header(t("settings.autostart"), {t("common.no"), t("common.yes")}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
+    header(t("settings.autostart"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
     divider();
 
     // 5. Idioma: los de la carpeta lang/, cada uno con su nombre.
@@ -1004,6 +1004,19 @@ struct Painter : Gui {
     std::vector<std::string> vlangs{t("settings.voice_auto")};
     for (const Language& l : i18n_languages()) vlangs.push_back(l.name);
     header(t("settings.voice"), vlangs, d.voice_lang, MG_VOICE_LANG, SS_VOICE);
+    y += MD;
+    // El botón del mouse para hablar (mantener apretado, desde cualquier programa) y si se manda solo.
+    auto option = [&](const std::string& label, const std::vector<std::string>& opts, int active, int group) {
+      float bl = std::round(baseline_for(ui.mono_sm, y));
+      draw_text(cv, ui.mono_sm, x, bl, label, ink(th.text2));
+      modes(x + w, bl, opts, active, true, group);
+      y += 16;
+    };
+    option(t("settings.mic_button"),
+           {t("settings.mic_none"), t("settings.mic_back"), t("settings.mic_forward"), t("settings.mic_middle")},
+           d.mic_button, MG_MIC_BUTTON);
+    y += SM;
+    option(t("settings.mic_send"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.mic_send, MG_MIC_SEND);
     y += MD;
     for (size_t i = 0; i < d.voice.size(); ++i) {
       const AppData::VoiceRow& v = d.voice[i];

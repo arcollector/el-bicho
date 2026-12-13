@@ -50,6 +50,10 @@ WindowPlace read_place(HWND hwnd) {
 const DWORD kStyle = WS_OVERLAPPEDWINDOW;
 const DWORD kExStyle = WS_EX_APPWINDOW;
 const UINT WM_BICHO_WAKE = WM_APP + 1;
+const UINT WM_BICHO_HOTBTN = WM_APP + 2;  // del hook del mouse: wParam 1 = apretado, 0 = soltado
+int g_hot_button = 0;
+HHOOK g_mouse_hook = nullptr;
+void apply_hot_button();
 volatile LONG g_wake_pending = 0;
 
 void send(WinEvent e) {
@@ -273,7 +277,16 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       DestroyWindow(hwnd);
       return 0;
 
+    case WM_BICHO_HOTBTN: {
+      WinEvent e;
+      e.type = wp ? WinEvent::HotButtonDown : WinEvent::HotButtonUp;
+      send(e);
+      return 0;
+    }
+
     case WM_DESTROY:
+      if (g_mouse_hook) UnhookWindowsHookEx(g_mouse_hook);
+      g_mouse_hook = nullptr;
       PostQuitMessage(0);
       return 0;
   }
@@ -324,6 +337,7 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
   }
   if (g_dark) window_set_dark(true);
   if (g_title_colors) apply_title_colors();
+  apply_hot_button();
   // Donde quedó la última vez, si sigue entrando en algún monitor (si no, centrada).
   const WindowPlace& p = spec.place;
   RECT pr{p.x, p.y, p.x + p.w, p.y + p.h};
@@ -494,6 +508,45 @@ void window_set_thumb_buttons(const std::vector<ThumbButton>& buttons) {
 }
 
 int window_thumb_icon_size() { return GetSystemMetrics(SM_CXSMICON); }
+
+namespace {
+
+// Hook de bajo nivel: ve el mouse de todo el sistema (desde XP). Solo avisa a la ventana y se queda con
+// el botón; lo demás pasa de largo enseguida (Windows saca los hooks que tardan).
+LRESULT CALLBACK mouse_hook(int code, WPARAM wp, LPARAM lp) {
+  if (code == HC_ACTION && g_hot_button && g_hwnd) {
+    const MSLLHOOKSTRUCT* m = (const MSLLHOOKSTRUCT*)lp;
+    int b = 0;
+    if (wp == WM_XBUTTONDOWN || wp == WM_XBUTTONUP) b = HIWORD(m->mouseData) == XBUTTON1 ? 8 : 9;
+    else if (wp == WM_MBUTTONDOWN || wp == WM_MBUTTONUP) b = 2;
+    if (b && b == g_hot_button) {
+      bool down = wp == WM_XBUTTONDOWN || wp == WM_MBUTTONDOWN;
+      PostMessageW(g_hwnd, WM_BICHO_HOTBTN, down ? 1 : 0, 0);
+      return 1;
+    }
+  }
+  return CallNextHookEx(g_mouse_hook, code, wp, lp);
+}
+
+void apply_hot_button() {
+  if (!g_hwnd) return;
+  if (g_hot_button && !g_mouse_hook) {
+    HMODULE mod = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       (LPCWSTR)(void*)&mouse_hook, &mod);
+    g_mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, mouse_hook, mod, 0);
+  } else if (!g_hot_button && g_mouse_hook) {
+    UnhookWindowsHookEx(g_mouse_hook);
+    g_mouse_hook = nullptr;
+  }
+}
+
+}  // namespace
+
+void window_set_hot_button(int button) {
+  g_hot_button = button == 2 || button == 8 || button == 9 ? button : 0;
+  apply_hot_button();
+}
 
 void window_set_cursor(MouseCursor c) {
   LPCTSTR id = c == CURSOR_IBEAM ? IDC_IBEAM : c == CURSOR_HAND ? IDC_HAND : IDC_ARROW;

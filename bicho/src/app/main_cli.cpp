@@ -1087,6 +1087,8 @@ int render_mock(int argc, char** argv) {
     r.status = r.downloading ? "45%" : "";
     data.voice.push_back(r);
   }
+  data.mic_button = 1;  // los de fábrica: atrás, y se manda solo
+  data.mic_send = 1;
   Canvas cv;
   cv.resize(w, h);
   ui.draw(cv, st, data);

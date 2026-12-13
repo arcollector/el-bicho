@@ -267,7 +267,15 @@
     "voice_delete": "delete",
     "voice_cancel": "cancel",
     "voice_recommended": "(recommended)",
-    "voice_auto": "automatic"
+    "voice_auto": "automatic",
+    "mic_button": "mouse button to talk",
+    "mic_none": "none",
+    "mic_back": "back",
+    "mic_forward": "forward",
+    "mic_middle": "wheel",
+    "mic_send": "send on release",
+    "mic_send_no": "no",
+    "mic_send_yes": "yes"
   },
   "voice": {
     "desc": {

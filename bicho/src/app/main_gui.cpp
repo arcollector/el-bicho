@@ -157,6 +157,8 @@ class App : public WindowHandler {
         window_invalidate();
         break;
       case WinEvent::Resize: window_invalidate(); break;
+      case WinEvent::HotButtonDown: hot_button(true); break;
+      case WinEvent::HotButtonUp: hot_button(false); break;
       case WinEvent::ThumbButton:
         if (e.button >= 1 && e.button <= 5 && e.button != (int)PlayerCmd::Stop + 1) monitor_.command((PlayerCmd)(e.button - 1));
         break;
@@ -612,6 +614,17 @@ class App : public WindowHandler {
           break;
         case MG_LANG:
           if (opt >= 0 && opt < (int)i18n_languages().size()) set_language(i18n_languages()[opt].code);
+          break;
+        case MG_MIC_BUTTON:
+          cfg_.voice_button = opt == 1 ? "back" : opt == 2 ? "forward" : opt == 3 ? "middle" : "none";
+          cfg_.save();
+          apply_hot_button();
+          refresh_voice();
+          break;
+        case MG_MIC_SEND:
+          cfg_.voice_send = opt == 1;
+          cfg_.save();
+          refresh_voice();
           break;
         case MG_VOICE_LANG:
           cfg_.voice_lang = opt > 0 && opt <= (int)i18n_languages().size() ? i18n_languages()[opt - 1].code : "";
@@ -2000,6 +2013,7 @@ class App : public WindowHandler {
     data_.autostart = !demo_ && autostart_enabled() ? 1 : 0;
     refresh_models();
     refresh_voice();
+    apply_hot_button();
   }
 
   // Las claves van tapadas; se destapan mientras se editan.
@@ -2375,6 +2389,8 @@ class App : public WindowHandler {
     data_.voice_lang = 0;
     for (size_t i = 0; i < i18n_languages().size(); ++i)
       if (i18n_languages()[i].code == cfg_.voice_lang) data_.voice_lang = (int)i + 1;
+    data_.mic_button = cfg_.voice_button == "back" ? 1 : cfg_.voice_button == "forward" ? 2 : cfg_.voice_button == "middle" ? 3 : 0;
+    data_.mic_send = cfg_.voice_send ? 1 : 0;
     data_.voice.clear();
     const std::vector<VoiceModel>& ms = voice_models();
     for (size_t i = 0; i < ms.size(); ++i) {
@@ -2468,10 +2484,41 @@ class App : public WindowHandler {
     c->scroll_to_bottom();
   }
 
-  // El micrófono al lado de mandar: un clic graba, otro corta y lo pasa a texto en el campo.
+  // El botón del mouse para hablar: mientras está apretado graba (aunque el bicho no esté adelante); al
+  // soltarlo, a texto y, si así se eligió, se manda solo.
+  void apply_hot_button() {
+    if (demo_) return;
+    const std::string& b = cfg_.voice_button;
+    window_set_hot_button(b == "back" ? 8 : b == "forward" ? 9 : b == "middle" ? 2 : 0);
+  }
+
+  void hot_button(bool down) {
+    if (down) {
+      if (!mic_.recording() && data_.mic == AppData::MicState::Off) {
+        mic_click();
+        hot_recording_ = mic_.recording();
+      }
+    } else if (hot_recording_ && mic_.recording()) {
+      hot_recording_ = false;
+      stop_recording(cfg_.voice_send);
+    }
+    window_invalidate();
+  }
+
+  // El micrófono a la izquierda del campo: un clic graba, otro corta y lo pasa a texto en el campo.
   void mic_click() {
     if (data_.mic == AppData::MicState::Transcribing) return;
     if (mic_.recording()) {
+      hot_recording_ = false;
+      stop_recording(false);
+      return;
+    }
+    start_recording();
+  }
+
+  // Corta la grabación y la pasa a texto en otro hilo. `send`: al terminar, se manda sola.
+  void stop_recording(bool send) {
+    {
       std::vector<int16_t> pcm = mic_.stop();
       data_.mic_level = 0;
       window_set_timer(timer_ms());
@@ -2485,13 +2532,16 @@ class App : public WindowHandler {
       j->pcm.swap(pcm);
       j->model = voice_model_path(data_dir(), *voice_model(cfg_.voice_model));
       j->lang = cfg_.voice_lang;
+      j->send = send;
       j->thread.start([j] {
         j->ok = voice_transcribe(j->model, j->pcm, j->lang, &j->text, &j->err);
         j->done = true;
         window_wake();
       });
-      return;
     }
+  }
+
+  void start_recording() {
     // Sin modelo (o sin bicho-whisper): a ajustes, a la sección de voz.
     const VoiceModel* m = voice_model(cfg_.voice_model);
     std::string why;
@@ -2526,6 +2576,7 @@ class App : public WindowHandler {
       data_.prompt.paste((space ? " " : "") + j->text);
       state_.screen = Screen::Chat;
       set_focus(Z_PROMPT);
+      if (j->send) send_prompt();
     }
     window_invalidate();
   }
@@ -2667,8 +2718,10 @@ class App : public WindowHandler {
     std::vector<int16_t> pcm;
     std::string model, lang, text, err;
     bool ok = false;
+    bool send = false;  // con el botón del mouse y "mandar solo"
   };
   std::unique_ptr<SttJob> stt_;
+  bool hot_recording_ = false;  // la grabación la empezó el botón del mouse (se corta al soltarlo)
   struct VoiceDownload {
     Thread thread;
     std::atomic<bool> done{false}, cancel{false};

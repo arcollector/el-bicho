@@ -21,6 +21,8 @@ struct WinEvent {
     Resize,
     Wake,        // otro hilo llamó a window_wake() (p. ej. el escáner avanzó)
     ThumbButton, // clic en un botón de la miniatura de la barra de tareas: su id en `button`
+    HotButtonDown, // el botón de window_set_hot_button, apretado (aunque la ventana no esté adelante)
+    HotButtonUp,   // y soltado
   } type = MouseMove;
   int x = 0, y = 0;   // posición del mouse, en píxeles de la ventana
   int button = 0;     // 1 = izquierdo
@@ -80,6 +82,10 @@ struct ThumbButton {
   std::string tip;  // UTF-8
 };
 void window_set_thumb_buttons(const std::vector<ThumbButton>& buttons);
+// Un botón del mouse que avisa aunque la ventana no esté adelante (para "mantener apretado para
+// hablar"): 0 = ninguno, 8 = atrás y 9 = adelante (los del costado), 2 = la ruedita. Mientras está
+// asignado, en los otros programas ese botón no hace nada. Llegan HotButtonDown / HotButtonUp.
+void window_set_hot_button(int button);
 int window_thumb_icon_size();
 // Timer periódico (un solo timer por ventana). 0 lo apaga.
 void window_set_timer(int ms);

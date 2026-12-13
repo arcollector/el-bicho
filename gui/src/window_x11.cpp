@@ -47,6 +47,7 @@ extern char** environ;
   F(XGetICValues) \
   F(XGetSelectionOwner) \
   F(XGetWindowProperty) \
+  F(XGrabButton) \
   F(XInternAtom) \
   F(XLookupString) \
   F(XMapWindow) \
@@ -63,8 +64,11 @@ extern char** environ;
   F(XSetLocaleModifiers) \
   F(XSetSelectionOwner) \
   F(XSetWMNormalHints) \
+  F(XSetErrorHandler) \
   F(XSetWMProtocols) \
   F(XStoreName) \
+  F(XSync) \
+  F(XUngrabButton) \
   F(XUnsetICFocus) \
   F(Xutf8LookupString)
 
@@ -117,6 +121,7 @@ bool load_x11(std::string* error) {
 #define XGetICValues g_x.XGetICValues
 #define XGetSelectionOwner g_x.XGetSelectionOwner
 #define XGetWindowProperty g_x.XGetWindowProperty
+#define XGrabButton g_x.XGrabButton
 #define XInternAtom g_x.XInternAtom
 #define XLookupString g_x.XLookupString
 #define XMapWindow g_x.XMapWindow
@@ -133,8 +138,11 @@ bool load_x11(std::string* error) {
 #define XSetLocaleModifiers g_x.XSetLocaleModifiers
 #define XSetSelectionOwner g_x.XSetSelectionOwner
 #define XSetWMNormalHints g_x.XSetWMNormalHints
+#define XSetErrorHandler g_x.XSetErrorHandler
 #define XSetWMProtocols g_x.XSetWMProtocols
 #define XStoreName g_x.XStoreName
+#define XSync g_x.XSync
+#define XUngrabButton g_x.XUngrabButton
 #define XUnsetICFocus g_x.XUnsetICFocus
 #define Xutf8LookupString g_x.Xutf8LookupString
 
@@ -142,6 +150,8 @@ namespace {
 
 Display* g_dpy = nullptr;
 Window g_win = 0;
+int g_hot_button = 0;      // window_set_hot_button (número de botón de X: 2, 8 o 9)
+int g_grabbed_button = 0;  // el que está tomado en la raíz
 WindowHandler* g_handler = nullptr;
 bool g_dirty = true;
 bool g_running = false;
@@ -397,6 +407,12 @@ void handle(XEvent& ev) {
       break;
     }
     case ButtonPress:
+      if (g_hot_button && (int)ev.xbutton.button == g_hot_button) {
+        WinEvent e;
+        e.type = WinEvent::HotButtonDown;
+        send(e);
+        break;
+      }
       if (ev.xbutton.button == Button4 || ev.xbutton.button == Button5) {
         WinEvent e;
         e.type = WinEvent::Wheel;
@@ -416,6 +432,12 @@ void handle(XEvent& ev) {
       }
       break;
     case ButtonRelease:
+      if (g_hot_button && (int)ev.xbutton.button == g_hot_button) {
+        WinEvent e;
+        e.type = WinEvent::HotButtonUp;
+        send(e);
+        break;
+      }
       if (ev.xbutton.button == Button1) {
         WinEvent e;
         e.type = WinEvent::MouseUp;
@@ -578,6 +600,7 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
   g_gc = XCreateGC(g_dpy, g_win, 0, nullptr);
   window_set_dark(g_dark);
   XMapWindow(g_dpy, g_win);
+  window_set_hot_button(g_hot_button);
 
   int fd = ConnectionNumber(g_dpy);
   if (g_wake_pipe[0] < 0 && pipe(g_wake_pipe) == 0) {
@@ -651,6 +674,26 @@ void window_set_thumb_buttons(const std::vector<ThumbButton>&) {}  // no hay bar
 int window_thumb_icon_size() { return 16; }
 
 WindowPlace window_place() { return WindowPlace(); }  // todavía no: la posición la decide el escritorio
+
+namespace {
+int ignore_x_error(Display*, XErrorEvent*) { return 0; }
+}  // namespace
+
+// El botón se toma en la ventana raíz: llega aunque el mouse esté sobre otro programa. Si otro ya lo
+// tiene tomado, X contesta con un error (BadAccess) que se ignora: el botón queda sin asignar.
+void window_set_hot_button(int button) {
+  g_hot_button = button == 2 || button == 8 || button == 9 ? button : 0;
+  if (!g_dpy) return;
+  Window root = DefaultRootWindow(g_dpy);
+  auto old = XSetErrorHandler(ignore_x_error);
+  if (g_grabbed_button) XUngrabButton(g_dpy, (unsigned)g_grabbed_button, AnyModifier, root);
+  g_grabbed_button = g_hot_button;
+  if (g_hot_button)
+    XGrabButton(g_dpy, (unsigned)g_hot_button, AnyModifier, root, False, ButtonPressMask | ButtonReleaseMask,
+                GrabModeAsync, GrabModeAsync, None, None);
+  XSync(g_dpy, False);
+  XSetErrorHandler(old);
+}
 
 void window_close() { g_running = false; }
 

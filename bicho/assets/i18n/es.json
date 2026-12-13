@@ -267,7 +267,15 @@
     "voice_delete": "borrar",
     "voice_cancel": "cancelar",
     "voice_recommended": "(recomendado)",
-    "voice_auto": "automático"
+    "voice_auto": "automático",
+    "mic_button": "botón del mouse para hablar",
+    "mic_none": "ninguno",
+    "mic_back": "atrás",
+    "mic_forward": "adelante",
+    "mic_middle": "ruedita",
+    "mic_send": "mandar solo al soltar",
+    "mic_send_no": "no",
+    "mic_send_yes": "sí"
   },
   "voice": {
     "desc": {
