@@ -434,6 +434,9 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       cv.stroke_round_rect(card, 12, th.line);
       int track = 0;
       bool starts = true;  // este renglón empieza un tema (el anterior terminó en salto de línea)
+      // El último renglón puede ser "… y 16 más" (lo arma dj.cpp): ese no lleva ▶.
+      int playable = std::min((int)m.play.size(), (int)m.tracks.size());
+      if (!m.tracks.empty() && m.tracks.back().compare(0, 3, "\xE2\x80\xA6") == 0) playable = std::min(playable, (int)m.tracks.size() - 1);
       for (const RichLayout::Line& ln : m.lay.lines) {
         bool now = !now_.empty() && track < (int)m.play.size() && m.play[track].path == now_;
         if (now) {
@@ -443,7 +446,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
           cv.fill_rect(Rect{row.x, row.y, 2, row.h}, th.accent);
         }
         // El ▶: suena la lista desde ese tema.
-        if (track < (int)m.play.size() && starts) {
+        if (track < playable && starts) {
           float ry = top + m.ty + ln.top + (ln.height - kRowBox) / 2;
           int z = Z_TRACK_PLAY + 10000 * (int)k + track;
           bool hot = hover_zone == z;
