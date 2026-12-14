@@ -2400,7 +2400,7 @@ class App : public WindowHandler {
 
   // --- Voz a texto -------------------------------------------------------------
 
-  std::string data_dir() const { return path_parent(db_path_); }
+  std::string data_folder() const { return path_parent(db_path_); }  // no "data_dir": taparía la de os/fs.h
 
   // La sección de ajustes: cada modelo con su peso, si está, si se usa, y lo que va de la descarga.
   void refresh_voice() {
@@ -2419,7 +2419,7 @@ class App : public WindowHandler {
       r.size = m.mb < 1000 ? num(m.mb) + " MB" : num1(m.mb / 1000.0) + " GB";
       r.desc = t((std::string("voice.desc.") + m.id).c_str());
       r.recommended = m.recommended;
-      r.ready = !demo_ && voice_model_ready(data_dir(), m);
+      r.ready = !demo_ && voice_model_ready(data_folder(), m);
       r.selected = r.ready && cfg_.voice_model == m.id;
       if (dl_ && dl_->model == (int)i) {
         r.downloading = true;
@@ -2450,7 +2450,7 @@ class App : public WindowHandler {
         break;
       case VOICE_DEL:
         if (dl_ && dl_->model == i) break;
-        remove_file(voice_model_path(data_dir(), m));
+        remove_file(voice_model_path(data_folder(), m));
         if (cfg_.voice_model == m.id) {
           cfg_.voice_model.clear();
           cfg_.save();
@@ -2466,7 +2466,7 @@ class App : public WindowHandler {
     dl_.reset(new VoiceDownload);
     VoiceDownload* d = dl_.get();
     d->model = i;
-    std::string dir = data_dir();
+    std::string dir = data_folder();
     d->thread.start([d, dir] {
       d->ok = voice_download(dir, voice_models()[d->model], &d->got, &d->total, &d->cancel, &d->err);
       d->done = true;
@@ -2480,7 +2480,7 @@ class App : public WindowHandler {
     std::unique_ptr<VoiceDownload> d = std::move(dl_);
     if (d->ok) {
       // El primero que se baja queda en uso.
-      if (!voice_model(cfg_.voice_model) || !voice_model_ready(data_dir(), *voice_model(cfg_.voice_model))) {
+      if (!voice_model(cfg_.voice_model) || !voice_model_ready(data_folder(), *voice_model(cfg_.voice_model))) {
         cfg_.voice_model = voice_models()[d->model].id;
         cfg_.save();
       }
@@ -2550,7 +2550,7 @@ class App : public WindowHandler {
       stt_.reset(new SttJob);
       SttJob* j = stt_.get();
       j->pcm.swap(pcm);
-      j->model = voice_model_path(data_dir(), *voice_model(cfg_.voice_model));
+      j->model = voice_model_path(data_folder(), *voice_model(cfg_.voice_model));
       j->lang = cfg_.voice_lang;
       j->send = send;
       j->thread.start([j] {
@@ -2578,7 +2578,7 @@ class App : public WindowHandler {
     // Sin modelo (o sin bicho-whisper): a ajustes, a la sección de voz.
     const VoiceModel* m = voice_model(cfg_.voice_model);
     std::string why;
-    if (demo_ || !m || !voice_model_ready(data_dir(), *m) || voice_helper(&why).empty()) {
+    if (demo_ || !m || !voice_model_ready(data_folder(), *m) || voice_helper(&why).empty()) {
       voice_err_ = why.empty() ? t("voice.pick_model") : why;
       click(Z_SETTINGS);
       data_.settings_scroll = 1e9f;  // abajo de todo (se acomoda al dibujar)
