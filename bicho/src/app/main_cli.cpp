@@ -1094,6 +1094,14 @@ int render_mock(int argc, char** argv) {
   if (voice) {
     data.mic = AppData::MicState::Transcribing;
     data.mic_ms = 400;
+    if (!data.chats.empty()) {
+      Message m;
+      m.kind = Message::User;
+      m.src = t("voice.transcribing_msg");
+      m.dim = true;
+      data.chats[0].convo.add(m);
+      data.chats[0].convo.scroll_to_bottom();
+    }
   }
   Canvas cv;
   cv.resize(w, h);

@@ -176,7 +176,7 @@ void Conversation::layout(const Ui& ui, float width) {
       m.rich.clear();
       switch (m.kind) {
         case Message::User:
-          m.rich.append(m.src, ui.body_md, InkRole::Text);
+          m.rich.append(m.src, ui.body_md, m.dim ? InkRole::Text2 : InkRole::Text);
           break;
         case Message::Bicho:
           markup_append(m.rich, m.src, bicho);

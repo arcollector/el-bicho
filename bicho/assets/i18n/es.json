@@ -282,6 +282,7 @@
     "mic_send_yes": "sí"
   },
   "voice": {
+    "transcribing_msg": "transcribiendo… (Esc corta)",
     "desc": {
       "small": "rápido, entiende bien el castellano",
       "medium": "lento, muy bueno",

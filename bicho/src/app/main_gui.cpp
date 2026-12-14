@@ -2576,6 +2576,17 @@ class App : public WindowHandler {
       j->model = voice_model_path(data_folder(), *voice_model(cfg_.voice_model));
       j->lang = cfg_.voice_lang;
       j->send = send;
+      // Como el "pensando…": tu globo en gris mientras pasa a texto (no se guarda).
+      if (state_.active_chat >= 0 && state_.active_chat < (int)data_.chats.size()) {
+        ChatData& ch = data_.chats[state_.active_chat];
+        Message m;
+        m.kind = Message::User;
+        m.src = t("voice.transcribing_msg");
+        m.dim = true;
+        ch.convo.add(m);
+        ch.convo.scroll_to_bottom();
+        j->chat_uid = ch.uid;
+      }
       j->thread.start([j] {
         j->ok = voice_transcribe(j->model, j->pcm, j->lang, &j->text, &j->err, &j->cancel);
         j->done = true;
@@ -2628,6 +2639,16 @@ class App : public WindowHandler {
     stt_->thread.join();
     std::unique_ptr<SttJob> j = std::move(stt_);
     data_.mic = AppData::MicState::Off;
+    // El globo "transcribiendo…" se va: lo dicho vuelve al campo o sale como un pedido.
+    for (ChatData& ch : data_.chats) {
+      if (ch.uid != j->chat_uid) continue;
+      Conversation& c = ch.convo;
+      for (int i = (int)c.msgs.size() - 1; i >= 0; --i)
+        if (c.msgs[i].kind == Message::User && c.msgs[i].dim) {
+          c.remove(i);
+          break;
+        }
+    }
     if (j->cancel) return;
     if (!j->ok) {
       say(j->err);
@@ -2782,6 +2803,7 @@ class App : public WindowHandler {
     std::string model, lang, text, err;
     bool ok = false;
     std::atomic<bool> cancel{false};  // la ✕ o Esc: se mata bicho-whisper y no se pega nada
+    int chat_uid = 0;  // el chat con el globo "transcribiendo…" (0: ninguno)
     bool send = false;  // con el botón del mouse y "mandar solo"
   };
   std::unique_ptr<SttJob> stt_;

@@ -30,6 +30,7 @@ struct Message {
   double gen_ms = 0;                // cuánto tardó en generarlos: tokens / gen_ms = tok/s
   double total_ms = 0;              // cuánto tardó la respuesta entera, del Enter a la respuesta (0 = no se sabe)
   std::string steps;                // Bicho: las herramientas que usó y lo que devolvieron (JSON, brain_steps_json)
+  bool dim = false;                 // User: en gris (el "transcribiendo…" mientras pasa a texto; no se guarda)
 
   // Calculado por Conversation::layout.
   RichText rich;
