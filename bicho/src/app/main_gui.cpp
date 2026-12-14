@@ -141,6 +141,12 @@ class App : public WindowHandler {
   }
 
   void on_event(const WinEvent& e) override {
+    double perf_t0 = perf_ ? now_ms() : 0;
+    on_event_inner(e);
+    if (perf_) std::fprintf(perf_, "event %d %.2f ms\n", (int)e.type, now_ms() - perf_t0), std::fflush(perf_);
+  }
+
+  void on_event_inner(const WinEvent& e) {
     switch (e.type) {
       case WinEvent::MouseMove: mouse_move(e); break;
       case WinEvent::MouseLeave:
@@ -194,8 +200,10 @@ class App : public WindowHandler {
       ui_.draw_bar(canvas_, state_, data_);
       return canvas_;
     }
+    double perf_t0 = perf_ ? now_ms() : 0;
     ui_.draw(canvas_, state_, data_);
     drawn_full_ = true;
+    if (perf_) std::fprintf(perf_, "paint full %dx%d %.2f ms\n", w, h, now_ms() - perf_t0), std::fflush(perf_);
     drawn_w_ = w;
     drawn_h_ = h;
     dump_zones();
@@ -2872,6 +2880,8 @@ class App : public WindowHandler {
   bool mic_held_ = false;       // ídem, pero con el micrófono del chat apretado (modo "mantener")
   double stt_since_ = 0;        // cuándo empezó a pasar a texto
   bool drawn_full_ = false;     // ya hubo un cuadro entero (para redibujar solo la barra)
+  // BICHO_PERF=archivo: cuánto tarda cada evento y cada cuadro entero (para buscar lo que traba).
+  std::FILE* perf_ = std::getenv("BICHO_PERF") ? std::fopen(std::getenv("BICHO_PERF"), "a") : nullptr;
   int drawn_w_ = 0, drawn_h_ = 0;
   int ducked_from_ = -1;        // el volumen de antes de grabar (-1: no se bajó)
   struct VoiceDownload {
