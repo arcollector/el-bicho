@@ -546,7 +546,7 @@ void selftest_scan() {
     expect(lib.find_path(up) == 5, "path → track ignoring case (Windows)");
 #endif
     DjAnswer a = dj_answer(lib, se.search("nasum shift"), "nasum shift", "Winamp");
-    expect(a.lines.size() >= 3 && a.play.size() == a.lines.size() && a.text.find("Ya suena en Winamp") != std::string::npos &&
+    expect(a.lines.size() >= 3 && a.play.size() == a.lines.size() && a.text.find("Winamp") == std::string::npos &&
                starts_with(a.lines[0], "01 Particles \xE2\x80\x94 Nasum 00:0"),
            "answer with list", a.lines.empty() ? a.text : a.lines[0]);
     expect(format_time(221) == "03:41" && format_time(3723) == "1:02:03", "time format");

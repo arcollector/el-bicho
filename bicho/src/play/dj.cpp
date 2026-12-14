@@ -76,7 +76,8 @@ DjAnswer dj_answer(const Library& lib, const SearchResult& r, const std::string&
   }
   dj_fill(lib, r.tracks, a);
 
-  std::string sounds = player.empty() ? "" : " " + t("answer.playing_in", {{"player", player}});
+  (void)player;
+  const std::string sounds;  // nada de "Ya suena en Winamp": la lista en pantalla ya lo dice
   switch (r.kind) {
     case SearchResult::Track: {
       const LibTrack& tk = lib.tracks[r.track];

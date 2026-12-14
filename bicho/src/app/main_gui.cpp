@@ -1152,7 +1152,7 @@ class App : public WindowHandler {
       if (m.kind == Message::User) hist.push_back({"user", m.src});
       else if (m.kind == Message::Bicho && m.src != ::t("answer.thinking")) {
         for (const LlmMsg& st : brain_steps_parse(m.steps)) hist.push_back(st);
-        hist.push_back({"assistant", m.src});
+        hist.push_back({"assistant", without_player_line(m.src)});
       }
     // Los últimos 3 pedidos con lo que se contestó.
     size_t from = hist.size();
@@ -1257,6 +1257,19 @@ class App : public WindowHandler {
     window_invalidate();
   }
 
+  // "Ya suena en Winamp." la agrega el bicho: al LLM no se le manda en el historial (si no, la copia).
+  static bool ends_with(const std::string& s, const std::string& end) {
+    return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
+  }
+
+  std::string without_player_line(std::string s) {
+    for (const char* k : {"answer.playing_in", "answer.queued_in"}) {
+      std::string line = " " + ::t(k, {{"player", monitor_.player_name()}});
+      while (ends_with(s, line)) s.erase(s.size() - line.size());
+    }
+    return s;
+  }
+
   // La respuesta y su lista en el chat (guardadas), y a sonar. La última parte lleva el modelo y la hora.
   // `tokens` / `gen_ms`: lo que generó el LLM (para "48 tok/s · 824 tokens"); `tokens_in`, lo que leyó.
   void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta, int tokens = 0, double gen_ms = 0,
@@ -1268,7 +1281,6 @@ class App : public WindowHandler {
     if (!a.play.empty()) {
       std::string err;
       if (play_tracks(a.play, enqueue, &err)) {
-        b.src += " " + t(enqueue ? "answer.queued_in" : "answer.playing_in", {{"player", monitor_.player_name()}});
         if (!enqueue && a.start_s > 0) monitor_.seek_when_playing(a.play[0].path, a.start_s);
       }
       else b.src += " " + player_error(err);
