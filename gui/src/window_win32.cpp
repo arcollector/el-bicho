@@ -53,6 +53,12 @@ const UINT WM_BICHO_WAKE = WM_APP + 1;
 const UINT WM_BICHO_HOTBTN = WM_APP + 2;  // del hook del mouse: wParam 1 = apretado, 0 = soltado
 int g_hot_button = 0;
 HHOOK g_mouse_hook = nullptr;
+// El hook va en un hilo propio, con su propia cola: Windows le pasa cada movimiento del mouse de todo el
+// sistema y espera la respuesta. En el hilo de la ventana, mientras se dibuja, el mouse de la PC se trababa.
+RECT g_paint{};  // lo que pide redibujar el WM_PAINT en curso
+HANDLE g_hook_thread = nullptr;
+DWORD g_hook_tid = 0;
+void stop_hook_thread();
 void apply_hot_button();
 volatile LONG g_wake_pending = 0;
 
@@ -145,6 +151,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       HDC dc = BeginPaint(hwnd, &ps);
       RECT rc;
       GetClientRect(hwnd, &rc);
+      g_paint = ps.rcPaint;
       if (g_handler && rc.right > 0 && rc.bottom > 0) {
         const Canvas& cv = g_handler->on_paint(rc.right, rc.bottom);
         BITMAPINFO bi{};
@@ -285,8 +292,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     case WM_DESTROY:
-      if (g_mouse_hook) UnhookWindowsHookEx(g_mouse_hook);
-      g_mouse_hook = nullptr;
+      stop_hook_thread();
       PostQuitMessage(0);
       return 0;
   }
@@ -365,6 +371,18 @@ WindowPlace window_place() { return g_hwnd ? read_place(g_hwnd) : g_place; }
 
 void window_invalidate() {
   if (g_hwnd) InvalidateRect(g_hwnd, nullptr, FALSE);
+}
+
+void window_invalidate_rect(int x, int y, int w, int h) {
+  RECT r{x, y, x + w, y + h};
+  if (g_hwnd) InvalidateRect(g_hwnd, &r, FALSE);
+}
+
+void window_paint_rect(int* x, int* y, int* w, int* h) {
+  *x = g_paint.left;
+  *y = g_paint.top;
+  *w = g_paint.right - g_paint.left;
+  *h = g_paint.bottom - g_paint.top;
 }
 
 void window_close() {
@@ -528,17 +546,33 @@ LRESULT CALLBACK mouse_hook(int code, WPARAM wp, LPARAM lp) {
   return CallNextHookEx(g_mouse_hook, code, wp, lp);
 }
 
+DWORD WINAPI hook_thread(LPVOID) {
+  HMODULE mod = nullptr;
+  GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                     (LPCWSTR)(void*)&mouse_hook, &mod);
+  g_mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, mouse_hook, mod, 0);
+  MSG m;
+  while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+  }
+  if (g_mouse_hook) UnhookWindowsHookEx(g_mouse_hook);
+  g_mouse_hook = nullptr;
+  return 0;
+}
+
+void stop_hook_thread() {
+  if (!g_hook_thread) return;
+  // Recién creado puede no tener cola todavía: se reintenta un ratito.
+  for (int i = 0; i < 50 && !PostThreadMessageW(g_hook_tid, WM_QUIT, 0, 0); ++i) Sleep(10);
+  WaitForSingleObject(g_hook_thread, 2000);
+  CloseHandle(g_hook_thread);
+  g_hook_thread = nullptr;
+  g_hook_tid = 0;
+}
+
 void apply_hot_button() {
   if (!g_hwnd) return;
-  if (g_hot_button && !g_mouse_hook) {
-    HMODULE mod = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       (LPCWSTR)(void*)&mouse_hook, &mod);
-    g_mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, mouse_hook, mod, 0);
-  } else if (!g_hot_button && g_mouse_hook) {
-    UnhookWindowsHookEx(g_mouse_hook);
-    g_mouse_hook = nullptr;
-  }
+  if (g_hot_button && !g_hook_thread) g_hook_thread = CreateThread(nullptr, 0, hook_thread, nullptr, 0, &g_hook_tid);
+  else if (!g_hot_button) stop_hook_thread();
 }
 
 }  // namespace

@@ -66,6 +66,10 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
 // Dónde está la ventana; después de cerrarse, dónde estaba al cerrarse. En Linux, w = 0.
 WindowPlace window_place();
 void window_invalidate();       // pedir que se redibuje
+// Solo un pedazo (el CD que gira): si nada más pidió redibujarse, window_paint_rect() lo dice en on_paint.
+void window_invalidate_rect(int x, int y, int w, int h);
+// Durante on_paint: lo que hay que redibujar. w = 0: todo.
+void window_paint_rect(int* x, int* y, int* w, int* h);
 void window_close();
 // Pide al sistema la barra de título oscura (Windows 10 1809+, GNOME/GTK). En XP no hace nada.
 void window_set_dark(bool dark);

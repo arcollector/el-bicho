@@ -274,6 +274,9 @@ class Ui {
 
   // Dibuja la ventana entera en `cv` según `s` y recalcula las zonas.
   void draw(Canvas& cv, const UiState& s, AppData& data);
+  // Solo la barra de arriba (el CD que gira, el carrusel del título), sobre lo que ya está dibujado.
+  void draw_bar(Canvas& cv, const UiState& s, AppData& data);
+  static int bar_height();
 
   // Zona en (x, y) del último cuadro, o Z_NONE.
   int hit(int x, int y) const { return zones_.hit(x, y); }

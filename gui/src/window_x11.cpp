@@ -695,6 +695,10 @@ void window_set_hot_button(int button) {
   XSetErrorHandler(old);
 }
 
+void window_invalidate_rect(int, int, int, int) { window_invalidate(); }
+
+void window_paint_rect(int* x, int* y, int* w, int* h) { *x = *y = *w = *h = 0; }  // siempre todo
+
 void window_close() { g_running = false; }
 
 void window_set_cursor(MouseCursor c) {

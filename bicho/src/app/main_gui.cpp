@@ -187,7 +187,17 @@ class App : public WindowHandler {
       window_set_title_colors(th.sidebar, th.text, th.sidebar);  // Windows 11: la barra del color del bicho
       set_thumb_buttons();
     }
+    // Si solo giró el CD, se redibuja solo la barra (el chat entero costaba un núcleo a 25 cuadros por segundo).
+    int px, py, pw, ph;
+    window_paint_rect(&px, &py, &pw, &ph);
+    if (drawn_full_ && pw > 0 && py >= 0 && py + ph <= Ui::bar_height() && canvas_.width() == drawn_w_ && canvas_.height() == drawn_h_) {
+      ui_.draw_bar(canvas_, state_, data_);
+      return canvas_;
+    }
     ui_.draw(canvas_, state_, data_);
+    drawn_full_ = true;
+    drawn_w_ = w;
+    drawn_h_ = h;
     dump_zones();
     return canvas_;
   }
@@ -450,7 +460,7 @@ class App : public WindowHandler {
       double dt = std::min(t_ms - spin_at_, 500.0);
       data_.now.angle = (float)std::fmod(data_.now.angle + dt * kSpinRadPerMs, 6.2831853);
       data_.now.marquee_ms += dt;
-      window_invalidate();
+      window_invalidate_rect(0, 0, canvas_.width(), Ui::bar_height());
     }
     spin_at_ = t_ms;
     if (mic_.recording()) {
@@ -2835,6 +2845,8 @@ class App : public WindowHandler {
   bool hot_recording_ = false;  // la grabación la empezó el botón del mouse (se corta al soltarlo)
   bool mic_held_ = false;       // ídem, pero con el micrófono del chat apretado (modo "mantener")
   double stt_since_ = 0;        // cuándo empezó a pasar a texto
+  bool drawn_full_ = false;     // ya hubo un cuadro entero (para redibujar solo la barra)
+  int drawn_w_ = 0, drawn_h_ = 0;
   int ducked_from_ = -1;        // el volumen de antes de grabar (-1: no se bajó)
   struct VoiceDownload {
     Thread thread;

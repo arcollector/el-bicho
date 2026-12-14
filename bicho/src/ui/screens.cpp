@@ -1103,6 +1103,14 @@ struct Painter : Gui {
 
 }  // namespace
 
+void Ui::draw_bar(Canvas& cv, const UiState& s, AppData& data) {
+  Zones scratch;  // las zonas de la barra no cambian: quedan las del último cuadro entero
+  Painter p{{cv, theme(s), scratch, s.hover}, *this, s, data};
+  p.playback_bar();
+}
+
+int Ui::bar_height() { return kBarH; }
+
 void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   zones_.clear();
   const Theme& th = theme(s);
