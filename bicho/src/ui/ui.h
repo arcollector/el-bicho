@@ -36,6 +36,7 @@ enum ZoneId {
   Z_SEND,          // el botón amarillo de mandar, al lado del campo del chat
   Z_CHAT_MENU,     // el menú ⋮ de un chat (fondo: los clics no pasan a lo de abajo)
   Z_MIC,           // el micrófono, al lado de mandar: grabar / cortar
+  Z_STT_CANCEL,    // la ✕ del globo mientras pasa a texto
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -245,6 +246,7 @@ struct AppData {
   enum class MicState { Off, Recording, Transcribing } mic = MicState::Off;
   float mic_level = 0;  // 0..1 mientras graba
   double mic_ms = 0;    // cuánto hace que pasa a texto (los tres puntitos titilan)
+  bool stt_bubble = false;  // pasando a texto con el globo en el chat (los puntitos y la ✕ van ahí)
   int voice_lang = 0;   // en qué idioma se habla: 0 = automático (más lento), i = i18n_languages()[i - 1]
   int mic_button = 0;   // el botón del mouse para hablar: 0 ninguno, 1 atrás, 2 adelante, 3 ruedita
   int mic_send = 0;     // 1: lo dicho con ese botón se manda solo

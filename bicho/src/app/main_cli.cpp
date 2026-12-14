@@ -1094,11 +1094,12 @@ int render_mock(int argc, char** argv) {
   if (voice) {
     data.mic = AppData::MicState::Transcribing;
     data.mic_ms = 400;
+    data.stt_bubble = true;
     if (!data.chats.empty()) {
       Message m;
       m.kind = Message::User;
-      m.src = t("voice.transcribing_msg");
-      m.dim = true;
+      m.busy = true;
+      m.busy_ms = 400;
       data.chats[0].convo.add(m);
       data.chats[0].convo.scroll_to_bottom();
     }

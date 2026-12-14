@@ -107,6 +107,7 @@ constexpr float kAvatar = 40;                     // la carita del bicho: w-10 h
 constexpr float kIndent = kAvatar + MD;           // las respuestas, a la derecha de la carita (gap-md)
 constexpr float kBubbleMax = 512;                 // tu mensaje: max-w-lg
 constexpr float kBubblePadX = 16, kBubblePadY = 10;  // px-4 py-2.5
+constexpr float kBusyDots = 16, kBusyX = 28;  // el globo pasando a texto: tres puntitos de 4 (gap 2) y la ✕
 constexpr float kCardPad = 12;                    // la tarjeta de los temas: p-3
 constexpr float kRowPadX = 8;                     // cada tema: px-2
 constexpr float kRowPitch = 26;                   // cada tema: 22 de alto (py-0.5 y el resaltado py-1) + gap 4
@@ -176,7 +177,7 @@ void Conversation::layout(const Ui& ui, float width) {
       m.rich.clear();
       switch (m.kind) {
         case Message::User:
-          m.rich.append(m.src, ui.body_md, m.dim ? InkRole::Text2 : InkRole::Text);
+          m.rich.append(m.src, ui.body_md, InkRole::Text);
           break;
         case Message::Bicho:
           markup_append(m.rich, m.src, bicho);
@@ -203,6 +204,11 @@ void Conversation::layout(const Ui& ui, float width) {
         m.tx = width - m.box_w + 1 + kBubblePadX;
         m.ty = 1 + kBubblePadY;
         m.text_h = m.h = m.lay.height + 2 * (kBubblePadY + 1);
+        if (m.busy) {  // los puntitos y la ✕, sin texto
+          m.box_w = 2 * (kBubblePadX + 1) + kBusyDots + SM + kBusyX;
+          m.tx = width - m.box_w + 1 + kBubblePadX;
+          m.text_h = m.h = kBusyX + 2 * (kBubblePadY - 4 + 1);
+        }
         break;
       case Message::Bicho:
         m.lay = layout_rich(m.rich, ui.body_md, bicho_w);
@@ -401,6 +407,24 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       Rect box{(int)std::round(x + width_ - m.box_w), (int)std::round(top), (int)m.box_w, (int)std::round(m.text_h)};
       cv.fill_round_rect(box, 16, 16, 4, 16, th.raised);
       cv.stroke_round_rect(box, 16, 16, 4, 16, th.line);
+      if (m.busy) {
+        float cy = box.y + box.h / 2.0f;
+        // animate-pulse (opacidad 1 → 0,5 → 1 en 2 s), corridos 150 ms.
+        for (int i = 0; i < 3; ++i) {
+          float op = 0.75f + 0.25f * (float)std::cos((m.busy_ms - 150.0 * i) / 2000.0 * 6.2831853);
+          Rect dot{(int)std::round(x + m.tx) + 6 * i, (int)std::round(cy) - 2, 4, 4};
+          cv.fill_round_rect(dot, 2, th.accent, op);
+        }
+        Rect xb{(int)std::round(x + m.tx + kBusyDots + SM), (int)std::round(cy - kBusyX / 2), (int)kBusyX, (int)kBusyX};
+        bool hot = hover_zone == Z_STT_CANCEL;
+        cv.fill_round_rect(xb, 8, th.bg);
+        cv.stroke_round_rect(xb, 8, hot ? th.text2 : th.line);
+        const Glyph& g = ui.icon_14.font->glyph(0xE5CD, ui.icon_14.size, 0);  // close
+        if (!g.bmp.empty())
+          cv.blend_mask(xb.x + (xb.w - g.w) / 2, xb.y + (xb.h - g.h) / 2, g.bmp.data(), g.w, g.h, g.w, hot ? th.text : th.text2, 1.0f);
+        Rect hit = xb.intersect(view);
+        if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, Z_STT_CANCEL);
+      }
     } else if (m.kind == Message::Tracks) {
       // La tarjeta (rounded-lg, borde) y, detrás del tema que suena, el resaltado: fondo amarillo oscuro,
       // raya amarilla a la izquierda y redondeado a la derecha.

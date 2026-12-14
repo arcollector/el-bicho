@@ -114,7 +114,6 @@
   },
   "prompt": {
     "placeholder": "ask the bicho something...",
-    "transcribing": "transcribing…",
     "no_llm": "no llm",
     "editing": "editing the request · esc cancels"
   },
@@ -282,7 +281,6 @@
     "mic_send_yes": "yes"
   },
   "voice": {
-    "transcribing_msg": "transcribing… (Esc stops)",
     "desc": {
       "small": "fast, understands well",
       "medium": "slow, very good",

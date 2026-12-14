@@ -459,6 +459,9 @@ class App : public WindowHandler {
     }
     if (data_.mic == AppData::MicState::Transcribing) {
       data_.mic_ms = t_ms - stt_since_;
+      if (stt_)
+        for (ChatData& ch : data_.chats)
+          if (ch.uid == stt_->chat_uid && !ch.convo.msgs.empty() && ch.convo.msgs.back().busy) ch.convo.msgs.back().busy_ms = data_.mic_ms;
       window_invalidate();
     }
     if (dl_ && !dl_->done) {
@@ -519,6 +522,11 @@ class App : public WindowHandler {
   void click(int z) {
     // El menú ⋮ de un chat se cierra con cualquier clic que no sea en él (el ⋮ mismo lo abre y lo cierra).
     if (data_.chat_menu >= 0 && z != Z_CHAT_MENU && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) data_.chat_menu = -1;
+    if (z == Z_STT_CANCEL) {
+      cancel_stt();
+      window_invalidate();
+      return;
+    }
     if (z == Z_MIC) {
       mic_click();
       window_invalidate();
@@ -2581,11 +2589,11 @@ class App : public WindowHandler {
         ChatData& ch = data_.chats[state_.active_chat];
         Message m;
         m.kind = Message::User;
-        m.src = t("voice.transcribing_msg");
-        m.dim = true;
+        m.busy = true;
         ch.convo.add(m);
         ch.convo.scroll_to_bottom();
         j->chat_uid = ch.uid;
+        data_.stt_bubble = true;
       }
       j->thread.start([j] {
         j->ok = voice_transcribe(j->model, j->pcm, j->lang, &j->text, &j->err, &j->cancel);
@@ -2638,13 +2646,14 @@ class App : public WindowHandler {
   void finish_stt() {
     stt_->thread.join();
     std::unique_ptr<SttJob> j = std::move(stt_);
+    data_.stt_bubble = false;
     data_.mic = AppData::MicState::Off;
     // El globo "transcribiendo…" se va: lo dicho vuelve al campo o sale como un pedido.
     for (ChatData& ch : data_.chats) {
       if (ch.uid != j->chat_uid) continue;
       Conversation& c = ch.convo;
       for (int i = (int)c.msgs.size() - 1; i >= 0; --i)
-        if (c.msgs[i].kind == Message::User && c.msgs[i].dim) {
+        if (c.msgs[i].kind == Message::User && c.msgs[i].busy) {
           c.remove(i);
           break;
         }

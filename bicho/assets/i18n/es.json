@@ -114,7 +114,6 @@
   },
   "prompt": {
     "placeholder": "pedile algo al bicho...",
-    "transcribing": "transcribiendo…",
     "no_llm": "sin llm",
     "editing": "editando el pedido · esc cancela"
   },
@@ -282,7 +281,6 @@
     "mic_send_yes": "sí"
   },
   "voice": {
-    "transcribing_msg": "transcribiendo… (Esc corta)",
     "desc": {
       "small": "rápido, entiende bien el castellano",
       "medium": "lento, muy bueno",

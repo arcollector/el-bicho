@@ -623,7 +623,6 @@ struct Painter : Gui {
     bool busy = d.mic == AppData::MicState::Transcribing;
     TextEdit locked;
     locked.style = d.prompt.style;
-    locked.placeholder = t("prompt.transcribing");
     TextEdit& shown = busy ? locked : d.prompt;
     d.prompt.set_width(fw);
     locked.set_width(fw);
@@ -646,7 +645,10 @@ struct Painter : Gui {
     // El botón de mandar (w-9 h-9 rounded-xl, la flecha en on-primary).
     Rect send{box.right() - 1 - SM - (int)kSend, (int)std::round(cy - kSend / 2), (int)kSend, (int)kSend};
     bool send_hot = st.hover == Z_SEND;
-    if (busy) {  // cancelar (Esc): el recuadro gris, sin amarillo
+    if (busy && d.stt_bubble) {  // la ✕ está en el globo: mandar, apagado
+      cv.fill_round_rect(send, 12, th.accent, 0.3f);
+      icon_centered(ICON_ARROW_FORWARD, ui.icon_15_semibold, send, th.on_accent, 0.6f);
+    } else if (busy) {  // cancelar (Esc): el recuadro gris, sin amarillo
       cv.fill_round_rect(send, 12, th.bg);
       cv.stroke_round_rect(send, 12, send_hot ? th.text2 : th.line);
       icon_centered(ICON_CLOSE, ui.icon_14, send, send_hot ? th.text : th.text2);
@@ -654,7 +656,7 @@ struct Painter : Gui {
       cv.fill_round_rect(send, 12, th.accent, send_hot ? 0.9f : 1.0f);
       icon_centered(ICON_ARROW_FORWARD, ui.icon_15_semibold, send, th.on_accent);
     }
-    ui.add_zone(send, Z_SEND);
+    if (!(busy && d.stt_bubble)) ui.add_zone(send, Z_SEND);
 
     // El micrófono, en la punta izquierda (mismo tamaño que mandar, con borde): grabando, amarillo y con un fondo que late con la voz;
     // pasando a texto, tres puntitos amarillos que titilan uno detrás del otro.
@@ -665,6 +667,9 @@ struct Painter : Gui {
       cv.fill_round_rect(micr, 12, th.accent, 0.15f + 0.6f * std::min(1.0f, d.mic_level * 3));
       cv.stroke_round_rect(micr, 12, th.accent);
       icon_centered(ICON_MIC, ui.icon_15_semibold, micr, th.text);
+    } else if (busy && d.stt_bubble) {
+      cv.stroke_round_rect(micr, 12, th.line, 1.0f, 0.6f);
+      icon_centered(ICON_MIC, ui.icon_15_semibold, micr, th.text2, 0.5f);
     } else if (busy) {
       cv.fill_round_rect(micr, 12, th.bg);
       cv.stroke_round_rect(micr, 12, th.line);
@@ -679,7 +684,7 @@ struct Painter : Gui {
       cv.stroke_round_rect(micr, 12, mic_hot ? th.text2 : th.line);
       icon_centered(ICON_MIC, ui.icon_15_semibold, micr, mic_hot ? th.text : th.text2);
     }
-    ui.add_zone(micr, Z_MIC);
+    if (!busy) ui.add_zone(micr, Z_MIC);
 
     // La pastilla del modelo (borde, rounded-lg, px-2.5 py-1.5).
     Rect pill{send.x - SM - (int)pill_w, (int)std::round(cy - kPillH / 2), (int)pill_w, (int)kPillH};
