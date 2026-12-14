@@ -617,6 +617,22 @@ class App : public WindowHandler {
     } else if (z >= Z_PLAY && z <= Z_NEXT) {
       PlayerCmd cmd = z == Z_PLAY ? PlayerCmd::Play : z == Z_PAUSE ? PlayerCmd::Pause : z == Z_PREV ? PlayerCmd::Prev : PlayerCmd::Next;
       monitor_.command(cmd);
+    } else if (z >= Z_TRACK_PLAY) {
+      // El ▶ de un tema de una lista del chat: suena la lista desde ahí.
+      int msg = (z - Z_TRACK_PLAY) / 10000, i = (z - Z_TRACK_PLAY) % 10000;
+      Conversation* c = convo();
+      if (c && msg < (int)c->msgs.size() && i < (int)c->msgs[msg].play.size()) {
+        const std::vector<MsgTrack>& all = c->msgs[msg].play;
+        std::vector<MsgTrack> from(all.begin() + i, all.end());
+        std::string err;
+        if (!play_tracks(from, false, &err)) {
+          Message b;
+          b.kind = Message::Bicho;
+          b.src = player_error(err);
+          c->add(b);
+          c->scroll_to_bottom();
+        }
+      }
     } else if (z >= Z_MSG_ACT) {
       msg_action((z - Z_MSG_ACT) / FOOT_ACTIONS, (z - Z_MSG_ACT) % FOOT_ACTIONS);
     } else if (z >= Z_TRACK_MODES) {

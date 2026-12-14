@@ -29,6 +29,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Mientras se graba, la música baja a un quinto (si está sonando) y al cortar vuelve a como estaba. Si movés el volumen mientras grabás, queda el tuyo.
 - [x] Pasando a texto (mock `bicho/mockups/input_con_mic_enviando_audio_a_la_ia.html`): tres puntitos amarillos en el lugar del micrófono, el campo bloqueado con "transcribiendo…" (lo escrito vuelve al terminar), el modelo a media luz; en el chat, tu globo con los tres puntitos y la ✕, sin texto (se va al terminar; sin chat abierto, los puntitos y la ✕ quedan en el campo) y una ✕ gris en lugar de mandar; la ✕ o Esc matan bicho-whisper. `render-mock voice` lo dibuja.
 - [x] Pedidos por género o estilo ("dame grindcore"): el bicho elige al azar cada vez (ORDER BY RANDOM()) y mezcla bandas; por banda o disco, en orden. Antes ordenaba por banda y siempre salían Fatal y Fuck on the Beach primero.
+- [x] Cada tema de una lista del chat tiene su ▶ a la derecha: suena la lista desde ese tema (reemplaza la de Winamp).
 - [x] Arreglado: desde la voz (tag 91), App::data_dir() tapaba la de os/fs.h y el bicho buscaba bicho.ini y bicho.db en la carpeta actual. Al arrancar con Windows (carpeta actual: SysWOW64) abría vacío. Ahora se llama data_folder().
 - [x] Winamp: a veces no abría la .m3u8 y la agregaba como si fuera un tema ("1. bicho") y se tildaba. Ahora, después de mandarla, el bicho mira qué quedó: si es la lista misma, saca ese renglón y le pasa los temas uno por uno, antes de darle play.
 - [x] El modelo puede pasarle a play la consulta en vez de copiar los números de los temas: "dame todo el metal" bajó de 4 minutos a 40 segundos con Ultra.
@@ -78,7 +79,6 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 
 ## bicho: detalles viejos del plan
 
-- [ ] Clic en un tema de la lista de una respuesta → suena (cada tema como link `bicho:play/<id>`).
 - [ ] Cola de tareas de fondo (`jobs.cpp`) y el "…" en la conversación mientras el bicho piensa.
 - [ ] Probar los nombres de carpeta (`foldername.cpp`) con 100 nombres reales de la colección (hoy, con nombres inventados).
 

@@ -56,7 +56,11 @@ void demo_fill(AppData& d, const Ui& ui) {
                        "04 Nothing Left \xE2\x80\x94 As I Lay Dying 03:43",
                        "05 The Sound of Truth \xE2\x80\x94 As I Lay Dying 04:20"});
   // En el mock la hora es fija (en el programa es "hace 3 minutos"): va entera en meta, sin time.
-  t0.play = {{"D:\\Flac_Under\\As I Lay Dying\\01 94 Hours.flac", "As I Lay Dying - 94 Hours", 191}};
+  t0.play = {{"D:\\Flac_Under\\As I Lay Dying\\01 94 Hours.flac", "As I Lay Dying - 94 Hours", 191},
+             {"D:\\Flac_Under\\As I Lay Dying\\02 Confined.flac", "As I Lay Dying - Confined", 192},
+             {"D:\\Flac_Under\\As I Lay Dying\\03 Through Struggle.flac", "As I Lay Dying - Through Struggle", 238},
+             {"D:\\Flac_Under\\As I Lay Dying\\04 Nothing Left.flac", "As I Lay Dying - Nothing Left", 223},
+             {"D:\\Flac_Under\\As I Lay Dying\\05 The Sound of Truth.flac", "As I Lay Dying - The Sound of Truth", 260}};
   t0.meta = "ollama \xC2\xB7 qwen3 4B \xC2\xB7 23:41";
   t0.tokens = 824;
   t0.tokens_in = 15240;

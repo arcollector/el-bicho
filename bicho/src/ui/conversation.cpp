@@ -112,6 +112,7 @@ constexpr float kCardPad = 12;                    // la tarjeta de los temas: p-
 constexpr float kRowPadX = 8;                     // cada tema: px-2
 constexpr float kRowPitch = 26;                   // cada tema: 22 de alto (py-0.5 y el resaltado py-1) + gap 4
 constexpr float kRowBox = 22;
+constexpr float kRowPlay = 14 + 8;               // el ▶ de cada tema, a la derecha (más el gap)
 
 // Separación entre un mensaje y el siguiente (sacada del mock).
 float gap_between(const Message& a, const Message& b) {
@@ -183,7 +184,7 @@ void Conversation::layout(const Ui& ui, float width) {
           markup_append(m.rich, m.src, bicho);
           break;
         case Message::Tracks: {
-          float row_w = std::max(40.0f, body_w - 2 * (1 + kCardPad + kRowPadX));
+          float row_w = std::max(40.0f, body_w - 2 * (1 + kCardPad + kRowPadX) - kRowPlay);
           for (size_t k = 0; k < m.tracks.size(); ++k) {
             bool now = !now_.empty() && k < m.play.size() && m.play[k].path == now_;
             InkRole role = now ? InkRole::Accent : InkRole::Text2;
@@ -432,6 +433,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       cv.fill_round_rect(card, 12, th.sidebar);
       cv.stroke_round_rect(card, 12, th.line);
       int track = 0;
+      bool starts = true;  // este renglón empieza un tema (el anterior terminó en salto de línea)
       for (const RichLayout::Line& ln : m.lay.lines) {
         bool now = !now_.empty() && track < (int)m.play.size() && m.play[track].path == now_;
         if (now) {
@@ -440,6 +442,20 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
           cv.fill_round_rect(row, 0, 4, 4, 0, th.accent_bg);
           cv.fill_rect(Rect{row.x, row.y, 2, row.h}, th.accent);
         }
+        // El ▶: suena la lista desde ese tema.
+        if (track < (int)m.play.size() && starts) {
+          float ry = top + m.ty + ln.top + (ln.height - kRowBox) / 2;
+          int z = Z_TRACK_PLAY + 10000 * (int)k + track;
+          bool hot = hover_zone == z;
+          Rect pb{card.right() - 1 - (int)kCardPad - (int)kRowPadX - 14, (int)std::round(ry + (kRowBox - 14) / 2), 14, 14};
+          const Glyph& g = ui.icon_14.font->glyph(0xE037, ui.icon_14.size, 0);  // play_arrow
+          if (!g.bmp.empty())
+            cv.blend_mask(pb.x + (pb.w - g.w) / 2, pb.y + (pb.h - g.h) / 2, g.bmp.data(), g.w, g.h, g.w,
+                          hot || now ? th.accent : th.text2, hot || now ? 1.0f : 0.7f);
+          Rect hit = Rect{pb.x - 4, (int)std::round(ry), pb.w + 8, (int)kRowBox}.intersect(view);
+          if (hit.w > 0 && hit.h > 0 && k < 10000 && track < 10000) ui.add_zone(hit, z);
+        }
+        starts = ln.last > ln.first && m.lay.cps[ln.last - 1] == '\n';
         if (ln.last > ln.first && m.lay.cps[ln.last - 1] == '\n') ++track;
       }
     }
