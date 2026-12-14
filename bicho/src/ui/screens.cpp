@@ -618,8 +618,16 @@ struct Painter : Gui {
     // El micrófono va a la izquierda de todo; el campo, entre él y la pastilla del modelo.
     float fx = x + 1 + SM + kSend + SM;
     float fw = x + w - SM - kSend - SM - pill_w - SM - fx;
+    // Pasando a texto: el campo queda bloqueado, con "transcribiendo…" (lo escrito vuelve al terminar),
+    // el modelo apagado y la ✕ en lugar de mandar.
+    bool busy = d.mic == AppData::MicState::Transcribing;
+    TextEdit locked;
+    locked.style = d.prompt.style;
+    locked.placeholder = t("prompt.transcribing");
+    TextEdit& shown = busy ? locked : d.prompt;
     d.prompt.set_width(fw);
-    float ph = d.prompt.height();
+    locked.set_width(fw);
+    float ph = shown.height();
     float box_h = std::max(kSend, ph) + 2 * SM + 2;
     Rect box{(int)x, (int)std::round(m.bottom() - box_h), (int)w, (int)std::round(box_h)};
     cv.fill_round_rect(box, 16, th.raised);
@@ -632,17 +640,24 @@ struct Painter : Gui {
       text(ui.mono_sm, x + w - nw, box.y - XS - 16, note, th.accent);
     }
     float cy = box.y + box.h / 2.0f;
-    field(Z_PROMPT, fx, std::round(cy - ph / 2), fw);
+    if (busy) locked.draw(cv, fx, std::round(cy - ph / 2), th, false, false);
+    else field(Z_PROMPT, fx, std::round(cy - ph / 2), fw);
 
     // El botón de mandar (w-9 h-9 rounded-xl, la flecha en on-primary).
     Rect send{box.right() - 1 - SM - (int)kSend, (int)std::round(cy - kSend / 2), (int)kSend, (int)kSend};
     bool send_hot = st.hover == Z_SEND;
-    cv.fill_round_rect(send, 12, th.accent, send_hot ? 0.9f : 1.0f);
-    icon_centered(ICON_ARROW_FORWARD, ui.icon_15_semibold, send, th.on_accent);
+    if (busy) {  // cancelar (Esc): el recuadro gris, sin amarillo
+      cv.fill_round_rect(send, 12, th.bg);
+      cv.stroke_round_rect(send, 12, send_hot ? th.text2 : th.line);
+      icon_centered(ICON_CLOSE, ui.icon_14, send, send_hot ? th.text : th.text2);
+    } else {
+      cv.fill_round_rect(send, 12, th.accent, send_hot ? 0.9f : 1.0f);
+      icon_centered(ICON_ARROW_FORWARD, ui.icon_15_semibold, send, th.on_accent);
+    }
     ui.add_zone(send, Z_SEND);
 
     // El micrófono, en la punta izquierda (mismo tamaño que mandar, con borde): grabando, amarillo y con un fondo que late con la voz;
-    // pasando a texto, "…".
+    // pasando a texto, tres puntitos amarillos que titilan uno detrás del otro.
     Rect micr{box.x + 1 + SM, send.y, (int)kSend, (int)kSend};
     bool mic_hot = st.hover == Z_MIC;
     if (d.mic == AppData::MicState::Recording) {
@@ -650,23 +665,33 @@ struct Painter : Gui {
       cv.fill_round_rect(micr, 12, th.accent, 0.15f + 0.6f * std::min(1.0f, d.mic_level * 3));
       cv.stroke_round_rect(micr, 12, th.accent);
       icon_centered(ICON_MIC, ui.icon_15_semibold, micr, th.text);
+    } else if (busy) {
+      cv.fill_round_rect(micr, 12, th.bg);
+      cv.stroke_round_rect(micr, 12, th.line);
+      // animate-pulse (opacidad 1 → 0,5 → 1 en 2 s), corridos 150 ms; de 4 px, separados 4.
+      for (int i = 0; i < 3; ++i) {
+        double ph_ms = d.mic_ms - 150.0 * i;
+        float op = 0.75f + 0.25f * (float)std::cos(ph_ms / 2000.0 * 6.2831853);
+        Rect dot{micr.x + micr.w / 2 - 8 + 6 * i, micr.y + micr.h / 2 - 2, 4, 4};
+        cv.fill_round_rect(dot, 2, th.accent, op);
+      }
     } else {
       cv.stroke_round_rect(micr, 12, mic_hot ? th.text2 : th.line);
-      bool busy = d.mic == AppData::MicState::Transcribing;
-      icon_centered(busy ? ICON_MORE_HORIZ : ICON_MIC, ui.icon_15_semibold, micr, busy ? th.accent : mic_hot ? th.text : th.text2);
+      icon_centered(ICON_MIC, ui.icon_15_semibold, micr, mic_hot ? th.text : th.text2);
     }
     ui.add_zone(micr, Z_MIC);
 
     // La pastilla del modelo (borde, rounded-lg, px-2.5 py-1.5).
     Rect pill{send.x - SM - (int)pill_w, (int)std::round(cy - kPillH / 2), (int)pill_w, (int)kPillH};
-    bool hot = st.hover == Z_MODEL_PICK;
+    bool hot = st.hover == Z_MODEL_PICK && !busy;
     Color lc = mp.open || hot ? th.text : th.text2;
-    cv.stroke_round_rect(pill, 8, mp.open ? th.accent : th.line);
+    float pop = busy ? 0.5f : 1.0f;  // bloqueado: a media luz
+    cv.stroke_round_rect(pill, 8, mp.open ? th.accent : th.line, 1.0f, busy ? 0.6f : 1.0f);
     float ly = pill.y + (kPillH - 16) / 2.0f;
-    text(ui.mono_sm, pill.x + 10.0f, ly, label, mp.open ? th.accent : lc);
+    text(ui.mono_sm, pill.x + 10.0f, ly, label, mp.open ? th.accent : lc, pop);
     icon(mp.open ? ICON_EXPAND_LESS : ICON_EXPAND_MORE, ui.icon_12, pill.x + 10 + label_w + 6, ly + 2,
-         mp.open ? th.accent : lc);
-    ui.add_zone(pill, Z_MODEL_PICK);
+         mp.open ? th.accent : lc, pop);
+    if (!busy) ui.add_zone(pill, Z_MODEL_PICK);
 
     if (st.active_chat >= 0 && st.active_chat < (int)d.chats.size()) {
       Conversation& c = d.chats[st.active_chat].convo;

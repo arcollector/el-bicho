@@ -114,6 +114,7 @@
   },
   "prompt": {
     "placeholder": "ask the bicho something...",
+    "transcribing": "transcribing…",
     "no_llm": "no llm",
     "editing": "editing the request · esc cancels"
   },

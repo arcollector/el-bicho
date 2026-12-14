@@ -156,7 +156,7 @@ bool voice_download(const std::string& data_dir, const VoiceModel& m, std::atomi
 }
 
 bool voice_transcribe(const std::string& model_path, const std::vector<int16_t>& pcm, const std::string& lang, std::string* text,
-                      std::string* err) {
+                      std::string* err, const std::atomic<bool>* cancel) {
   std::string why;
   std::string helper = voice_helper(&why);
   if (helper.empty()) {
@@ -169,7 +169,7 @@ bool voice_transcribe(const std::string& model_path, const std::vector<int16_t>&
     return false;
   }
   std::string out;
-  bool ok = run_capture(helper, {model_path, wav, lang.empty() ? "auto" : lang}, out, 10 * 60 * 1000);
+  bool ok = run_capture(helper, {model_path, wav, lang.empty() ? "auto" : lang}, out, 10 * 60 * 1000, cancel);
   remove_file(wav);
   if (!ok) {
     if (err) *err = t("voice.failed", {{"error", trim(out)}});

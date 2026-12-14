@@ -114,6 +114,7 @@
   },
   "prompt": {
     "placeholder": "pedile algo al bicho...",
+    "transcribing": "transcribiendo…",
     "no_llm": "sin llm",
     "editing": "editando el pedido · esc cancela"
   },

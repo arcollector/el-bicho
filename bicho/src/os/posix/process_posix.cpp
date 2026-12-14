@@ -60,7 +60,8 @@ bool spawn_process(const std::string& exe, const std::vector<std::string>& args,
   return true;
 }
 
-bool run_capture(const std::string& exe, const std::vector<std::string>& args, std::string& out, int timeout_ms) {
+bool run_capture(const std::string& exe, const std::vector<std::string>& args, std::string& out, int timeout_ms,
+                 const std::atomic<bool>* cancel) {
   out.clear();
   int p[2];
   // O_CLOEXEC: que otro programa lanzado a la vez no se quede con la punta de escritura.
@@ -83,12 +84,12 @@ bool run_capture(const std::string& exe, const std::vector<std::string>& args, s
   char buf[4096];
   for (;;) {
     int left = (int)(end - now_ms());
-    if (left <= 0) {
+    if (left <= 0 || (cancel && *cancel)) {
       kill(pid, SIGKILL);
       break;
     }
     pollfd pf{p[0], POLLIN, 0};
-    if (poll(&pf, 1, left) <= 0) continue;
+    if (poll(&pf, 1, left < 100 ? left : 100) <= 0) continue;  // de a 100 ms, para ver `cancel`
     ssize_t n = read(p[0], buf, sizeof buf);
     if (n <= 0) break;
     out.append(buf, (size_t)n);

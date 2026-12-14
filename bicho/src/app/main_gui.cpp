@@ -263,6 +263,7 @@ class App : public WindowHandler {
   int timer_ms() const {
     if (drag_) return kAutoscrollMs;
     if (mic_.recording()) return kSpinMs;  // el nivel del micrófono
+    if (data_.mic == AppData::MicState::Transcribing) return kSpinMs;  // los tres puntitos
     if (dl_) return 250;  // el avance de la descarga de un modelo de voz
     if (data_.now.playing) return kSpinMs;
     return kBlinkMs;
@@ -456,6 +457,10 @@ class App : public WindowHandler {
       data_.mic_level = mic_.level();
       window_invalidate();
     }
+    if (data_.mic == AppData::MicState::Transcribing) {
+      data_.mic_ms = t_ms - stt_since_;
+      window_invalidate();
+    }
     if (dl_ && !dl_->done) {
       refresh_voice();
       window_invalidate();
@@ -526,6 +531,11 @@ class App : public WindowHandler {
     }
     if (z == Z_CHAT_MENU) return;
     if (z == Z_SEND) {
+      if (data_.mic == AppData::MicState::Transcribing) {  // la ✕
+        cancel_stt();
+        window_invalidate();
+        return;
+      }
       send_prompt();
       window_invalidate();
       return;
@@ -553,6 +563,7 @@ class App : public WindowHandler {
       return;
     }
     if (z == Z_MODEL_PICK) {
+      if (data_.mic == AppData::MicState::Transcribing) return;  // bloqueado mientras pasa a texto
       if (data_.models.open) close_model_menu();
       else open_model_menu();
       return;
@@ -822,6 +833,13 @@ class App : public WindowHandler {
   void key(const WinEvent& e) {
     bool ctrl = e.mods & KMOD_CTRL;
     wake_caret();
+    // Pasando a texto: Esc cancela, y el campo no se toca (está bloqueado).
+    if (data_.mic == AppData::MicState::Transcribing && state_.screen == Screen::Chat &&
+        (state_.focus == Z_PROMPT || state_.focus == Z_NONE || e.key == KEY_ESC)) {
+      if (e.key == KEY_ESC) cancel_stt();
+      window_invalidate();
+      return;
+    }
 
     // Menú de modelos abierto: flechas, Enter y Esc son de él; cualquier otra tecla lo cierra.
     if (data_.models.open) {
@@ -969,6 +987,9 @@ class App : public WindowHandler {
   }
 
   void input_char(uint32_t cp) {
+    if (data_.mic == AppData::MicState::Transcribing && state_.screen == Screen::Chat &&
+        (state_.focus == Z_PROMPT || state_.focus == Z_NONE))
+      return;  // el campo está bloqueado mientras pasa a texto
     if (data_.models.open) close_model_menu();
     if (state_.focus == Z_CONVO || (state_.focus == Z_NONE && state_.screen == Screen::Chat)) set_focus(Z_PROMPT);
     TextEdit* f = focused_field();
@@ -2547,6 +2568,8 @@ class App : public WindowHandler {
         return;
       }
       data_.mic = AppData::MicState::Transcribing;
+      stt_since_ = now_ms();
+      data_.mic_ms = 0;
       stt_.reset(new SttJob);
       SttJob* j = stt_.get();
       j->pcm.swap(pcm);
@@ -2554,7 +2577,7 @@ class App : public WindowHandler {
       j->lang = cfg_.voice_lang;
       j->send = send;
       j->thread.start([j] {
-        j->ok = voice_transcribe(j->model, j->pcm, j->lang, &j->text, &j->err);
+        j->ok = voice_transcribe(j->model, j->pcm, j->lang, &j->text, &j->err, &j->cancel);
         j->done = true;
         window_wake();
       });
@@ -2595,11 +2618,17 @@ class App : public WindowHandler {
     window_set_timer(timer_ms());
   }
 
+  // La ✕ o Esc: se corta bicho-whisper (finish_stt llega enseguida y no pega nada).
+  void cancel_stt() {
+    if (stt_) stt_->cancel = true;
+  }
+
   // Lo que se dijo va al campo del chat, donde está el cursor, para revisarlo antes de mandar.
   void finish_stt() {
     stt_->thread.join();
     std::unique_ptr<SttJob> j = std::move(stt_);
     data_.mic = AppData::MicState::Off;
+    if (j->cancel) return;
     if (!j->ok) {
       say(j->err);
     } else if (j->text.empty() || j->text == "[BLANK_AUDIO]") {
@@ -2752,11 +2781,13 @@ class App : public WindowHandler {
     std::vector<int16_t> pcm;
     std::string model, lang, text, err;
     bool ok = false;
+    std::atomic<bool> cancel{false};  // la ✕ o Esc: se mata bicho-whisper y no se pega nada
     bool send = false;  // con el botón del mouse y "mandar solo"
   };
   std::unique_ptr<SttJob> stt_;
   bool hot_recording_ = false;  // la grabación la empezó el botón del mouse (se corta al soltarlo)
   bool mic_held_ = false;       // ídem, pero con el micrófono del chat apretado (modo "mantener")
+  double stt_since_ = 0;        // cuándo empezó a pasar a texto
   int ducked_from_ = -1;        // el volumen de antes de grabar (-1: no se bajó)
   struct VoiceDownload {
     Thread thread;

@@ -3,6 +3,7 @@
 // <datos>/voice, y bicho-whisper (un programa aparte, ver voice/main.cpp) pasa el audio a texto.
 #include <atomic>
 #include <cstdint>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -29,4 +30,4 @@ bool voice_download(const std::string& data_dir, const VoiceModel& m, std::atomi
 // Audio grabado (mono, 16 kHz) → texto, tal cual lo devuelve whisper.
 // `lang`: "es", "en"... o "auto" (adivina el idioma, pero tarda unas cuatro veces más).
 bool voice_transcribe(const std::string& model_path, const std::vector<int16_t>& pcm, const std::string& lang, std::string* text,
-                      std::string* err);
+                      std::string* err, const std::atomic<bool>* cancel = nullptr);

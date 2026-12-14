@@ -55,7 +55,8 @@ bool spawn_process(const std::string& exe, const std::vector<std::string>& args,
   return true;
 }
 
-bool run_capture(const std::string& exe, const std::vector<std::string>& args, std::string& out, int timeout_ms) {
+bool run_capture(const std::string& exe, const std::vector<std::string>& args, std::string& out, int timeout_ms,
+                 const std::atomic<bool>* cancel) {
   out.clear();
   SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
   HANDLE rd = nullptr, wr = nullptr;
@@ -90,7 +91,7 @@ bool run_capture(const std::string& exe, const std::vector<std::string>& args, s
         out.append(buf, n);
       break;
     }
-    if ((int)(GetTickCount() - start) > timeout_ms) {
+    if ((int)(GetTickCount() - start) > timeout_ms || (cancel && *cancel)) {
       TerminateProcess(pi.hProcess, 1);
       break;
     }
