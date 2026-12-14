@@ -216,6 +216,7 @@ void Conversation::layout(const Ui& ui, float width) {
         m.tx = kIndent;
         m.ty = 0;
         m.text_h = m.h = m.lay.height;
+        if (m.busy) m.text_h = m.h = kAvatar;  // el bicho bailando, los puntitos y la ✕
         break;
       case Message::Tracks: {
         // Tarjeta con borde (p-3) y cada tema en un renglón de 22, separados por 4.
@@ -400,8 +401,11 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       // La carita del bicho en un círculo (bg-surface-container-high, p-1).
       float cx = x + kAvatar / 2, cy = top + kAvatar / 2;
       cv.fill_ring(cx, cy, 0, kAvatar / 2, th.raised);
-      if (!ui.avatar.empty())
-        cv.draw_image(ui.avatar, (int)std::round(cx - ui.avatar.w / 2.0f), (int)std::round(cy - ui.avatar.h / 2.0f));
+      const Image& face = m.busy && !ui.dance.empty()
+                              ? ui.dance[(size_t)(m.busy_ms * Ui::kDanceFps / 1000.0) % ui.dance.size()]
+                              : ui.avatar;
+      if (!face.empty())
+        cv.draw_image(face, (int)std::round(cx - face.w / 2.0f), (int)std::round(cy - face.h / 2.0f));
     }
     if (m.kind == Message::User) {
       // Tu mensaje: burbuja a la derecha, redondeada salvo la esquina de abajo a la derecha (rounded-br-sm).
@@ -426,6 +430,23 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
         Rect hit = xb.intersect(view);
         if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, Z_STT_CANCEL);
       }
+    } else if (m.kind == Message::Bicho && m.busy) {
+      // Pensando: los tres puntitos y la ✕, a la altura de la carita.
+      float cy = top + kAvatar / 2;
+      for (int i = 0; i < 3; ++i) {
+        float op = 0.75f + 0.25f * (float)std::cos((m.busy_ms - 150.0 * i) / 2000.0 * 6.2831853);
+        Rect dot{(int)std::round(x + m.tx) + 6 * i, (int)std::round(cy) - 2, 4, 4};
+        cv.fill_round_rect(dot, 2, th.accent, op);
+      }
+      Rect xb{(int)std::round(x + m.tx + kBusyDots + SM), (int)std::round(cy - kBusyX / 2), (int)kBusyX, (int)kBusyX};
+      bool hot = hover_zone == Z_BRAIN_CANCEL;
+      cv.fill_round_rect(xb, 8, th.bg);
+      cv.stroke_round_rect(xb, 8, hot ? th.text2 : th.line);
+      const Glyph& g = ui.icon_14.font->glyph(0xE5CD, ui.icon_14.size, 0);  // close
+      if (!g.bmp.empty())
+        cv.blend_mask(xb.x + (xb.w - g.w) / 2, xb.y + (xb.h - g.h) / 2, g.bmp.data(), g.w, g.h, g.w, hot ? th.text : th.text2, 1.0f);
+      Rect hit = xb.intersect(view);
+      if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, Z_BRAIN_CANCEL);
     } else if (m.kind == Message::Tracks) {
       // La tarjeta (rounded-lg, borde) y, detrás del tema que suena, el resaltado: fondo amarillo oscuro,
       // raya amarilla a la izquierda y redondeado a la derecha.

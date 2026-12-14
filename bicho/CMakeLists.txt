@@ -25,6 +25,7 @@ set(EMBED_FILES
   assets/gen/icons-600.ttf
   assets/gen/icons-700.ttf
   assets/gen/bicho-64.png
+  assets/gen/bicho-baila.png
   assets/cacert.pem
   assets/i18n/es.json
   assets/i18n/en.json

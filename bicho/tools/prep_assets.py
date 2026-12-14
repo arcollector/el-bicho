@@ -5,6 +5,7 @@
 - Logo: del PNG de 1024x1024 del mock sale bicho.ico (16/32/48, en BMP para que XP lo lea).
 """
 import os
+import sys
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 from fontTools import subset
@@ -107,6 +108,49 @@ def logo():
     print("bicho-64.png")
 
 
+def baila(frames_dir):
+    # El bicho bailando (mientras piensa), de bicho/mockups/loading.mp4. Los cuadros salen con ffmpeg
+    # (no está en la imagen de Docker): ffmpeg -i loading.mp4 -vf fps=12 cuadros/%03d.png; después
+    # python3 prep_assets.py baila cuadros
+    # El video tiene fondo blanco: se saca solo el blanco que toca los bordes (relleno desde afuera), así
+    # los brillos blancos de adentro quedan (el dibujo tiene un borde negro que los encierra).
+    from PIL import ImageDraw, ImageChops
+    files = sorted(f for f in os.listdir(frames_dir) if f.endswith(".png"))
+    frames = []
+    for f in files:
+        im = Image.open(os.path.join(frames_dir, f)).convert("RGB")
+        w, h = im.size
+        mark = im.copy()
+        key = (255, 0, 255)
+        for x, y in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)]:
+            if mark.getpixel((x, y)) != key and min(mark.getpixel((x, y))) > 200:
+                ImageDraw.floodfill(mark, (x, y), key, thresh=60)
+        bg = ImageChops.difference(mark, Image.new("RGB", mark.size, key)).convert("L").point(lambda v: 255 if v < 8 else 0)
+        alpha = ImageChops.invert(bg)
+        rgba = im.convert("RGBA")
+        rgba.putalpha(alpha)
+        frames.append(rgba)
+    # Un mismo recorte para todos los cuadros (cuadrado, con un margen chico, como el logo).
+    box = None
+    for fr in frames:
+        b = fr.getchannel("A").getbbox()
+        box = b if box is None else (min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3]))
+    l, t, r, b = box
+    side = int(max(r - l, b - t) * 1.04)
+    cx, cy = (l + r) // 2, (t + b) // 2
+    crop = (cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side)
+    # Una tira de cuadros de 64 (como bicho-64.png), en filas de 8. Achicado con el alfa premultiplicado:
+    # si no, el blanco de afuera deja un halo.
+    cols, size = 8, 64
+    rows = (len(frames) + cols - 1) // cols
+    sheet = Image.new("RGBA", (cols * size, rows * size), (0, 0, 0, 0))
+    for i, fr in enumerate(frames):
+        small = fr.crop(crop).convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
+        sheet.paste(small, ((i % cols) * size, (i // cols) * size))
+    sheet.save(os.path.join(OUT, "bicho-baila.png"), optimize=True)
+    print("bicho-baila.png", len(frames), "cuadros")
+
+
 def write_ico(img, path, sizes):
     # El .ico se arma a mano: el de Pillow (bitmap_format="bmp") no trae la máscara AND ni planes = 1, y
     # con un dibujo con fondo transparente el Explorador no lo muestra. Cada imagen: BITMAPINFOHEADER con
@@ -144,6 +188,9 @@ def write_ico(img, path, sizes):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "baila":
+        baila(sys.argv[2])
+        sys.exit(0)
     icons_font()
     nunito()
     logo()

@@ -274,6 +274,7 @@ class App : public WindowHandler {
     if (drag_) return kAutoscrollMs;
     if (mic_.recording()) return kSpinMs;  // el nivel del micrófono
     if (data_.mic == AppData::MicState::Transcribing) return kSpinMs;  // los tres puntitos
+    if (!jobs_.empty()) return 1000 / Ui::kDanceFps;  // el bicho bailando mientras piensa
     if (dl_) return 250;  // el avance de la descarga de un modelo de voz
     if (data_.now.playing) return kSpinMs;
     return kBlinkMs;
@@ -462,6 +463,14 @@ class App : public WindowHandler {
       data_.now.marquee_ms += dt;
       window_invalidate_rect(0, 0, canvas_.width(), Ui::bar_height());
     }
+    // Pensando: el bicho baila (cada mensaje "busy" lleva su tiempo).
+    if (!jobs_.empty()) {
+      double dt = std::min(t_ms - spin_at_, 500.0);
+      for (ChatData& ch : data_.chats)
+        for (Message& m : ch.convo.msgs)
+          if (m.kind == Message::Bicho && m.busy) m.busy_ms += dt;
+      window_invalidate();
+    }
     spin_at_ = t_ms;
     if (mic_.recording()) {
       data_.mic_level = mic_.level();
@@ -532,6 +541,11 @@ class App : public WindowHandler {
   void click(int z) {
     // El menú ⋮ de un chat se cierra con cualquier clic que no sea en él (el ⋮ mismo lo abre y lo cierra).
     if (data_.chat_menu >= 0 && z != Z_CHAT_MENU && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) data_.chat_menu = -1;
+    if (z == Z_BRAIN_CANCEL) {
+      if (BrainJob* j = active_job()) j->cancel = true;
+      window_invalidate();
+      return;
+    }
     if (z == Z_STT_CANCEL) {
       cancel_stt();
       window_invalidate();
@@ -1150,7 +1164,7 @@ class App : public WindowHandler {
     std::vector<LlmMsg> hist;
     for (const Message& m : c->msgs)
       if (m.kind == Message::User) hist.push_back({"user", m.src});
-      else if (m.kind == Message::Bicho && m.src != ::t("answer.thinking")) {
+      else if (m.kind == Message::Bicho && !m.busy) {
         for (const LlmMsg& st : brain_steps_parse(m.steps)) hist.push_back(st);
         hist.push_back({"assistant", without_player_line(m.src)});
       }
@@ -1167,7 +1181,7 @@ class App : public WindowHandler {
     c->add(u);
     Message think;
     think.kind = Message::Bicho;
-    think.src = ::t("answer.thinking");
+    think.busy = true;  // el bicho bailando, los puntitos y la ✕
     c->add(think);
     c->scroll_to_bottom();
     history_.push_back(t);
@@ -1213,7 +1227,7 @@ class App : public WindowHandler {
     if (chat) {
       Conversation& c = chat->convo;
       for (int i = (int)c.msgs.size() - 1; i >= 0; --i)
-        if (c.msgs[i].kind == Message::Bicho && c.msgs[i].src == t("answer.thinking")) {
+        if (c.msgs[i].kind == Message::Bicho && c.msgs[i].busy) {
           c.remove(i);
           break;
         }

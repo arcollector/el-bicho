@@ -45,6 +45,24 @@ bool Ui::init() {
 
   cover42 = image_placeholder_cover(42);
   if (const Asset* a = asset_find("bicho-64.png")) avatar = image_scale(image_decode(a->data, a->size), 32, 32);
+  // Una tira de cuadros de 64 en filas de 8 (prep_assets.py baila); los vacíos del final no van.
+  if (const Asset* a = asset_find("bicho-baila.png")) {
+    Image sheet = image_decode(a->data, a->size);
+    for (int cy = 0; cy + 64 <= sheet.h; cy += 64)
+      for (int cx = 0; cx + 64 <= sheet.w; cx += 64) {
+        Image cell;
+        cell.w = cell.h = 64;
+        cell.rgba.resize(64 * 64 * 4);
+        bool any = false;
+        for (int y = 0; y < 64; ++y)
+          for (int x = 0; x < 64 * 4; ++x) {
+            uint8_t v = sheet.rgba[((size_t)(cy + y) * sheet.w + cx) * 4 + x];
+            cell.rgba[(size_t)y * 64 * 4 + x] = v;
+            if (x % 4 == 3 && v) any = true;
+          }
+        if (any) dance.push_back(image_scale(cell, 32, 32));
+      }
+  }
   return true;
 }
 

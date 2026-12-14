@@ -37,6 +37,7 @@ enum ZoneId {
   Z_CHAT_MENU,     // el menú ⋮ de un chat (fondo: los clics no pasan a lo de abajo)
   Z_MIC,           // el micrófono, al lado de mandar: grabar / cortar
   Z_STT_CANCEL,    // la ✕ del globo mientras pasa a texto
+  Z_BRAIN_CANCEL,  // la ✕ al lado del bicho bailando: corta la respuesta
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -292,6 +293,8 @@ class Ui {
       icon_14_bold;      // "+" de "nuevo chat" (font-bold)
   Image cover42;  // tapa de mentira (demo y discos sin tapa)
   Image avatar;   // la carita del bicho al lado de las respuestas (32 px)
+  std::vector<Image> dance;  // el bicho bailando mientras piensa (32 px; kDanceFps cuadros por segundo)
+  static constexpr int kDanceFps = 12;
 
   // Usado por las pantallas mientras dibujan.
   void add_zone(const Rect& r, int id) { zones_.add(r, id); }

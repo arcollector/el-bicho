@@ -1,6 +1,6 @@
 // bicho-cli(.exe): herramientas de consola para desarrollar.
 //   bicho-cli --version
-//   bicho-cli render-mock chat[0-3]|selector|voice|scan|settings out.png [width height] [--lang en]
+//   bicho-cli render-mock chat[0-3]|selector|voice|thinking|scan|settings out.png [width height] [--lang en]
 #include <sqlite3.h>
 #include <zlib.h>
 
@@ -52,7 +52,7 @@ int usage() {
                "usage:\n"
                "  bicho-cli --version\n"
                "  bicho-cli voice get <model> | voice <file.wav> [model [lang]]   (speech to text)\n"
-               "  bicho-cli render-mock chat[0-3]|selector|voice|scan|settings out.png [width height] [--lang en]\n"
+               "  bicho-cli render-mock chat[0-3]|selector|voice|thinking|scan|settings out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
                "  bicho-cli bench         (300-message chat)\n"
@@ -1054,7 +1054,8 @@ int render_mock(int argc, char** argv) {
   std::string screen = argv[2];
   bool menu = screen == "selector";  // el chat con el menú de modelos abierto
   bool voice = screen == "voice";    // el chat pasando a texto lo que se dijo
-  if (menu || voice) {
+  bool thinking = screen == "thinking";  // el bicho bailando mientras piensa
+  if (menu || voice || thinking) {
     st.screen = Screen::Chat;
   } else if (screen.rfind("chat", 0) == 0) {
     st.screen = Screen::Chat;
@@ -1091,6 +1092,18 @@ int render_mock(int argc, char** argv) {
   data.mic_button = 1;  // los de fábrica: atrás, y se manda solo
   data.mic_send = 1;
   data.mic_hold = 1;
+  if (thinking && !data.chats.empty()) {
+    Message u;
+    u.kind = Message::User;
+    u.src = "dame grindcore!!!";
+    data.chats[0].convo.add(u);
+    Message m;
+    m.kind = Message::Bicho;
+    m.busy = true;
+    m.busy_ms = 400;
+    data.chats[0].convo.add(m);
+    data.chats[0].convo.scroll_to_bottom();
+  }
   if (voice) {
     data.mic = AppData::MicState::Transcribing;
     data.mic_ms = 400;

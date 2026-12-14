@@ -30,7 +30,8 @@ struct Message {
   double gen_ms = 0;                // cuánto tardó en generarlos: tokens / gen_ms = tok/s
   double total_ms = 0;              // cuánto tardó la respuesta entera, del Enter a la respuesta (0 = no se sabe)
   std::string steps;                // Bicho: las herramientas que usó y lo que devolvieron (JSON, brain_steps_json)
-  // User: el globo mientras pasa a texto lo que dijiste: tres puntitos y una ✕ (no se guarda).
+  // User: el globo mientras pasa a texto lo que dijiste. Bicho: mientras piensa (bailando). Tres puntitos
+  // y una ✕, sin texto (no se guarda).
   bool busy = false;
   double busy_ms = 0;               // cuánto hace (los puntitos titilan)
 
