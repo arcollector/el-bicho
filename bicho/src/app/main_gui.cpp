@@ -3077,7 +3077,7 @@ class App : public WindowHandler {
       unduck();
       data_.mic_level = 0;
       window_set_timer(timer_ms());
-      if (pcm.size() < 16000 / 3) {  // menos de un tercio de segundo: fue sin querer
+      if (pcm.size() < 16000) {  // menos de un segundo (16 kHz): fue sin querer, no se manda
         data_.mic = AppData::MicState::Off;
         return;
       }
