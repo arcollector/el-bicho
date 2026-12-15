@@ -29,6 +29,7 @@ constexpr float kSureScore = 0.85f;    // sin LLM, la búsqueda directa solo val
 const char* kTools = R"J([
 {"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre [the file tag], rel_path); albums(id, artist, album, year, genre [the file tag], label, source, format, nfo_text [the .nfo text that came with the files], track_count, rel_path [the folder]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about the band, may be empty. artists.genres is the genre of the collection: the band was labeled with it, or the user set it. The genre tags of songs and albums come with the files and are often generic (Death Metal on a grindcore band), so for a genre go by artists.genres first]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]; moments(id, path, pos_s, title, note, created) [moments of songs the user saved: the file, the second, what was playing, what the user said; created is a unix time]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
 {"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id>, album:<albums.id> (the whole album) or moment:<moments.id> (a saved moment: its song starts at that second)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
+{"type":"function","function":{"name":"show","description":"Show a list of songs on screen without playing it: the user plays it or queues it from there. For when the user asks to find, search or list songs instead of asking to hear them. Same items or query as play.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id>"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are listed in that order"}}}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
 {"type":"function","function":{"name":"save_moment","description":"Save the moment of what is playing now: the song and the second it is at. For when the user says this part is great, or wants to remember it.","parameters":{"type":"object","properties":{"note":{"type":"string","description":"What the user said about it, as they said it"}},"required":["note"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
@@ -39,6 +40,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 
 - When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
 - When the user asks for a genre, a style or a mood (not a band, an album or a song), choose the songs at random every time (ORDER BY RANDOM() in sql) and mix bands, so the same request does not always get the same songs. For a band or an album, keep their order.
+- When the user asks to find, search or list songs ("buscame", "mostrame", "qué tengo de"), show them with show; play is for when they want to hear them. Never say you made or put a list without calling play or show: what you don't send is not on screen.
 - When the user says yes to something you offered, the ids are in your earlier tool results: play them right away, without searching again.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
@@ -124,6 +126,7 @@ struct Tools {
   std::vector<int> playing;       // lo último que pidió poner
   int start_s = -1;               // el primero de `playing` arranca en ese segundo (un momento guardado)
   bool played = false;
+  bool show_only = false;          // lo último fue show: la lista no suena
   std::vector<std::string> used;  // herramientas usadas, en orden (para el modo)
   const std::atomic<bool>* cancel = nullptr;
 
@@ -131,6 +134,7 @@ struct Tools {
     if (std::find(used.begin(), used.end(), name) == used.end()) used.push_back(name);
     if (name == "sql") return sql(args["query"].str());
     if (name == "play") return play(args["items"], args["query"].str());
+    if (name == "show") return play(args["items"], args["query"].str(), true);
     if (name == "player") return player(args["command"].str());
     if (name == "save_moment") return save_moment(args["note"].str());
     if (name == "wikipedia") return wikipedia(args["query"].str(), args["lang"].str());
@@ -351,7 +355,8 @@ struct Tools {
     return out;
   }
 
-  std::string play(const Json& items, const std::string& query) {
+  // `only_show`: la lista va a la pantalla sin sonar (la herramienta show).
+  std::string play(const Json& items, const std::string& query, bool only_show = false) {
     std::vector<int> tracks;
     std::set<int> seen_t;
     std::set<std::string> seen_k;  // el mismo tema en dos carpetas (flac y mp3) suena una vez
@@ -410,8 +415,10 @@ struct Tools {
                          : bad.empty() ? std::string("no items") : "unknown item " + bad[0]) + ".";
     playing = tracks;
     played = true;
+    show_only = only_show;
     start_s = moment_t >= 0 && tracks[0] == moment_t ? moment_s : -1;
-    std::string out = "Now playing " + std::to_string(tracks.size()) + (tracks.size() == 1 ? " song" : " songs") + ":";
+    std::string out = (only_show ? "Shown on screen, not playing: " : "Now playing ") + std::to_string(tracks.size()) +
+                      (tracks.size() == 1 ? " song" : " songs") + ":";
     for (size_t i = 0; i < tracks.size() && i < 5; ++i) {
       const LibTrack& tr = lib.tracks[tracks[i]];
       out += (i ? "; " : " ") + track_artist(lib, tracks[i]) + kDash + (tr.title.empty() ? tr.rel_path : tr.title);
@@ -633,7 +640,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   else
     msgs.push_back({"user", req.text});
 
-  Tools run{lib, se, req, res, {}, -1, false, {}, cancel};
+  Tools run{lib, se, req, res, {}, -1, false, false, {}, cancel};
   LlmOptions o;
   o.tools = &tools;
   o.max_tokens = 6000;  // los que razonan gastan buena parte en eso
@@ -714,7 +721,8 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       res.log += "  " + c.name + "(" + one_line(c.args.dump(), 160) + ") \xE2\x86\x92 " + one_line(out, 300) + "\n";
       msgs.push_back(LlmMsg::tool_result(c, out));
       res.steps.push_back(msgs.back());
-      bool clean = (c.name == "play" && out.compare(0, 12, "Now playing ") == 0 &&
+      bool clean = (((c.name == "play" && out.compare(0, 12, "Now playing ") == 0) ||
+                     (c.name == "show" && out.compare(0, 6, "Shown ") == 0)) &&
                     out.find(". Not found: ") == std::string::npos && out.find(" were left out") == std::string::npos) ||
                    (c.name == "player" && out.compare(0, 7, "Unknown") != 0);
       if (!clean) final_now = false;
@@ -729,6 +737,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   if (run.played) {
     dj_fill(lib, run.playing, res.answer);
     res.answer.start_s = run.start_s;
+    res.answer.show_only = run.show_only;
   }
   res.mode = run.used.empty() ? "chat" : "";
   for (size_t i = 0; i < run.used.size(); ++i) res.mode += (i ? "+" : "") + run.used[i];

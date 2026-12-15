@@ -760,7 +760,7 @@ void selftest_scan() {
     }
     std::string tt = chat_title_from("dame grindcore!!!!!!!!!!!!!!!!!!!!");
     expect(tt == "dame grindcore!!!!!!!!!!!!!!!!!!!!", "chat title: the request as typed", tt);
-    expect(brain_tool_count() == 6, "the LLM tools parse (valid JSON)", std::to_string(brain_tool_count()));
+    expect(brain_tool_count() == 7, "the LLM tools parse (valid JSON)", std::to_string(brain_tool_count()));
 #ifndef _WIN32
     {
       // Arrancar con el sistema: el .desktop aparece y se va (en una carpeta de prueba, no la del usuario).

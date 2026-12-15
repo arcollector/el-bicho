@@ -1300,7 +1300,7 @@ class App : public WindowHandler {
     Message b;
     b.kind = Message::Bicho;
     b.src = a.text;
-    if (!a.play.empty()) {
+    if (!a.play.empty() && !a.show_only) {
       std::string err;
       if (play_tracks(a.play, enqueue, &err)) {
         if (!enqueue && a.start_s > 0) monitor_.seek_when_playing(a.play[0].path, a.start_s);
