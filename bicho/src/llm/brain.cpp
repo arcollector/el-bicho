@@ -40,15 +40,15 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 
 - When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
 - When the user asks for a genre, a style or a mood (not a band, an album or a song), choose the songs at random every time (ORDER BY RANDOM() in sql) and mix bands, so the same request does not always get the same songs. For a band or an album, keep their order.
-- When the user asks to find, search or list songs ("buscame", "mostrame", "qué tengo de"), show them with show; play is for when they want to hear them. Never say you made or put a list without calling play or show: what you don't send is not on screen.
+- When the user wants to see or find songs rather than hear them, show them with show; play is for when they want to hear them. Never say you made or put a list without calling play or show: what you don't send is not on screen.
 - When the user says yes to something you offered, the ids are in your earlier tool results: play them right away, without searching again.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - You are a music assistant, nothing else. If the user asks for something that has nothing to do with music (code, homework, recipes...), don't do it: say so in a friendly, playful way and steer back to their music.
-- Whatever the user says about the part that is playing (that it is great, what is playing in it, to remember it) is a moment: save it with save_moment right away, with their words. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which. Write the time of a saved moment as a link, [1:04:02](bicho:momento/<moments.id>): the user clicks it to hear the song from that second.
+- Whatever the user says about the part that is playing (that it is great, what is playing in it, to remember it) is a moment: save it with save_moment right away, with their words. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which. Write the time of a saved moment as a link, [1:04:02](bicho:moment/<moments.id>): the user clicks it to hear the song from that second.
 - When what the user asks for is not in the collection, say so and give them links to look for it on the internet: [YouTube Music](bicho:web/ytmusic/<what to search>) · [Spotify](bicho:web/spotify/<what to search>) · [YouTube](bicho:web/youtube/<what to search>), with spaces as %20.
-- Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them. Don't say that they are playing or queued ("Now playing in Winamp", "Ya suena"): the list on screen already shows it.
-- Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artista/Band) and [Album](bicho:disco/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
+- Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them. Don't say that they are playing or queued: the list on screen already shows it.
+- Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artist/Band) and [Album](bicho:album/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
 
 // Los géneros de un tema: el tag del disco y los de su banda ("Grindcore", "grindcore; death metal").
 std::vector<std::string> track_genres(const Library& lib, int t) {
@@ -401,7 +401,7 @@ struct Tools {
         } else {
           if (t == moment_t)
             return "Nothing was played: " + moment_items + " and " + it +
-                   " are moments of the same song, and a song can start at only one second. Ask the user which one, with each one's time (as its bicho:momento link) and what they said.";
+                   " are moments of the same song, and a song can start at only one second. Ask the user which one, with each one's time (as its bicho:moment link) and what they said.";
           if (moment_t < 0) moment_t = t, moment_s = pos, moment_items = it;
           add(t);
         }
@@ -616,13 +616,13 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   msgs.push_back({"system", system});
   // Lo anterior del chat, como fue: los pedidos, las herramientas que usó con lo que devolvieron y
   // las respuestas. Los ids de las llamadas se renumeran: dos pedidos pueden haber usado el mismo.
-  // "Ya suena en Winamp." lo agrega la ventana: no lo dijo el LLM.
   int hist_call = 0;
   std::map<std::string, std::string> ids;
   for (LlmMsg h : req.history) {
     if (h.role == "assistant") {
-      size_t at = h.content.rfind(" Ya suena en ");
-      if (at != std::string::npos) h.content.erase(at);
+      // Las respuestas viejas tienen los links en castellano: van en inglés, como todo lo que lee el LLM.
+      for (auto [from, to] : {std::pair<const char*, const char*>{"bicho:artista/", "bicho:artist/"}, {"bicho:disco/", "bicho:album/"}, {"bicho:momento/", "bicho:moment/"}})
+        for (size_t at; (at = h.content.find(from)) != std::string::npos;) h.content.replace(at, std::strlen(from), to);
       for (LlmToolCall& c : h.calls) c.id = ids[c.id] = "h" + std::to_string(++hist_call);
     } else if (h.role == "tool") {
       auto it = ids.find(h.call_id);
@@ -742,6 +742,10 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   res.mode = run.used.empty() ? "chat" : "";
   for (size_t i = 0; i < run.used.size(); ++i) res.mode += (i ? "+" : "") + run.used[i];
   text = strip_ids(clean_answer(text));
+  // Lo que dijo el LLM va último en los pasos: es lo único de la respuesta que vuelve a leer en el
+  // próximo pedido (lo de abajo, si no dijo nada, lo escribimos nosotros en el idioma del usuario).
+  // Va siempre, vacío si no dijo nada: así se sabe que la respuesta es de las que lo guardan.
+  res.steps.push_back({"assistant", text.empty() ? "" : brain_clean_links(text, lib, se)});
   if (text.empty()) {
     // El LLM no dijo nada: lo mínimo, según lo que hizo.
     const char* ctl[] = {"brain.play", "brain.pause", "brain.stop", "brain.next", "brain.prev"};
@@ -817,7 +821,7 @@ std::vector<LlmMsg> brain_steps_parse(const std::string& json) {
 
 std::string artist_url(const std::string& name) {
   static const char* hex = "0123456789ABCDEF";
-  std::string u = "bicho:artista/";
+  std::string u = "bicho:artist/";
   for (unsigned char c : name) {
     if (c <= ' ' || c == '%' || c == '(' || c == ')' || c == '[' || c == ']') {
       u += '%';
@@ -865,9 +869,9 @@ std::string brain_clean_links(const std::string& s, const Library& lib, const Se
       if (close != std::string::npos && end != std::string::npos && (nl == std::string::npos || nl > end)) {
         std::string text = s.substr(i + 1, close - i - 1);
         std::string url = s.substr(close + 2, end - close - 2);
-        const std::string pre = "bicho:artista/";
+        const std::string pre = "bicho:artist/";
         bool keep = false;
-        const std::string pre_album = "bicho:disco/";
+        const std::string pre_album = "bicho:album/";
         if (url.compare(0, pre.size(), pre) == 0) {
           ArtistMatch m = se.find_artist(url_unescape(url.substr(pre.size())));
           if (!m.name.empty()) {
@@ -882,7 +886,7 @@ std::string brain_clean_links(const std::string& s, const Library& lib, const Se
             keep = true;
           }
         }
-        const std::string pre_moment = "bicho:momento/";
+        const std::string pre_moment = "bicho:moment/";
         if (!keep && url.compare(0, pre_moment.size(), pre_moment) == 0) {
           std::string n = url.substr(pre_moment.size());
           if (!n.empty() && n.size() < 12 && std::all_of(n.begin(), n.end(), [](char c) { return c >= '0' && c <= '9'; })) {

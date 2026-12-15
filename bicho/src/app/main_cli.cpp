@@ -777,14 +777,14 @@ void selftest_scan() {
     }
 #endif
     std::string cl = brain_clean_links(
-        "Che, [As I Lay Dying](bicho:artista/as i lay dyin), [Slayer](bicho:artista/Slayer) y [x](https://malo.com)", lib, se);
-    expect(cl == "Che, [As I Lay Dying](bicho:artista/As%20I%20Lay%20Dying), Slayer y x", "LLM links: only artists in the index",
+        "Che, [As I Lay Dying](bicho:artist/as i lay dyin), [Slayer](bicho:artist/Slayer) y [x](https://malo.com)", lib, se);
+    expect(cl == "Che, [As I Lay Dying](bicho:artist/As%20I%20Lay%20Dying), Slayer y x", "LLM links: only artists in the index",
            cl);
-    std::string disco = "bicho:disco/" + std::to_string(lib.albums.empty() ? 0 : lib.albums[0].id);
-    cl = brain_clean_links("[Uno](" + disco + ") y [Otro](bicho:disco/999999) y [Raro](bicho:disco/12x)", lib, se);
+    std::string disco = "bicho:album/" + std::to_string(lib.albums.empty() ? 0 : lib.albums[0].id);
+    cl = brain_clean_links("[Uno](" + disco + ") y [Otro](bicho:album/999999) y [Raro](bicho:album/12x)", lib, se);
     expect(cl == "[Uno](" + disco + ") y Otro y Raro", "LLM links: only albums in the index", cl);
-    cl = brain_clean_links("[1:04:02](bicho:momento/7) y [1:13:55](bicho:momento/x)", lib, se);
-    expect(cl == "[1:04:02](bicho:momento/7) y 1:13:55", "LLM links: saved moments", cl);
+    cl = brain_clean_links("[1:04:02](bicho:moment/7) y [1:13:55](bicho:moment/x)", lib, se);
+    expect(cl == "[1:04:02](bicho:moment/7) y 1:13:55", "LLM links: saved moments", cl);
     // Lo que no está: links de búsqueda en YouTube Music, Spotify y YouTube, con el pedido tal cual.
     cl = brain_clean_links("[YT](bicho:web/youtube/Daft Punk) [S](bicho:web/spotify/Ti%C3%ABsto) [N](bicho:web/napster/x)", lib, se);
     expect(cl == "[YT](bicho:web/youtube/Daft%20Punk) [S](bicho:web/spotify/Ti\xC3\xABsto) N", "LLM links: web searches", cl);
@@ -975,7 +975,7 @@ int selftest() {
   bool found = false;
   for (float y = c1.msgs[1].y; y < c1.msgs[1].y + c1.msgs[1].h && !found; y += 3)
     for (float x = 0; x < 544 && !found; x += 3)
-      if (c1.link_at(x, y) == "bicho:abrir/D:\\Flac_Under\\Anathema") found = true;
+      if (c1.link_at(x, y) == "bicho:open/D:\\Flac_Under\\Anathema") found = true;
   expect(found, "convo clickable link");
 
   selftest_scan();

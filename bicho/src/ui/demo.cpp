@@ -85,7 +85,7 @@ void demo_fill(AppData& d, const Ui& ui) {
   c1.add(bicho("Tengo **3 discos** que andan: **Anathema** \xE2\x80\x94 `Alternative 4` (1998), "
                "**Novembers Doom** y {acento|October Tide}. El .nfo de Alternative 4 dice que es la edici\xC3\xB3n "
                "remasterizada; si quer\xC3\xA9s ver la ficha: https://www.metal-archives.com/bands/Anathema/39 "
-               "o abr\xC3\xAD [la carpeta](bicho:abrir/D:\\Flac_Under\\Anathema)."));
+               "o abr\xC3\xAD [la carpeta](bicho:open/D:\\Flac_Under\\Anathema)."));
   c1.add(tracks({"01 Shroud of Frost \xE2\x80\x94 Anathema 05:31", "02 Lost Control \xE2\x80\x94 Anathema 05:50",
                  "03 Rain Without End \xE2\x80\x94 October Tide 05:12"},
                 1));
@@ -99,7 +99,7 @@ void demo_fill(AppData& d, const Ui& ui) {
   Conversation& c2 = d.chats[2].convo;
   c2.add(user("\xC2\xBF" "De d\xC3\xB3nde son Icon of Evil?"));
   c2.add(bicho("{error|No pude hablar con el cerebro}: el servidor en `http://192.168.1.40:11434` no contest\xC3\xB3 "
-               "en 30 segundos. Fijate en [ajustes](bicho:ajustes) que la direcci\xC3\xB3n est\xC3\xA9 bien."));
+               "en 30 segundos. Fijate en [ajustes](bicho:settings) que la direcci\xC3\xB3n est\xC3\xA9 bien."));
 
   // 3: 300 mensajes, para medir que la selección y el scroll anden rápido en XP.
   d.chats[3].title = "grind sueco 2006";

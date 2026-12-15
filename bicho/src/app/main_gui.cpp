@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <map>
+#include <cstring>
 #include <string>
 
 #include "core/config.h"
@@ -815,18 +816,24 @@ class App : public WindowHandler {
   void open_link(const std::string& url) {
     if (url.rfind("bicho:", 0) == 0) {
       std::string what = url.substr(6);
-      if (what == "ajustes") {
+      // Los mensajes viejos guardados tienen los links en castellano (artista, disco...): valen los dos.
+      auto tail = [&](std::initializer_list<const char*> pres, std::string* rest) {
+        for (const char* p : pres) if (what.rfind(p, 0) == 0) { *rest = what.substr(std::strlen(p)); return true; }
+        return false;
+      };
+      std::string rest;
+      if (what == "settings" || what == "ajustes") {
         click(Z_SETTINGS);
-      } else if (what == "escanear") {
+      } else if (what == "scan" || what == "escanear") {
         click(Z_SCAN);
-      } else if (what.rfind("abrir/", 0) == 0) {
-        open_url(what.substr(6));  // carpeta: la abre el explorador de archivos
-      } else if (what.rfind("artista/", 0) == 0) {
-        open_band(url_unescape(what.substr(8)));
-      } else if (what.rfind("disco/", 0) == 0) {
-        open_album(std::atoll(what.c_str() + 6));
-      } else if (what.rfind("momento/", 0) == 0) {
-        play_moment(std::atoll(what.c_str() + 8));
+      } else if (tail({"open/", "abrir/"}, &rest)) {
+        open_url(rest);  // carpeta: la abre el explorador de archivos
+      } else if (tail({"artist/", "artista/"}, &rest)) {
+        open_band(url_unescape(rest));
+      } else if (tail({"album/", "disco/"}, &rest)) {
+        open_album(std::atoll(rest.c_str()));
+      } else if (tail({"moment/", "momento/"}, &rest)) {
+        play_moment(std::atoll(rest.c_str()));
       } else if (what.rfind("web/", 0) == 0) {
         // Buscar en YouTube Music, Spotify o YouTube lo que no está en la colección.
         size_t sl = what.find('/', 4);
@@ -1173,8 +1180,13 @@ class App : public WindowHandler {
     for (const Message& m : c->msgs)
       if (m.kind == Message::User) hist.push_back({"user", m.src});
       else if (m.kind == Message::Bicho && !m.busy) {
-        for (const LlmMsg& st : brain_steps_parse(m.steps)) hist.push_back(st);
-        hist.push_back({"assistant", without_player_line(m.src)});
+        // Solo lo que escribió el LLM: los avisos, errores y respuestas sin LLM los escribimos nosotros
+        // (en el idioma del usuario) y no van.
+        std::vector<LlmMsg> steps = brain_steps_parse(m.steps);
+        bool said = !steps.empty() && steps.back().role == "assistant" && steps.back().calls.empty();
+        for (const LlmMsg& st : steps)
+          if (!st.content.empty() || !st.calls.empty() || st.role == "tool") hist.push_back(st);
+        if (!said && from_llm_before_steps(m)) hist.push_back({"assistant", without_player_line(m.src)});
       }
     // Los últimos 3 pedidos con lo que se contestó.
     size_t from = hist.size();
@@ -1279,15 +1291,41 @@ class App : public WindowHandler {
     window_invalidate();
   }
 
+  // Las respuestas guardadas antes de que los pasos terminaran con lo que dijo el LLM: era del LLM si
+  // tiene modelo (meta) y no es del panel ni de la búsqueda directa.
+  bool from_llm_before_steps(const Message& m) {
+    if (m.meta.empty() || m.meta == "panel") return false;
+    std::string cur = i18n_lang();
+    bool direct = false;
+    for (const Language& l : i18n_languages()) {
+      i18n_set(l.code);
+      direct = direct || m.meta == ::t("foot.direct_search");
+    }
+    i18n_set(cur);
+    return !direct;
+  }
+
   // "Ya suena en Winamp." la agrega el bicho: al LLM no se le manda en el historial (si no, la copia).
   static bool ends_with(const std::string& s, const std::string& end) {
     return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
   }
 
+  // En todos los idiomas que hay (los mensajes viejos pueden estar en otro), sacada de las traducciones.
   std::string without_player_line(std::string s) {
-    for (const char* k : {"answer.playing_in", "answer.queued_in"}) {
-      std::string line = " " + ::t(k, {{"player", monitor_.player_name()}});
-      while (ends_with(s, line)) s.erase(s.size() - line.size());
+    std::string cur = i18n_lang(), player = monitor_.player_name();
+    std::vector<std::string> lines;
+    for (const Language& l : i18n_languages()) {
+      i18n_set(l.code);
+      for (const char* k : {"answer.playing_in", "answer.queued_in"}) lines.push_back(" " + ::t(k, {{"player", player}}));
+    }
+    i18n_set(cur);
+    for (bool cut = true; cut;) {
+      cut = false;
+      for (const std::string& line : lines)
+        if (ends_with(s, line)) {
+          s.erase(s.size() - line.size());
+          cut = true;
+        }
     }
     return s;
   }
@@ -1335,7 +1373,7 @@ class App : public WindowHandler {
     }
   }
 
-  // Clic en [Artista](bicho:artista/...): suena todo lo de ese artista, sin LLM.
+  // Clic en [Artista](bicho:artist/...): suena todo lo de ese artista, sin LLM.
   void play_artist(const std::string& name) {
     Conversation* c = convo();
     if (!c || active_job()) return;
@@ -1653,7 +1691,7 @@ class App : public WindowHandler {
       return;
     } else if (z == Z_ALBUM_PLAY || z == Z_ALBUM_QUEUE) {
       play_from_panel(lib_.albums[ai].tracks, a.artist + " \xE2\x80\x94 " + a.title,
-                      t("panel.album_by", {{"album", "[" + md_escape(a.title) + "](bicho:disco/" + std::to_string(a.id) + ")"}, {"artist", md_escape(a.artist)}}),
+                      t("panel.album_by", {{"album", "[" + md_escape(a.title) + "](bicho:album/" + std::to_string(a.id) + ")"}, {"artist", md_escape(a.artist)}}),
                       z == Z_ALBUM_QUEUE);
     } else if (z == Z_ALBUM_FOLDER) {
       open_url(lib_.album_dir(ai));
@@ -1668,7 +1706,7 @@ class App : public WindowHandler {
       if (i < all.size()) {
         std::vector<int> from(all.begin() + i, all.end());
         play_from_panel(from, a.artist + " \xE2\x80\x94 " + a.title,
-                        t("panel.album_from", {{"album", "[" + md_escape(a.title) + "](bicho:disco/" + std::to_string(a.id) + ")"},
+                        t("panel.album_from", {{"album", "[" + md_escape(a.title) + "](bicho:album/" + std::to_string(a.id) + ")"},
                                                   {"track", md_escape(a.tracks[i].title)}}));
       }
     }
