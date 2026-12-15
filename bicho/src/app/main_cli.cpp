@@ -32,6 +32,7 @@
 #include "scan/search.h"
 #include "scan/tags.h"
 #include "play/dj.h"
+#include "play/jellyfin.h"
 #include "play/player.h"
 #include "llm/brain.h"
 #include "llm/chats.h"
@@ -52,6 +53,8 @@ int usage() {
                "usage:\n"
                "  bicho-cli --version\n"
                "  bicho-cli voice get <model> | voice <file.wav> [model [lang]]   (speech to text)\n"
+               "  bicho-cli jellyfin <url> info | search <text> | play <session> <text> | cmd <session> <Pause|Unpause|NextTrack|...> | volume <session> <0-100>\n"
+               "      (user and password in JELLYFIN_USER / JELLYFIN_PASS)\n"
                "  bicho-cli render-mock chat[0-3]|selector|voice|thinking|widget|widget-v|scan|settings out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
@@ -1658,6 +1661,99 @@ int cmd_gen_sample(const std::vector<std::string>& args) {
 
 // bicho-cli voice get <model>: baja un modelo de voz a texto (como el "bajar" de ajustes).
 // bicho-cli voice <file.wav> [model]: lo pasa a texto con bicho-whisper (WAV de 16 bits, mono, 16 kHz).
+// Prueba de Jellyfin (usuario y contraseña en JELLYFIN_USER / JELLYFIN_PASS):
+//   bicho-cli jellyfin <url> info                      el server, cuántos temas y los reproductores conectados
+//   bicho-cli jellyfin <url> search <texto>            temas que coinciden
+//   bicho-cli jellyfin <url> play <sesión> <texto>     toca en ese reproductor los temas que coinciden
+//   bicho-cli jellyfin <url> cmd <sesión> <comando>    Pause, Unpause, NextTrack, PreviousTrack, Stop
+//   bicho-cli jellyfin <url> volume <sesión> <0-100>
+int cmd_jellyfin(const std::vector<std::string>& args) {
+  if (args.size() < 4) return usage();
+  const char* user = std::getenv("JELLYFIN_USER");
+  const char* pass = std::getenv("JELLYFIN_PASS");
+  const char* key = std::getenv("JELLYFIN_API_KEY");
+  if ((!user || !pass) && !key) {
+    std::fprintf(stderr, "set JELLYFIN_USER and JELLYFIN_PASS, or JELLYFIN_API_KEY\n");
+    return 1;
+  }
+  Jellyfin jf;
+  std::string err;
+  if (!(user && pass ? jf.login(args[2], user, pass, &err) : jf.use_key(args[2], key, &err))) {
+    std::fprintf(stderr, "login failed: %s\n", err.c_str());
+    return 1;
+  }
+  std::printf("%s: logged in\n", jf.server_name.c_str());
+  auto ticks = [](int64_t t) {
+    int s = (int)(t / 10000000);
+    char b[16];
+    std::snprintf(b, sizeof b, "%d:%02d", s / 60, s % 60);
+    return std::string(b);
+  };
+  const std::string& what = args[3];
+  if (what == "info") {
+    int songs = 0, albums = 0, artists = 0;
+    if (jf.counts(&songs, &albums, &artists, &err)) std::printf("%d songs, %d albums, %d artists\n", songs, albums, artists);
+    else std::printf("counts: %s\n", err.c_str());
+    std::vector<JfSession> ss;
+    if (!jf.sessions(&ss, &err)) {
+      std::fprintf(stderr, "sessions: %s\n", err.c_str());
+      return 1;
+    }
+    for (const JfSession& s : ss) {
+      std::printf("session %s  %s on %s (%s)%s\n", s.id.c_str(), s.client.c_str(), s.device.c_str(), s.user.c_str(),
+                  s.remote ? "  [remote control]" : "");
+      if (s.has_item)
+        std::printf("    %s %s - %s [%s / %s] vol %d\n    %s\n", s.paused ? "paused" : "playing", s.now.artist.c_str(),
+                    s.now.name.c_str(), ticks(s.pos_ticks).c_str(), ticks(s.now.ticks).c_str(), s.volume,
+                    s.now.path.c_str());
+    }
+    return 0;
+  }
+  if (what == "search" && args.size() >= 5) {
+    std::vector<JfItem> items;
+    if (!jf.search(args[4], 20, &items, &err)) {
+      std::fprintf(stderr, "search: %s\n", err.c_str());
+      return 1;
+    }
+    for (const JfItem& it : items)
+      std::printf("%s  %s - %s (%s) %s\n    %s\n", it.id.c_str(), it.artist.c_str(), it.name.c_str(), it.album.c_str(),
+                  ticks(it.ticks).c_str(), it.path.c_str());
+    return 0;
+  }
+  if (what == "play" && args.size() >= 6) {
+    std::vector<JfItem> items;
+    if (!jf.search(args[5], 50, &items, &err)) {
+      std::fprintf(stderr, "search: %s\n", err.c_str());
+      return 1;
+    }
+    std::vector<std::string> ids;
+    for (const JfItem& it : items) ids.push_back(it.id);
+    if (ids.empty() || !jf.play(args[4], ids, "PlayNow", &err)) {
+      std::fprintf(stderr, "play: %s\n", ids.empty() ? "nothing found" : err.c_str());
+      return 1;
+    }
+    std::printf("sent %zu songs\n", ids.size());
+    return 0;
+  }
+  if (what == "cmd" && args.size() >= 6) {
+    if (!jf.command(args[4], args[5], &err)) {
+      std::fprintf(stderr, "cmd: %s\n", err.c_str());
+      return 1;
+    }
+    std::printf("ok\n");
+    return 0;
+  }
+  if (what == "volume" && args.size() >= 6) {
+    if (!jf.set_volume(args[4], std::atoi(args[5].c_str()), &err)) {
+      std::fprintf(stderr, "volume: %s\n", err.c_str());
+      return 1;
+    }
+    std::printf("ok\n");
+    return 0;
+  }
+  return usage();
+}
+
 int cmd_voice(const std::vector<std::string>& args) {
   if (args.size() < 3) return usage();
   std::string dir = data_dir();
@@ -1750,5 +1846,6 @@ int main(int argc, char** argv) {
   if (args[1] == "fix") return cmd_fix(args);
   if (args[1] == "control") return cmd_control(args);
   if (args[1] == "voice") return cmd_voice(args);
+  if (args[1] == "jellyfin") return cmd_jellyfin(args);
   return usage();
 }

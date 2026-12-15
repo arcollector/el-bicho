@@ -195,11 +195,12 @@ add_library(bicho_play STATIC
   src/play/audacious.cpp
   src/play/monitor.cpp
   src/play/dj.cpp
+  src/play/jellyfin.cpp
 )
 if(WIN32)
   target_sources(bicho_play PRIVATE src/play/winamp_win32.cpp)
 endif()
-target_link_libraries(bicho_play PUBLIC bicho_scan)
+target_link_libraries(bicho_play PUBLIC bicho_scan bicho_net)
 
 # --- El cerebro: cliente de LLM, pedido → lista, y chats guardados ----------------
 add_library(bicho_llm STATIC
