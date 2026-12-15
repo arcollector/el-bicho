@@ -60,7 +60,7 @@ void Gui::icon(uint32_t cp, const TextStyle& s, float x, float y, Color c, float
 }
 
 float Gui::modes(const TextStyle& s, float x, float baseline, const std::vector<std::string>& items, int active,
-                 bool align_right, int zone_base) {
+                 bool align_right, int zone_base, uint32_t off) {
   constexpr float kGap = 16;
   float slash = text_width(s, "/");
   std::vector<float> w;
@@ -72,14 +72,15 @@ float Gui::modes(const TextStyle& s, float x, float baseline, const std::vector<
   float cx = align_right ? x - total : x;
   Ink line{th.line, 1.0f, th.text_lut};
   for (size_t i = 0; i < items.size(); ++i) {
-    bool on = (int)i == active;
-    bool hot = hover == zone_base + (int)i;
+    bool dim = i < 32 && (off >> i & 1);
+    bool on = (int)i == active && !dim;
+    bool hot = hover == zone_base + (int)i && !dim;
     Color c = on ? th.accent : hot ? th.text : th.text2;
-    draw_text(cv, s, cx, baseline, items[i], Ink{c, 1.0f, th.text_lut});
+    draw_text(cv, s, cx, baseline, items[i], Ink{c, dim ? 0.4f : 1.0f, th.text_lut});
     // Subrayado 4 px debajo de la línea base, de 1 px.
     if (on) cv.fill_rect(Rect{(int)std::round(cx), (int)baseline + 4, (int)std::round(w[i]), 1}, th.accent);
     // La zona: el alto de la línea más un poco, para que sea fácil de clickear.
-    zones.add(Rect{(int)std::floor(cx) - 2, (int)baseline - 13, (int)std::ceil(w[i]) + 4, 20}, zone_base + (int)i);
+    if (!dim) zones.add(Rect{(int)std::floor(cx) - 2, (int)baseline - 13, (int)std::ceil(w[i]) + 4, 20}, zone_base + (int)i);
     cx += w[i];
     if (i + 1 < items.size()) {
       cx += kGap;

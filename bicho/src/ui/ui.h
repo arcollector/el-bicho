@@ -36,6 +36,7 @@ enum ZoneId {
   Z_TAG_GO,        // el botón "etiquetar" en la sección de las bandas: las que faltan, ya
   Z_TAG_MODEL,     // la pastilla del modelo para etiquetar (abre el mismo menú que el del chat)
   Z_ND_SCAN,       // "✓ escaneado ⟳" a la derecha de navidrome: bajar el catálogo
+  Z_ND_OFF,        // "desconectar" debajo de navidrome en ajustes: se va con sus discos
   Z_SEND,          // el botón amarillo de mandar, al lado del campo del chat
   Z_CHAT_MENU,     // el menú ⋮ de un chat (fondo: los clics no pasan a lo de abajo)
   Z_MIC,           // el micrófono, al lado de mandar: grabar / cortar
@@ -269,6 +270,7 @@ struct AppData {
   int voice_lang = 0;   // en qué idioma se habla: 0 = automático (más lento), i = i18n_languages()[i - 1]
   int mic_button = 0;   // el botón del mouse para hablar: 0 ninguno, 1 atrás, 2 adelante, 3 ruedita
   int voice_engine = 0;  // 0: whisper en esta máquina, 1: Google (Gemini)
+  bool voice_google_ok = true;  // hay api key de google (si no, "google" va grisado)
   int mic_send = 0;     // 1: lo dicho con ese botón se manda solo
   int mic_hold = 0;     // 1: el micrófono del chat graba mientras está apretado; 0: un clic graba, otro corta
   // El widget del escritorio.

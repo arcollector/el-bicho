@@ -131,6 +131,7 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   field(d.deepseek_add, ui.mono_sm, "");
   field(d.google_key, ui.mono_sm, "");
   d.google_key.placeholder = "AQ....";
+  d.voice_google_ok = false;  // sin api key de google: "google" grisado en voz a texto
   field(d.google_add, ui.mono_sm, "");
   field(d.openai_key, ui.mono_sm, "");
   d.openai_key.placeholder = "sk-...";

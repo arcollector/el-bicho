@@ -32,8 +32,8 @@ struct Painter : Gui {
   AppData& d;
 
   float modes(float x, float baseline, const std::vector<std::string>& items, int active, bool align_right,
-              int group) {
-    return Gui::modes(ui.mono_sm, x, baseline, items, active, align_right, Z_MODES + 10 * group);
+              int group, uint32_t off = 0) {
+    return Gui::modes(ui.mono_sm, x, baseline, items, active, align_right, Z_MODES + 10 * group, off);
   }
 
   // Campo editable en (x, top) de ancho w. Agrega su zona.
@@ -1435,6 +1435,15 @@ struct Painter : Gui {
       row(bx, t("settings.url"), Z_FIELD_NDURL);
       y += 2 * XS;
       row(bx, t("settings.key"), Z_FIELD_NDKEY);
+      // "desconectar": saca la url, la clave y sus discos del índice (pregunta antes, arriba).
+      if (!d.navidrome_status.empty() || !d.navidrome_url.text().empty()) {
+        y += 2 * XS;
+        std::string s = t("settings.nd_disconnect");
+        float lw = text_width(ui.mono_sm, s);
+        text(ui.mono_sm, bx, y, s, st.hover == Z_ND_OFF ? th.text : th.text2);
+        ui.add_zone(Rect{(int)bx - 2, (int)y - 2, (int)lw + 4, 20}, Z_ND_OFF);
+        y += 16;
+      }
       vline((int)x, (int)ntop, (int)(y - ntop), th.line);
     }
     divider();
@@ -1468,13 +1477,21 @@ struct Painter : Gui {
     header(t("settings.voice"), vlangs, d.voice_lang, MG_VOICE_LANG, SS_VOICE);
     y += MD;
     // El botón del mouse para hablar (mantener apretado, desde cualquier programa) y si se manda solo.
-    auto option = [&](const std::string& label, const std::vector<std::string>& opts, int active, int group) {
+    auto option = [&](const std::string& label, const std::vector<std::string>& opts, int active, int group, uint32_t off = 0) {
       float bl = std::round(baseline_for(ui.mono_sm, y));
       draw_text(cv, ui.mono_sm, x, bl, label, ink(th.text2));
-      modes(x + w, bl, opts, active, true, group);
+      modes(x + w, bl, opts, active, true, group, off);
       y += 16;
     };
-    option(t("settings.voice_engine"), {t("settings.voice_local"), t("settings.voice_google")}, d.voice_engine, MG_VOICE_ENGINE);
+    // Google, grisado si no hay api key de google (y abajo, qué falta).
+    option(t("settings.voice_engine"), {t("settings.voice_local"), t("settings.voice_google")}, d.voice_engine,
+           MG_VOICE_ENGINE, d.voice_google_ok ? 0 : 2);
+    if (!d.voice_google_ok) {
+      y += XS;
+      std::string s = t("settings.voice_google_key");
+      text(ui.mono_sm, x + w - text_width(ui.mono_sm, s), y, s, th.text2);
+      y += 16;
+    }
     y += SM;
     option(t("settings.mic_hold"), {t("settings.mic_hold_click"), t("settings.mic_hold_hold")}, d.mic_hold, MG_MIC_HOLD);
     y += SM;

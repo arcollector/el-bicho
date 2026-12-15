@@ -828,6 +828,11 @@ class App : public WindowHandler {
     } else if (z == Z_ND_CHECK) {
       remote_error_.clear();
       start_nd_check();
+    } else if (z == Z_ND_OFF) {
+      // Se pregunta en la línea del título de la sección, como al sacar una carpeta.
+      pending_remove_.clear();
+      nd_off_ = true;
+      data_.roots_confirm = t("settings.nd_disconnect_ask");
     } else if (z == Z_SCAN_GO) {
       start_scan();
     } else if (z == Z_ND_SCAN) {
@@ -2447,6 +2452,7 @@ class App : public WindowHandler {
       if (changed) {
         save_config();
         start_llm_check();
+        refresh_voice();  // con o sin la de google, "google" se puede elegir o va grisado
       }
       return;
     }
@@ -2541,6 +2547,12 @@ class App : public WindowHandler {
     if (yes && scanner_.busy()) {
       data_.settings_err[SS_ROOTS] = t("settings.wait_scan");
       yes = false;
+    }
+    if (nd_off_) {
+      nd_off_ = false;
+      if (yes) disconnect_navidrome();
+      window_invalidate();
+      return;
     }
     if (yes) {
       Db db;
@@ -2692,6 +2704,27 @@ class App : public WindowHandler {
   }
 
   // "✓ conectado ⟳" de navidrome: solo si contesta y acepta la clave (no baja nada).
+  // "desconectar" navidrome: sus discos salen del índice y se borran la url y la clave.
+  void disconnect_navidrome() {
+    Db db;
+    if (db.open(db_path_) && !cfg_.navidrome_url.empty()) {
+      db.remove_root(remote_root(cfg_.navidrome_url));
+      db.set_meta("subsonic_scan:" + cfg_.navidrome_url, "");  // si se vuelve a conectar, se baja todo
+    }
+    remote_set_key(cfg_.navidrome_url, "");
+    cfg_.navidrome_url.clear();
+    cfg_.navidrome_key.clear();
+    data_.navidrome_url.set_text("");
+    data_.navidrome_key.set_text("");
+    save_config();
+    nd_ok_ = false;
+    nd_err_.clear();
+    remote_error_.clear();
+    load_library();
+    show_index_stats();
+    navidrome_status();
+  }
+
   void navidrome_status() {
     scan_sources();
     data_.navidrome = Probe::None;
@@ -2950,6 +2983,12 @@ class App : public WindowHandler {
       if (i18n_languages()[i].code == cfg_.voice_lang) data_.voice_lang = (int)i + 1;
     data_.mic_button = cfg_.voice_button == "back" ? 1 : cfg_.voice_button == "forward" ? 2 : cfg_.voice_button == "middle" ? 3 : 0;
     data_.mic_send = cfg_.voice_send ? 1 : 0;
+    // Sin api key de google no se puede elegir google; si estaba elegido, vuelve a whisper.
+    data_.voice_google_ok = !cfg_.google_key.empty();
+    if (!data_.voice_google_ok && cfg_.voice_engine == "google") {
+      cfg_.voice_engine = "local";
+      cfg_.save();
+    }
     data_.voice_engine = cfg_.voice_engine == "google" ? 1 : 0;
     data_.mic_hold = cfg_.voice_hold ? 1 : 0;
     data_.voice.clear();
@@ -3399,6 +3438,7 @@ class App : public WindowHandler {
   std::string remote_error_;      // lo que dijo el servidor la última vez, si falló
   std::unique_ptr<NdCheck> nd_check_;
   bool nd_check_again_ = false;
+  bool nd_off_ = false;           // la pregunta de arriba es por "desconectar" navidrome
   bool nd_ok_ = false;            // la última prueba: contestó y aceptó la clave
   std::string nd_err_;
 

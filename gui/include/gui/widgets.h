@@ -60,9 +60,10 @@ struct Gui {
   void icon(uint32_t cp, const TextStyle& s, float x, float y, Color c, float op = 1.0f);
 
   // Opciones "a / b / c": la elegida en acento y subrayada. Si `align_right`, `x` es el borde derecho.
-  // Cada opción deja la zona zone_base + i. Devuelve el ancho total.
+  // Cada opción deja la zona zone_base + i. Devuelve el ancho total. Las de `off` (bit i = opción i)
+  // van grisadas y sin zona: no se pueden elegir.
   float modes(const TextStyle& s, float x, float baseline, const std::vector<std::string>& items, int active,
-              bool align_right, int zone_base);
+              bool align_right, int zone_base, uint32_t off = 0);
 
   // Campo de texto en (x, top) de ancho w, con su zona.
   void field(TextEdit& f, int zone, float x, float top, float w, bool focused, bool caret_on);
