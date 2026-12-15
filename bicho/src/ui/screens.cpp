@@ -182,9 +182,9 @@ struct Painter : Gui {
 
     // Anterior, play / pausa, siguiente, con una raya antes del micrófono (mx-1). Grabando, no van.
     if (!rec && !busy) {
-      r -= XS;
+      r -= MD;  // aire entre el micrófono, la raya y el volumen (con XS quedaba pegado)
       cv.fill_rect(Rect{r - 1, (int)std::round(cy) - 10, 1, 20}, th.line);
-      r -= 1 + XS;
+      r -= 1 + MD;
       constexpr int bw = 4 + 15 + 4;
       // El volumen, como en la barra: el parlante (silenciar) y la barrita con la perilla amarilla.
       {
