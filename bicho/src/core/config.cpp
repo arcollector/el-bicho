@@ -149,6 +149,7 @@ bool Config::load(const std::string& path) {
   voice_send = ini_.get_int("voice", "send", 1) != 0;
   voice_hold = ini_.get_int("voice", "hold", 1) != 0;
   widget_show = ini_.has("widget", "show") ? trim(ini_.get("widget", "show")) : "off";
+  widget_vertical = trim(ini_.get("widget", "orientation")) == "vertical";
   widget_pos = ini_.has("widget", "x") && ini_.has("widget", "y");
   widget_x = ini_.get_int("widget", "x", 0);
   widget_y = ini_.get_int("widget", "y", 0);
@@ -205,6 +206,7 @@ bool Config::save() const {
   ini_.set("voice", "send", voice_send ? "1" : "0");
   ini_.set("voice", "hold", voice_hold ? "1" : "0");
   ini_.set("widget", "show", widget_show);
+  ini_.set("widget", "orientation", widget_vertical ? "vertical" : "horizontal");
   if (widget_pos) {
     ini_.set("widget", "x", std::to_string(widget_x));
     ini_.set("widget", "y", std::to_string(widget_y));

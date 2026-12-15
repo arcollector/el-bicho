@@ -232,6 +232,9 @@ class App : public WindowHandler {
     if (demo_) return;
     const std::string& s = cfg_.widget_show;
     data_.widget = s == "desktop" ? 1 : s == "top" ? 2 : 0;
+    data_.widget_vertical = cfg_.widget_vertical ? 1 : 0;
+    // Parado o acostado cambia el tamaño: se cierra y se abre de nuevo.
+    if (popup_is_open() && widget_open_vertical_ != cfg_.widget_vertical) popup_close();
     if (!data_.widget) {
       popup_close();
       return;
@@ -242,8 +245,9 @@ class App : public WindowHandler {
       return;
     }
     PopupSpec sp;
-    sp.w = Ui::kWidgetW;
-    sp.h = Ui::kWidgetH;
+    sp.w = cfg_.widget_vertical ? Ui::kWidgetVW : Ui::kWidgetW;
+    sp.h = cfg_.widget_vertical ? Ui::kWidgetVH : Ui::kWidgetH;
+    widget_open_vertical_ = cfg_.widget_vertical;
     sp.has_pos = cfg_.widget_pos;
     sp.x = cfg_.widget_x;
     sp.y = cfg_.widget_y;
@@ -263,7 +267,7 @@ class App : public WindowHandler {
       case WinEvent::MouseMove: {
         if (widget_drag_) break;
         if (widget_vol_drag_) {
-          widget_volume_at(e.x);
+          widget_volume_at(e.x, e.y);
           break;
         }
         int z = ui_.widget_hit(e.x, e.y);
@@ -285,7 +289,7 @@ class App : public WindowHandler {
         widget_pressed_ = z;
         if (z == Z_VOLUME && data_.now.volume >= 0) {
           widget_vol_drag_ = true;
-          widget_volume_at(e.x);
+          widget_volume_at(e.x, e.y);
         } else if (z == Z_NONE) {
           // De cualquier lado que no sea un botón, se arrastra.
           widget_drag_ = true;
@@ -338,10 +342,14 @@ class App : public WindowHandler {
     popup_invalidate();
   }
 
-  void widget_volume_at(int x) {
+  void widget_volume_at(int x, int y) {
     const Zone* z = ui_.widget_zone(Z_VOLUME);
     if (!z) return;
     const int knob = 6;
+    if (z->r.h > z->r.w) {  // parado: arriba = más fuerte
+      set_volume((int)std::lround((z->r.y + z->r.h - knob - y) * 100.0 / std::max(1, z->r.h - 2 * knob)));
+      return;
+    }
     set_volume((int)std::lround((x - (z->r.x + knob)) * 100.0 / std::max(1, z->r.w - 2 * knob)));
   }
 
@@ -890,6 +898,11 @@ class App : public WindowHandler {
           cfg_.widget_show = opt == 1 ? "desktop" : opt == 2 ? "top" : "off";
           cfg_.save();
           data_.settings_err[SS_WIDGET].clear();
+          apply_widget();
+          break;
+        case MG_WIDGET_ORIENT:
+          cfg_.widget_vertical = opt == 1;
+          cfg_.save();
           apply_widget();
           break;
         case MG_AUTOSTART:
@@ -3158,6 +3171,7 @@ class App : public WindowHandler {
   Canvas widget_cv_;
   int widget_hover_ = Z_NONE, widget_pressed_ = Z_NONE;
   bool widget_drag_ = false, widget_mic_held_ = false, widget_vol_drag_ = false;
+  bool widget_open_vertical_ = false;
   double rec_since_ = 0;    // cuándo empezó a grabar
   double note_until_ = 0;   // hasta cuándo se ve la respuesta en el widget
   int pressed_ = Z_NONE;

@@ -279,6 +279,161 @@ struct Painter : Gui {
     cv.stroke_round_rect(Rect{0, 0, W, H}, 16, rec ? th.accent : th.line);
   }
 
+  // Texto girado para leerse de arriba hacia abajo (la parte de arriba de las letras mira a la derecha):
+  // se dibuja acostado en un lienzo aparte, del color de fondo, y se copia girado 90° en el sentido del
+  // reloj. `right`: el borde derecho de la columna; `top`: dónde empieza. Devuelve el largo.
+  float text_down(const TextStyle& s, int line_h, int right, int top, const std::string& str, Color c, float max_len,
+                  Color bg) {
+    std::string fit = ellipsize(s, str, max_len);
+    int len = (int)std::ceil(text_width(s, fit));
+    if (len <= 0) return 0;
+    Canvas tc;
+    tc.resize(len, line_h);
+    tc.clear(bg);
+    Zones none;
+    Gui g{tc, th, none, 0};
+    g.text(s, 0, 0, fit, c);
+    const Rect& clip = cv.clip();
+    for (int sy = 0; sy < line_h; ++sy)
+      for (int sx = 0; sx < len; ++sx) {
+        int dx = right - 1 - sy, dy = top + sx;
+        if (clip.contains(dx, dy)) cv.pixels()[(size_t)dy * cv.width() + dx] = tc.pixels()[(size_t)sy * len + sx];
+      }
+    return (float)len;
+  }
+
+  // El widget parado (60 x 540, para un costado de la pantalla): lo mismo que el acostado, en columna.
+  // El texto va girado, de arriba hacia abajo; los íconos, derechos.
+  void widget_v() {
+    const int W = cv.width(), H = cv.height();
+    const NowView& now = d.now;
+    bool rec = d.mic == AppData::MicState::Recording;
+    bool stt = d.mic == AppData::MicState::Transcribing;
+    bool busy = stt || d.thinking;
+    cv.clear(th.sidebar);
+    const float cx = W / 2.0f + 1;  // la rayita ocupa la izquierda
+
+    // La rayita del tema, a la izquierda, de arriba hacia abajo.
+    cv.fill_rect(Rect{1, 0, 2, H}, th.hover);
+    if (now.progress > 0) cv.fill_rect(Rect{1, 0, 2, (int)std::round(H * std::min(1.0f, now.progress))}, th.accent);
+
+    constexpr int kPad = 14, kBtn = 36, kDisc = 42;
+    // Abajo de todo: el bicho y el micrófono.
+    int b = H - kPad;
+    auto box = [&](int y, int zone, bool on) {
+      Rect r{(int)std::round(cx - kBtn / 2.0f), y, kBtn, kBtn};
+      bool hot = st.hover == zone;
+      if (on) {
+        cv.fill_round_rect(r, 12, th.accent);
+      } else {
+        cv.fill_round_rect(r, 12, th.hover);
+        cv.stroke_round_rect(r, 12, hot ? th.accent : th.line);
+      }
+      ui.add_zone(r, zone);
+      return r;
+    };
+    Rect bb = box(b - kBtn, Z_WIDGET_OPEN, false);
+    const Image& face = ui.avatar;
+    if (!face.empty()) cv.draw_image(face, bb.x + (kBtn - face.w) / 2, bb.y + (kBtn - face.h) / 2, face.w / 2);
+    b -= kBtn + XS;
+    Rect mb = box(b - kBtn, Z_MIC, rec);
+    icon_centered(ICON_MIC, ui.icon_15_semibold, mb, rec ? th.on_accent : st.hover == Z_MIC ? th.accent : th.text2,
+                  stt ? 0.4f : 1.0f);
+    b -= kBtn;
+
+    // Arriba del micrófono, de abajo hacia arriba: la raya, el volumen (arriba = más fuerte), el parlante
+    // y siguiente / play-pausa / anterior.
+    if (!rec && !busy) {
+      b -= XS;
+      cv.fill_rect(Rect{(int)std::round(cx) - 10, b - 1, 20, 1}, th.line);
+      b -= 1 + XS;
+      constexpr int bh = 4 + 15 + 4, kSlider = 64, kKnob = 6;
+      bool known = now.volume >= 0;
+      float op = known ? 1.0f : 0.5f;
+      int sy = b - kKnob - kSlider;  // arriba de la barrita
+      float p = known ? now.volume / 100.0f : 0;
+      int tx = (int)std::round(cx) - 2;
+      cv.fill_round_rect(Rect{tx, sy, 4, kSlider}, 2, th.line, op);
+      if (p > 0) {
+        int fh = std::max(4, (int)std::round(kSlider * p));
+        cv.fill_round_rect(Rect{tx, sy + kSlider - fh, 4, fh}, 2, th.accent, op);
+      }
+      if (known) cv.fill_ring(cx, sy + kSlider * (1 - p), 0, (float)kKnob, th.accent);
+      ui.add_zone(Rect{(int)std::round(cx) - 16, sy - kKnob, 32, kSlider + 2 * kKnob}, Z_VOLUME);
+      Rect ir{(int)std::round(cx) - 16, sy - kKnob - SM - bh, 32, bh};
+      icon_centered(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir,
+                    st.hover == Z_VOL_ICON && known ? th.accent : th.text2, op);
+      ui.add_zone(ir, Z_VOL_ICON);
+      b = ir.y - SM;
+      int play = now.playing ? Z_PAUSE : Z_PLAY;
+      const std::pair<uint32_t, int> btns[3] = {{ICON_SKIP_NEXT, Z_NEXT},
+                                                {now.playing ? ICON_PAUSE : ICON_PLAY, play},
+                                                {ICON_SKIP_PREV, Z_PREV}};
+      for (const auto& bt : btns) {
+        Rect br{(int)std::round(cx) - 16, b - bh, 32, bh};
+        Color c = bt.second == play || st.hover == bt.second ? th.accent : th.text2;
+        icon_centered(bt.first, ui.icon_15_semibold, br, c, st.hover == bt.second && bt.second == play ? 0.8f : 1.0f);
+        ui.add_zone(br, bt.second);
+        b -= bh + XS;
+      }
+    }
+    int text_bottom = b - SM;
+
+    // Arriba: el CD (o las barritas, o el bicho bailando).
+    float dcy = kPad + kDisc / 2.0f;
+    if (rec) {
+      for (int i = 0; i < 5; ++i) {
+        float wob = 0.6f + 0.4f * (float)std::sin(d.mic_rec_ms / 90.0 + i * 1.7);
+        float h = 4 + 24 * std::min(1.0f, d.mic_level * 3) * wob;
+        Rect bar{(int)std::round(cx - 12 + 6 * i - 1), (int)std::round(dcy - h / 2), 3, (int)std::round(h)};
+        cv.fill_round_rect(bar, 1.5f, th.accent);
+      }
+    } else if (busy && !ui.dance.empty()) {
+      const Image& f = ui.dance[(size_t)(d.think_ms * Ui::kDanceFps / 1000) % ui.dance.size()];
+      cv.draw_image(f, (int)std::round(cx - f.w / 2.0f), (int)std::round(dcy - f.h / 2.0f));
+    } else {
+      const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
+      cv.draw_disc(cover, cx, dcy, now.angle);
+      cv.fill_ring(cx, dcy, kDisc / 2.0f - 1, kDisc / 2.0f, th.accent);
+      cv.fill_ring(cx, dcy, 0, 5, th.sidebar);
+      cv.fill_ring(cx, dcy, 4, 5, th.line);
+    }
+    int y = kPad + kDisc + 12;
+    float avail = (float)(text_bottom - y);
+
+    // Abajo del CD, girados: el título a la derecha y el tiempo a su izquierda (se leen de arriba hacia abajo).
+    int col = (int)std::round(cx) + (18 + 16) / 2;  // borde derecho de las dos columnas juntas
+    if (rec) {
+      int s = (int)(d.mic_rec_ms / 1000);
+      std::string secs = std::to_string(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + std::to_string(s % 60);
+      text_down(ui.mono_sm, 16, (int)std::round(cx) + 8, y, secs, th.accent, avail, th.sidebar);
+    } else if (busy) {
+      double ms = stt ? d.mic_ms : d.think_ms;
+      for (int i = 0; i < 3; ++i) {
+        float op = 0.75f + 0.25f * (float)std::cos((ms - 150.0 * i) / 2000.0 * 6.2831853);
+        cv.fill_round_rect(Rect{(int)std::round(cx) - 2, y + 6 * i, 4, 4}, 2, th.accent, op);
+      }
+      int zc = stt ? Z_STT_CANCEL : Z_BRAIN_CANCEL;
+      Rect xr{(int)std::round(cx - 14), y + 16 + SM, 28, 28};
+      bool hot = st.hover == zc;
+      cv.fill_round_rect(xr, 8, th.bg);
+      cv.stroke_round_rect(xr, 8, hot ? th.text2 : th.line);
+      icon_centered(ICON_CLOSE, ui.icon_14, xr, hot ? th.text : th.text2);
+      ui.add_zone(xr, zc);
+    } else {
+      bool idle = now.title.empty();
+      const std::string& label = idle ? t("bar.idle") : now.title;
+      text_down(ui.body_sm_medium, 18, col, y, label, idle ? th.text2 : th.text, avail, th.sidebar);
+      if (!d.widget_note.empty())
+        text_down(ui.body_sm, 16, col - 18, y, d.widget_note, th.text2, avail, th.sidebar);
+      else if (!now.time.empty())
+        text_down(ui.mono_sm, 16, col - 18, y, now.length.empty() ? now.time : now.time + " / " + now.length, th.text2,
+                  avail, th.sidebar);
+    }
+
+    cv.stroke_round_rect(Rect{0, 0, W, H}, 16, rec ? th.accent : th.line);
+  }
+
   // Un chat de la columna (mockups: py-1.5, pl-2.5). El activo: fondo, raya amarilla a la izquierda y
   // semibold. Fijado: alfiler amarillo antes del título. A la derecha, ⋮ abre el menú (fijar, renombrar,
   // borrar). Renombrando: el campo. Borrando: "¿borrar? sí  no".
@@ -1168,6 +1323,14 @@ struct Painter : Gui {
     // 4b. El widget del escritorio: no, al fondo (detrás de las ventanas) o arriba de todo.
     header(t("settings.widget"), {t("settings.widget_off"), t("settings.widget_desktop"), t("settings.widget_top")}, d.widget,
            MG_WIDGET, SS_WIDGET);
+    y += MD;
+    {
+      float bl = std::round(baseline_for(ui.mono_sm, y));
+      draw_text(cv, ui.mono_sm, x, bl, t("settings.widget_orient"), ink(th.text2));
+      modes(x + w, bl, {t("settings.widget_horizontal"), t("settings.widget_vertical")}, d.widget_vertical, true,
+            MG_WIDGET_ORIENT);
+      y += 16;
+    }
     divider();
 
     // 5. Idioma: los de la carpeta lang/, cada uno con su nombre.
@@ -1264,7 +1427,8 @@ void Ui::draw_widget(Canvas& cv, int hover, AppData& data) {
   UiState s;
   s.hover = hover;
   Painter p{{cv, theme(s), zones_, hover}, *this, s, data};
-  p.widget();
+  if (cv.height() > cv.width()) p.widget_v();
+  else p.widget();
   std::swap(zones_, widget_zones_);
 }
 

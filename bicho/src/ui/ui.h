@@ -57,13 +57,13 @@ enum ZoneId {
   Z_FIELD_ORADD,   // y para OpenRouter
   Z_FIELD_CHAT,    // el nombre de un chat, mientras se lo renombra en la columna
   Z_FIELD_LAST = Z_FIELD_CHAT,
-  Z_MODES = 400,         // Z_MODES + 10 * grupo + opción
-  Z_NV_DEL = 500,        // Z_NV_DEL + i: la × del modelo i de NVIDIA
-  Z_DS_DEL = 560,        // Z_DS_DEL + i: la × del modelo i de DeepSeek
-  Z_GO_DEL = 580,        // Z_GO_DEL + i: la × del modelo i de Google
-  Z_OA_DEL = 600,        // Z_OA_DEL + i: la × del modelo i de OpenAI
-  Z_OR_DEL = 620,        // Z_OR_DEL + i: la × del modelo i de OpenRouter
-  Z_MODEL_OPT = 640,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
+  Z_MODES = 400,         // Z_MODES + 10 * grupo + opción  (hasta 20 grupos)
+  Z_NV_DEL = 600,        // Z_NV_DEL + i: la × del modelo i de NVIDIA
+  Z_DS_DEL = 660,        // Z_DS_DEL + i: la × del modelo i de DeepSeek
+  Z_GO_DEL = 680,        // Z_GO_DEL + i: la × del modelo i de Google
+  Z_OA_DEL = 700,        // Z_OA_DEL + i: la × del modelo i de OpenAI
+  Z_OR_DEL = 720,        // Z_OR_DEL + i: la × del modelo i de OpenRouter
+  Z_MODEL_OPT = 740,     // Z_MODEL_OPT + i: opción i del menú de modelos (índice plano)
   Z_VOICE = 690000,      // Z_VOICE + VOICE_ACTIONS * i + acción: el modelo i de voz a texto (ajustes)
   Z_TRACK_MODES = 1000,  // Z_TRACK_MODES + 2 * mensaje + opción (reemplazar / encolar)
   Z_BAND_PANEL = 700000,  // el panel de una banda (fondo: los clics no pasan a lo de abajo; rueda)
@@ -90,7 +90,7 @@ enum ZoneId {
 // Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).
 enum VoiceAction { VOICE_GET, VOICE_USE, VOICE_DEL, VOICE_CANCEL, VOICE_ACTIONS };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET };
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET, MG_WIDGET_ORIENT };
 
 // Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
 enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_MENU, CHAT_ACTIONS };
@@ -258,6 +258,7 @@ struct AppData {
   int mic_hold = 0;     // 1: el micrófono del chat graba mientras está apretado; 0: un clic graba, otro corta
   // El widget del escritorio.
   int widget = 0;          // 0 no, 1 al fondo, 2 arriba de todo
+  int widget_vertical = 0; // 1: parado (60 x 540)
   double mic_rec_ms = 0;   // cuánto hace que graba (el widget muestra los segundos)
   bool thinking = false;   // el bicho está contestando (el widget baila)
   double think_ms = 0;
@@ -292,6 +293,7 @@ class Ui {
   int widget_hit(int x, int y) const { return widget_zones_.hit(x, y); }
   const Zone* widget_zone(int id) const { return widget_zones_.find(id); }
   static constexpr int kWidgetW = 540, kWidgetH = 60;
+  static constexpr int kWidgetVW = 60, kWidgetVH = 540;  // parado
 
   // Zona en (x, y) del último cuadro, o Z_NONE.
   int hit(int x, int y) const { return zones_.hit(x, y); }

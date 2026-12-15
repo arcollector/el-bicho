@@ -52,6 +52,7 @@ struct Config {
   bool voice_hold = true;       // [voice] hold = 1: el micrófono del chat graba mientras está apretado
   // [widget] show: off | desktop (al fondo) | top (arriba de todo); x, y: dónde quedó (sin x: abajo a la derecha).
   std::string widget_show = "off";
+  bool widget_vertical = false;  // [widget] orientation = vertical: parado, 60 x 540 (si no, acostado)
   int widget_x = 0, widget_y = 0;
   bool widget_pos = false;
   // [window] x, y, width, height, maximized: dónde quedó la ventana al cerrar (width 0 = centrada).
