@@ -137,6 +137,7 @@ bool Config::load(const std::string& path) {
   navidrome_key = trim(ini_.get("navidrome", "key"));
   openrouter_models = model_list(get("openrouter", "models"));
   llm_choice = trim(get("llm", "model"));
+  tag_choice = trim(ini_.get("tagging", "model"));
   bool known = false;  // "<proveedor>:<modelo>"; si no, es un modelo escrito a mano en el formato viejo
   for (const char* p : {"ollama:", "nvidia:", "deepseek:", "google:", "openai:", "openrouter:"})
     known = known || starts_with(llm_choice, p);
@@ -204,6 +205,7 @@ bool Config::save() const {
     ini_.set("navidrome", "key", navidrome_key);
   }
   ini_.set("llm", "model", llm_choice);
+  if (!tag_choice.empty() || ini_.has("tagging", "model")) ini_.set("tagging", "model", tag_choice);
   for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato de la fase 5
   ini_.set("library", "roots", join_roots(roots));
   if (!voice_model.empty() || ini_.has("voice", "model")) ini_.set("voice", "model", voice_model);

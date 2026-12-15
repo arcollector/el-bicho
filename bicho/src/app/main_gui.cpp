@@ -555,7 +555,7 @@ class App : public WindowHandler {
   void mouse_down(const WinEvent& e) {
     int z = ui_.hit(e.x, e.y);
     // Con el menú de modelos abierto, un clic afuera solo lo cierra.
-    if (data_.models.open && !in_menu(z) && z != Z_MODEL_PICK && z != Z_SETTINGS) {
+    if (data_.models.open && !in_menu(z) && z != Z_MODEL_PICK && z != Z_TAG_MODEL && z != Z_SETTINGS) {
       close_model_menu();
       pressed_ = Z_NONE;
       return;
@@ -808,7 +808,12 @@ class App : public WindowHandler {
     if (z == Z_MODEL_PICK) {
       if (data_.mic == AppData::MicState::Transcribing) return;  // bloqueado mientras pasa a texto
       if (data_.models.open) close_model_menu();
-      else open_model_menu();
+      else open_model_menu(false);
+      return;
+    }
+    if (z == Z_TAG_MODEL) {
+      if (data_.models.open) close_model_menu();
+      else open_model_menu(true);
       return;
     }
     if (z >= Z_MODEL_OPT && z < Z_TRACK_MODES) {
@@ -823,6 +828,9 @@ class App : public WindowHandler {
       start_nd_check();
     } else if (z == Z_SCAN_GO) {
       start_scan();
+    } else if (z == Z_ND_SCAN) {
+      remote_error_.clear();
+      start_remote_sync(false);
     } else if (z == Z_TAG_GO) {
       // Etiquetar ya, aunque la última pasada haya fallado.
       tag_tried_ = false;
@@ -2100,6 +2108,22 @@ class App : public WindowHandler {
     if (c.kind == LlmKind::Ollama && c.model.empty()) c.model = ollama_auto_;
     return c;
   }
+  // El de etiquetar las bandas: el suyo ([tagging] model), o el del chat si no se eligió.
+  LlmConfig tag_llm() {
+    if (cfg_.tag_choice.empty()) return current_llm();
+    Config c = cfg_;
+    c.llm_choice = cfg_.tag_choice;
+    LlmConfig l = llm_config(c);
+    if (l.kind == LlmKind::Ollama && l.model.empty()) l.model = ollama_auto_;
+    return l;
+  }
+  std::string pill_label(const LlmConfig& c) {
+    if (c.kind == LlmKind::None) return "";
+    if (c.model.empty()) return c.kind == LlmKind::Ollama ? "ollama" : "";
+    std::string name, size;
+    model_display(c.model, c.kind == LlmKind::Ollama ? ollama_size(c.model) : "", name, size);
+    return name + (size.empty() ? "" : " " + size);
+  }
 
   std::string ollama_size(const std::string& model) const {
     for (const auto& m : ollama_models_)
@@ -2150,17 +2174,22 @@ class App : public WindowHandler {
     } else if (c.kind == LlmKind::Ollama) {
       mp.label = "ollama";  // todavía no se sabe qué modelo tiene
     }
+    LlmConfig tc = tag_llm();
+    mp.tag_choice = tc.kind != LlmKind::None && !tc.model.empty() ? std::string(llm_kind_id(tc.kind)) + ":" + tc.model : "";
+    data_.scan.tag_label = pill_label(tc);
     window_invalidate();
   }
 
-  void open_model_menu() {
+  // `tag`: el de etiquetar las bandas (desde la pantalla de escanear); si no, el del chat.
+  void open_model_menu(bool tag) {
     ModelPicker& mp = data_.models;
     if (data_.ollama == Probe::Error) start_llm_check();  // quizás ya lo prendieron
     mp.open = true;
+    mp.for_tag = tag;
     mp.scroll = 0;
     mp.hot = -1;
     for (int i = 0; i < mp.count(); ++i)
-      if (mp.item(i)->choice == mp.choice) mp.hot = i;
+      if (mp.item(i)->choice == (tag ? mp.tag_choice : mp.choice)) mp.hot = i;
     if (mp.hot < 0) move_model_hot(1);
     mp.follow = true;
     window_invalidate();
@@ -2187,7 +2216,7 @@ class App : public WindowHandler {
   void pick_model(int flat) {
     const ModelItem* it = data_.models.item(flat);
     if (!it || it->choice.empty()) return;
-    cfg_.llm_choice = it->choice;
+    (data_.models.for_tag ? cfg_.tag_choice : cfg_.llm_choice) = it->choice;
     save_config();
     close_model_menu();
     refresh_models();
@@ -2364,7 +2393,8 @@ class App : public WindowHandler {
     data_.scan_mode = cfg_.scan_mode;
     data_.player = cfg_.player;
     data_.folder.placeholder = home_dir();
-    data_.folder.set_text(cfg_.scan_mode == 0 ? join_roots(all_disk_roots()) : cfg_.folder);
+    cfg_.scan_mode = data_.scan_mode = 1;  // "todo el hdd" ya no está: siempre la carpeta
+    data_.folder.set_text(cfg_.folder);
     data_.player_path.set_text(cfg_.player_path[cfg_.player]);
     data_.ollama_url.set_text(cfg_.ollama_url);
     show_key();
@@ -2591,16 +2621,28 @@ class App : public WindowHandler {
     cfg_.roots = plan.roots;
     data_.roots.set_text(join_roots(cfg_.roots));
     save_config();
-    if (remote_ready()) plan.remotes.push_back({cfg_.navidrome_url, cfg_.navidrome_key, false});
     if (!scanner_.start(db_path_, plan, [] { window_wake(); })) return fail(t("scan.start_failed"));
-    remote_syncing_ = remote_ready();
-    navidrome_status();
     // Las bandas nuevas se etiquetan al terminar (cuando se sabe qué discos tiene cada una). Si había
     // una pasada corriendo se corta: vuelve a arrancar al final del escaneo.
     tag_tried_ = false;
     if (tag_busy_) tagger_.cancel();
     band_view();
     scan_progress();
+  }
+
+  // Lo de las dos fuentes en la pantalla de escanear: si hay discos de cada una y la URL de navidrome.
+  void scan_sources() {
+    ScanView& v = data_.scan;
+    v.nd_url = cfg_.navidrome_url;
+    std::string root = cfg_.navidrome_url.empty() ? std::string() : remote_root(cfg_.navidrome_url);
+    bool local = false, remote = false;
+    for (const LibAlbum& a : lib_.albums) {
+      if (!root.empty() && a.root == root) remote = true;
+      else if (!is_remote_root(a.root)) local = true;
+      if (local && remote) break;
+    }
+    v.indexed = local;
+    v.nd_indexed = remote;
   }
 
   bool remote_ready() const { return !cfg_.navidrome_url.empty() && !cfg_.navidrome_key.empty(); }
@@ -2621,6 +2663,7 @@ class App : public WindowHandler {
 
   // "✓ conectado ⟳" de navidrome: solo si contesta y acepta la clave (no baja nada).
   void navidrome_status() {
+    scan_sources();
     data_.navidrome = Probe::None;
     data_.navidrome_status.clear();
     if (cfg_.navidrome_url.empty() && cfg_.navidrome_key.empty()) return;
@@ -2694,6 +2737,7 @@ class App : public WindowHandler {
       remote_syncing_ = false;
       load_library();
       navidrome_status();
+      scan_sources();
       tag_tried_ = false;
       scan_busy_ = false;
       maybe_tag();
@@ -2701,8 +2745,8 @@ class App : public WindowHandler {
     scan_busy_ = s.busy();
     ScanView& v = data_.scan;
     v.counters_error = false;
-    v.scanning = s.busy();
-    if (s.phase == ScanStatus::Done) v.indexed = true;
+    v.scanning = s.busy() && !remote_syncing_;
+    v.nd_scanning = s.busy() && remote_syncing_;
     v.title = t(s.busy() ? "scan.files_busy" : "scan.files");
     v.log.clear();
     for (const ScanLogLine& l : s.log)
@@ -2753,7 +2797,7 @@ class App : public WindowHandler {
   // sin internet), no se insiste solo: el botón "etiquetar", el próximo escaneo o al abrir.
   void maybe_tag() {
     if (demo_ || tag_tried_ || tagger_.busy() || scanner_.busy() || lib_.empty()) return;
-    LlmConfig c = current_llm();
+    LlmConfig c = tag_llm();
     if (c.kind == LlmKind::Ollama && c.model.empty()) return;  // todavía no se sabe qué modelo: al terminar la prueba
     Db db;
     int total = 0, tagged = 0;
@@ -2818,7 +2862,9 @@ class App : public WindowHandler {
     v.band_title = t("scan.bands");
     v.band_progress = total ? (float)tagged / total : 0;
     v.band_percent = total ? std::to_string(tagged * 100 / total) + "%" : "";
-    v.band_counters = total ? t("scan.bands_tagged", {{"done", num(tagged)}, {"total", num(total)}}) : t("scan.bands_none");
+    v.band_counters = total ? t("scan.bands_tagged", {{"done", num(tagged)}, {"total", num(total)}}) + " \xC2\xB7 " +
+                                  t("scan.bands_discogs_llm")
+                            : t("scan.bands_none");
     v.band_current = tag_error_;
     v.band_error = !tag_error_.empty();
     v.band_pending = tagged < total;
@@ -2843,6 +2889,7 @@ class App : public WindowHandler {
       if (db.open(db_path_)) lib_.load(db);
     }
     searcher_.build(lib_);
+    scan_sources();
     covers_.clear();
     shown_file_.clear();
   }

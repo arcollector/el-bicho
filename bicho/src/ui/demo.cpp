@@ -154,7 +154,7 @@ void ui_placeholders(AppData& d) {
 
 static void demo_fields(AppData& d, const Ui& ui) {
   ui_fields_init(d, ui);
-  d.folder.set_text("C:\\Musica\\Grind");
+  d.folder.set_text("C:\\Musica");
   d.player_path.set_text("C:\\Program Files\\Winamp\\winamp.exe");
   d.ollama_url.set_text("http://192.168.1.40:11434");
   d.ollama = Probe::Ok;
@@ -185,22 +185,19 @@ static void demo_fields(AppData& d, const Ui& ui) {
   d.now.file = "D:\\Flac_Under\\As I Lay Dying\\01 94 Hours.flac";  // se resalta en la lista del chat
   d.now.volume = 70;
 
-  // El escaneo a mitad de camino, como en el mock.
+  // El escaneo terminado, como en el mock: las dos fuentes sin cambios y las bandas etiquetadas.
   ScanView& s = d.scan;
-  s.indexed = true;  // el mock muestra "escaneado" con su tilde al lado del folder
-  s.title = "escaneando archivos";
-  s.progress = 0.72f;
-  s.counters = "2.450 / 3.412 carpetas \xC2\xB7 28.410 temas \xC2\xB7 612 .nfo";
-  s.percent = "72%";
-  s.current = "C:\\Musica\\Grind\\Nasum-Shift-2004\\00-nasum-shift.nfo";
-  s.log = {{ScanLine::Ok, "ok As I Lay Dying \xE2\x80\x94 Shadows Are Security (2005) \xC2\xB7 flac \xC2\xB7 .nfo"},
-           {ScanLine::Ok, "ok Icon of Evil \xE2\x80\x94 Locust Worship (2011) \xC2\xB7 flac \xC2\xB7 .nfo"},
-           {ScanLine::Ok, "ok The Screams Of Widow's Son \xE2\x80\x94 Perverse Violence (2024) \xC2\xB7 flac \xC2\xB7 .nfo"},
-           {ScanLine::Busy, "... Nasum \xE2\x80\x94 Shift (2004)"}};
-  s.band_title = "buscando info de las bandas";
-  s.band_progress = 0.54f;
-  s.band_percent = "54%";
-  s.band_counters = "1.204 / 2.230 bandas \xC2\xB7 discogs y el llm";
-  s.band_current = "... Backstreet Boys";
-  s.band_busy = true;
+  s.indexed = true;  // "✓ escaneado" al lado del folder y de navidrome
+  s.nd_url = "http://localhost:4533";
+  s.nd_indexed = true;
+  s.title = "archivos";
+  s.progress = 1.0f;
+  s.counters = "3.412 carpetas \xC2\xB7 28.410 temas \xC2\xB7 612 .nfo \xC2\xB7 0 errores";
+  s.percent = "100%";
+  s.log = {{ScanLine::Ok, "ok C:\\Musica \xE2\x80\x94 sin cambios"},
+           {ScanLine::Ok, "ok http://localhost:4533 \xE2\x80\x94 sin cambios desde la \xC3\xBAltima vez"}};
+  s.band_title = "info de las bandas";
+  s.band_progress = 1.0f;
+  s.band_counters = "1.949 / 1.949 bandas etiquetadas \xC2\xB7 discogs y el llm";
+  s.tag_label = "qwen3 4B";
 }

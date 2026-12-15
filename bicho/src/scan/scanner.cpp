@@ -446,6 +446,14 @@ void Scanner::run() {
   }
   db.commit();
   db.remove_orphan_artists();
+  // Un renglón por fuente: "C:\Musica — sin cambios" o "C:\Musica — 12 discos leídos".
+  if (!plan_.targets.empty() && !cancel_) {
+    std::string src;
+    for (const ScanTarget& t : plan_.targets) src += (src.empty() ? "" : "; ") + t.path;
+    Lock l(mu_);
+    if (st_.read == 0 && removed == 0) log(true, ::t("scan.source_same", {{"source", src}}));
+    else log(true, ::t("scan.source_read", {{"source", src}, {"n", num(st_.read)}}));
+  }
 
   // --- Los servidores: se baja el catálogo entero ---
   for (const RemoteSource& r : plan_.remotes) {
@@ -475,6 +483,7 @@ void Scanner::run() {
       st_.tracks += res.tracks;
       st_.removed += res.removed;
       if (res.skipped) log(true, ::t("scan.remote_same", {{"server", r.url}}));
+      else log(true, ::t("scan.source_read", {{"source", r.url}, {"n", num(res.albums)}}));
     } else if (!cancel_) {
       ++st_.errors;
       st_.remote_error = err;

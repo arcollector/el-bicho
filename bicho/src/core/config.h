@@ -43,6 +43,7 @@ struct Config {
   std::vector<std::string> openai_models;
   std::string openrouter_key;
   std::vector<std::string> openrouter_models;
+  std::string tag_choice;       // [tagging] model: con qué modelo se etiquetan las bandas (vacío = el del chat)
   std::string llm_choice;       // "ollama:<modelo>" | "nvidia:<modelo>" | "deepseek:<modelo>" | "google:<modelo>" | "openai:<modelo>" | "openrouter:<modelo>" | ""
   std::vector<std::string> roots;
   std::string navidrome_url;    // un servidor Subsonic / OpenSubsonic: sus discos entran al índice

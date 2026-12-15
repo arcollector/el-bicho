@@ -99,7 +99,7 @@
     "next": "Next"
   },
   "nav": {
-    "scan": "scan hdd",
+    "scan": "scan",
     "settings": "settings"
   },
   "chats": {
@@ -157,7 +157,7 @@
     "player_error": "{error|Couldn't open {{player}}: {{error}}.} Check the path in [settings](bicho:ajustes)."
   },
   "dj": {
-    "no_library": "I haven't read your music yet. Go to [scan hdd](bicho:escanear) and then ask me again.",
+    "no_library": "I haven't read your music yet. Go to [scan](bicho:scan) and then ask me again.",
     "not_found": "I found nothing like `{{query}}` in your collection. Try \"artist track\" or \"artist album\". Or look it up on {{links}}.",
     "track": "**{{track}}** by {{artist}}, from the album `{{album}}`{{year}}.",
     "album_one": "Put on **{{album}}** by {{artist}}{{year}}, {{count}} track.",
@@ -198,14 +198,18 @@
     "read": "read on wikipedia"
   },
   "scan": {
-    "title": "reading your shitty hdd...",
+    "source_read": "{{source}} — {{n}} albums read",
+    "source_same": "{{source}} — unchanged",
+    "nd_in_settings": "set it up in settings",
+    "navidrome": "navidrome:",
+    "title": "scan",
     "mode_all": "scan the whole hdd",
     "mode_folder": "read your shitty folder",
     "folder": "folder:",
     "scan": "scan",
     "scanning": "scanning…",
     "scanned": "scanned",
-    "tag": "tag",
+    "tag": "Do tagging",
     "tagged": "tagged",
     "files": "files",
     "files_busy": "scanning files",
@@ -218,8 +222,8 @@
     "pick_folder": "pick a folder and press Enter",
     "write_folder": "type a folder",
     "start_failed": "couldn't start the scan",
-    "remote_same": "{{server}}: unchanged since last time",
-    "summary_done": "done: {{folders}} folders · {{tracks}} tracks · {{nfos}} .nfo",
+    "remote_same": "{{server}} — unchanged since last time",
+    "summary_done": "{{folders}} folders · {{tracks}} tracks · {{nfos}} .nfo",
     "summary_cut": "stopped: {{folders}} folders · {{tracks}} tracks · {{nfos}} .nfo",
     "errors_one": "{{count}} error",
     "errors_other": "{{count}} errors",

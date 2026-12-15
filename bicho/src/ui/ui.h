@@ -33,7 +33,9 @@ enum ZoneId {
   Z_MODEL_MENU,    // el menú desplegado (fondo: los clics no pasan a lo de abajo)
   Z_SETTINGS_VIEW, // el contenido de ajustes (rueda)
   Z_SCAN_GO,       // "✓ escaneado ⟳" a la derecha del folder: escanear (de nuevo)
-  Z_TAG_GO,        // "etiquetar ⟳" en la sección de las bandas: arrancar el etiquetado
+  Z_TAG_GO,        // el botón "etiquetar" en la sección de las bandas: las que faltan, ya
+  Z_TAG_MODEL,     // la pastilla del modelo para etiquetar (abre el mismo menú que el del chat)
+  Z_ND_SCAN,       // "✓ escaneado ⟳" a la derecha de navidrome: bajar el catálogo
   Z_SEND,          // el botón amarillo de mandar, al lado del campo del chat
   Z_CHAT_MENU,     // el menú ⋮ de un chat (fondo: los clics no pasan a lo de abajo)
   Z_MIC,           // el micrófono, al lado de mandar: grabar / cortar
@@ -107,6 +109,9 @@ struct ScanLine {
 };
 struct ScanView {
   bool scanning = false;        // a la derecha del folder: "escaneando…", o "✓ escaneado ⟳" / "escanear ⟳"
+  std::string nd_url;           // navidrome (se cambia en ajustes); vacío = no configurado
+  bool nd_scanning = false, nd_indexed = false;
+  std::string tag_label;        // la pastilla del modelo para etiquetar: "qwen3 4B"
   bool indexed = false;         // hay algo en el índice
   // Sección 1: los archivos.
   std::string title = "archivos";  // "escaneando archivos"
@@ -156,7 +161,9 @@ struct ModelPicker {
   std::string choice;      // el elegido
   std::string label;       // lo que dice el botón: "qwen3 4B"
   std::string warn;        // sobre el prompt si el modelo es chico: "modelo chico: …"
+  std::string tag_choice;  // el elegido para etiquetar las bandas
   bool open = false;
+  bool for_tag = false;    // abierto desde la pantalla de escanear: se elige el de etiquetar
   int hot = -1;            // opción resaltada (índice plano entre todas las opciones)
   float scroll = 0;        // si el menú no entra arriba del prompt
   bool follow = false;     // en el próximo cuadro, scroll hasta que se vea la opción resaltada

@@ -1046,7 +1046,7 @@ struct Painter : Gui {
       ui.add_zone(view, Z_CONVO);
       c.draw(cv, ui, th, view, st.hover, Z_TRACK_MODES, Z_MSG_ACT);
     }
-    if (mp.open) model_menu(x + w, (float)box.y, (float)kBarH + MD);
+    if (mp.open && !mp.for_tag) model_menu(x + w, (float)box.y, (float)kBarH + MD);
   }
 
   // El menú del selector, desplegado hacia arriba de la caja (w-72, rounded-xl, py-2): los grupos con
@@ -1110,7 +1110,7 @@ struct Painter : Gui {
       y += kHead;
       for (const ModelItem& it : gr.items) {
         Rect row{inner.x, (int)std::round(y), inner.w, kOpt};
-        bool sel = !it.choice.empty() && it.choice == mp.choice;
+        bool sel = !it.choice.empty() && it.choice == (mp.for_tag ? mp.tag_choice : mp.choice);
         bool hl = !it.choice.empty() && (st.hover == Z_MODEL_OPT + flat || mp.hot == flat);
         if (sel) {
           cv.fill_rect(row, th.accent_bg);
@@ -1149,11 +1149,12 @@ struct Painter : Gui {
     float x = m.x, w = m.w;
     const ScanView& sv = d.scan;
     bool bands = !sv.band_title.empty();
-    // Alturas: título y folder = 24 + 24 + 27. Archivos: título, barra, contadores, archivo y el
-    // registro (gap-md, pt-xs). Bandas, si hay: raya, pt-md, título, barra, contadores, la que se busca (gap-sm).
-    float h1 = 24 + LG + 27;
-    float h2_fixed = 16 + MD + 4 + MD + 16 + MD + XS + 16 + MD + XS;
-    float h3 = bands ? SECTION + 1 + MD + 16 + SM + 4 + SM + 16 + SM + XS + 16 : 0;
+    // Alturas: título, folder y navidrome. Archivos: título, barra, contadores y el registro (gap-md,
+    // pt-xs). Bandas, si hay: raya, pt-md, título, barra, contadores con el modelo y el botón, y la que se busca.
+    constexpr float kRow = 27, kBtnH = 30;
+    float h1 = 24 + LG + kRow + MD + kRow;
+    float h2_fixed = 16 + MD + 4 + MD + 16 + MD + XS;
+    float h3 = bands ? SECTION + 1 + MD + 16 + MD + 4 + MD + kBtnH + SM + 16 : 0;
     // El registro muestra lo que entra (hasta 8); el bloque no salta mientras se llena.
     int fit = (int)std::floor((m.h - h1 - SECTION - h2_fixed - h3 + XS) / (16 + XS));
     int rows = std::clamp(fit, 1, 8);
@@ -1164,7 +1165,6 @@ struct Painter : Gui {
 
     float bl = std::round(baseline_for(ui.title_lg, y));
     draw_text(cv, ui.title_lg, x, bl, t("scan.title"), ink(th.text));
-    modes(x + w, bl, {t("scan.mode_all"), t("scan.mode_folder")}, d.scan_mode, true, MG_SCAN);
     y += 24 + LG;
 
     // folder: [campo]  ✓ escaneado ⟳ (o "escanear ⟳", o "escaneando…" mientras lee).
@@ -1172,7 +1172,17 @@ struct Painter : Gui {
     float lw = text(ui.mono_sm, x, y + 1, t("scan.folder"), th.text2);
     field(Z_FIELD_FOLDER, x + lw + SM, y, w - lw - SM - (go_w > 0 ? go_w + MD : 0));
     hline((int)x, (int)y + 18 + SM, (int)w, st.focus == Z_FIELD_FOLDER ? th.accent : th.line);
-    y += 27 + SECTION;
+    y += kRow + MD;
+
+    // navidrome: la URL de ajustes, apagada (no se edita acá), y su "✓ escaneado ⟳".
+    go_w = nd_go(x + w, y + 1);
+    lw = text(ui.mono_sm, x, y + 1, t("scan.navidrome"), th.text2);
+    const std::string& url = sv.nd_url.empty() ? t("scan.nd_in_settings") : sv.nd_url;
+    float room = w - lw - SM - (go_w > 0 ? go_w + MD : 0);
+    text(sv.nd_url.empty() ? ui.mono_sm : ui.mono_md, x + lw + SM, y + (sv.nd_url.empty() ? 1 : 0),
+         ellipsize(sv.nd_url.empty() ? ui.mono_sm : ui.mono_md, url, room), th.text2, sv.nd_url.empty() ? 1.0f : 0.6f);
+    hline((int)x, (int)y + 18 + SM, (int)w, th.line);
+    y += kRow + SECTION;
 
     // Título de sección con el porcentaje a la derecha, y la barra de 4.
     auto header = [&](const std::string& t, const std::string& pct) {
@@ -1186,14 +1196,12 @@ struct Painter : Gui {
       y += 4;
     };
 
-    // 1. Los archivos.
+    // 1. Los archivos (las carpetas y navidrome).
     header(sv.title, sv.percent);
     y += MD;
     bar(sv.progress);
     y += MD;
     text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.counters, w), sv.counters_error ? th.error : th.text2);
-    y += 16 + MD + XS;
-    text(ui.mono_sm, x, y, ellipsize_middle(ui.mono_sm, sv.current, w), th.text);
     y += 16 + MD + XS;
     float log_top = y;
     for (int i = (int)sv.log.size() - n; i < (int)sv.log.size(); ++i) {
@@ -1211,37 +1219,67 @@ struct Painter : Gui {
     }
     if (!bands) return;
 
-    // 2. La info de las bandas.
+    // 2. La info de las bandas: "✓ etiquetado" (o el porcentaje), la barra, y abajo el modelo y "etiquetar".
     y = log_top + space * 16 + (space - 1) * XS + SECTION;
     hline((int)x, (int)y, (int)w, th.line);
     y += 1 + MD;
-    if (sv.band_busy || sv.scanning) {
+    if (sv.band_busy || sv.band_pending) {
       header(sv.band_title, sv.band_percent);
     } else {
-      float go_w = tag_go(x + w, y);
-      text(ui.mono_sm_bold, x, y, ellipsize(ui.mono_sm_bold, sv.band_title, w - go_w - MD), th.text);
+      float done_w = action(ui.mono_sm, ui.icon_12, x + w, y, t("scan.tagged"), ICON_CHECK, 0, 0);
+      text(ui.mono_sm_bold, x, y, ellipsize(ui.mono_sm_bold, sv.band_title, w - done_w - MD), th.text);
       y += 16;
     }
-    y += SM;
+    y += MD;
     bar(sv.band_progress);
-    y += SM;
-    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_counters, w), sv.band_error ? th.error : th.text2);
-    y += 16 + SM + XS;
-    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_current, w), th.text);
+    y += MD;
+    // El botón amarillo (rounded-lg, px-3.5 py-1.5) y, a su izquierda, la pastilla del modelo (como la del chat).
+    bool busy = sv.band_busy || sv.scanning || sv.nd_scanning;
+    std::string go = t("scan.tag");
+    float bw = std::ceil(text_width(ui.body_sm_bold, go)) + 28;
+    Rect btn{(int)(x + w - bw), (int)y, (int)bw, (int)kBtnH};
+    cv.fill_round_rect(btn, 8, th.accent, busy ? 0.4f : st.hover == Z_TAG_GO ? 0.9f : 1.0f);
+    text(ui.body_sm_bold, btn.x + 14.0f, y + (kBtnH - 18) / 2.0f, go, th.on_accent);
+    if (!busy) ui.add_zone(btn, Z_TAG_GO);
+    const ModelPicker& mp = d.models;
+    bool open = mp.open && mp.for_tag;
+    std::string label = sv.tag_label.empty() ? "?" : sv.tag_label;
+    float label_w = text_width(ui.mono_sm, label);
+    float pill_w = std::ceil(10 + label_w + 6 + 13 + 10);
+    Rect pill{btn.x - SM - (int)pill_w, (int)y + 1, (int)pill_w, 28};
+    bool hot = st.hover == Z_TAG_MODEL;
+    Color lc = open || hot ? th.text : th.text2;
+    cv.stroke_round_rect(pill, 8, open ? th.accent : th.line);
+    float ly = pill.y + (28 - 16) / 2.0f;
+    text(ui.mono_sm, pill.x + 10.0f, ly, label, open ? th.accent : lc);
+    icon(open ? ICON_EXPAND_LESS : ICON_EXPAND_MORE, ui.icon_12, pill.x + 10 + label_w + 6, ly + 2, open ? th.accent : lc);
+    ui.add_zone(pill, Z_TAG_MODEL);
+    text(ui.mono_sm, x, y + (kBtnH - 16) / 2.0f, ellipsize(ui.mono_sm, sv.band_counters, pill.x - MD - x),
+         sv.band_error ? th.error : th.text2);
+    y += kBtnH + SM;
+    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_current, w), sv.band_error ? th.error : th.text);
+    if (open) model_menu((float)pill.right(), (float)pill.y, (float)kBarH + MD);
   }
 
   // "✓ escaneado ⟳" alineado a la derecha en (right, top). Devuelve el ancho (0 si no hay nada).
   float scan_go(float right, float top) {
     const ScanView& sv = d.scan;
     if (sv.scanning) return action(ui.mono_sm, ui.icon_12, right, top, t("scan.scanning"), 0, 0, 0, &th.text2);
+    if (sv.nd_scanning) return action(ui.mono_sm, ui.icon_12, right, top, t(sv.indexed ? "scan.scanned" : "scan.scan"),
+                                      sv.indexed ? ICON_CHECK : 0, 0, 0, &th.text2);
     return action(ui.mono_sm, ui.icon_12, right, top, t(sv.indexed ? "scan.scanned" : "scan.scan"), sv.indexed ? ICON_CHECK : 0,
                   ICON_REFRESH, Z_SCAN_GO);
   }
 
-  // "etiquetar ⟳" (o "✓ etiquetado") alineado a la derecha, como el de escanear. Devuelve el ancho.
-  float tag_go(float right, float top) {
-    if (!d.scan.band_pending) return action(ui.mono_sm, ui.icon_12, right, top, t("scan.tagged"), ICON_CHECK, 0, 0);
-    return action(ui.mono_sm, ui.icon_12, right, top, t("scan.tag"), 0, ICON_REFRESH, Z_TAG_GO);
+  // Lo mismo para navidrome (nada si no está configurado).
+  float nd_go(float right, float top) {
+    const ScanView& sv = d.scan;
+    if (sv.nd_url.empty()) return 0;
+    if (sv.nd_scanning) return action(ui.mono_sm, ui.icon_12, right, top, t("scan.scanning"), 0, 0, 0, &th.text2);
+    if (sv.scanning) return action(ui.mono_sm, ui.icon_12, right, top, t(sv.nd_indexed ? "scan.scanned" : "scan.scan"),
+                                   sv.nd_indexed ? ICON_CHECK : 0, 0, 0, &th.text2);
+    return action(ui.mono_sm, ui.icon_12, right, top, t(sv.nd_indexed ? "scan.scanned" : "scan.scan"),
+                  sv.nd_indexed ? ICON_CHECK : 0, ICON_REFRESH, Z_ND_SCAN);
   }
 
   void settings() {
