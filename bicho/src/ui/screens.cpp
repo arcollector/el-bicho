@@ -237,8 +237,12 @@ struct Painter : Gui {
         cv.fill_round_rect(Rect{(int)x + 6 * i, (int)std::round(cy) - 2, 4, 4}, 2, th.accent, op);
       }
       int zc = stt ? Z_STT_CANCEL : Z_BRAIN_CANCEL;
-      Rect xr{(int)x + 18 + SM, (int)std::round(cy) - 12, 24, 24};
-      icon_centered(ICON_CLOSE, ui.icon_14, xr, st.hover == zc ? th.accent : th.text2);
+      // La misma ✕ que en el chat: caja de 28 redondeada, con borde.
+      Rect xr{(int)x + 16 + SM, (int)std::round(cy - 14), 28, 28};
+      bool hot = st.hover == zc;
+      cv.fill_round_rect(xr, 8, th.bg);
+      cv.stroke_round_rect(xr, 8, hot ? th.text2 : th.line);
+      icon_centered(ICON_CLOSE, ui.icon_14, xr, hot ? th.text : th.text2);
       ui.add_zone(xr, zc);
     } else {
       bool idle = now.title.empty();
