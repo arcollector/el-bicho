@@ -426,3 +426,10 @@ std::string system_language() {
     default: return "";
   }
 }
+
+bool is_local_disk(const std::string& path) {
+  // \\servidor\carpeta: de la red. Si no, la unidad ("D:\") tiene que ser un disco fijo.
+  if (path.size() < 2 || path[1] != ':') return false;
+  wchar_t root[4] = {(wchar_t)path[0], L':', L'\\', 0};
+  return GetDriveTypeW(root) == DRIVE_FIXED;
+}

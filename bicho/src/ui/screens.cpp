@@ -1412,38 +1412,44 @@ struct Painter : Gui {
     provider("openrouter", Z_FIELD_ORKEY, d.openrouter_models, Z_OR_DEL, Z_FIELD_ORADD);
     divider();
 
-    // 3. Fuente: las carpetas y, además, un servidor Navidrome (sus discos entran al mismo índice).
-    header(t("settings.source"), {}, 0, -1, SS_ROOTS);
+    // 3. Música: la carpeta local y, además, un servidor Navidrome (sus discos entran al mismo índice),
+    // cada uno con su raya a la izquierda, como los proveedores.
+    header(t("settings.music"), {}, 0, -1, SS_ROOTS);
     y += MD;
-    row(x, t("settings.roots"), Z_FIELD_ROOTS);
+    {
+      float ltop = y;
+      text(ui.mono_sm, bx, y, t("settings.local"), th.text);
+      y += 16 + XS;
+      row(bx, t("settings.path"), Z_FIELD_ROOTS);
+      vline((int)x, (int)ltop, (int)(y - ltop), th.line);
+    }
     y += MD;
     {
       float ntop = y;
       text(ui.mono_sm, bx, y, "navidrome", th.text);
-      // "✓ conectado · 1238 discos ⟳" como el de ollama; clic = volver a bajar el catálogo.
+      // Configurado: la × a la derecha, como la de un modelo (desconecta: pregunta antes, arriba).
+      float right = x + w;
+      if (!d.navidrome_status.empty() || !d.navidrome_url.text().empty()) {
+        bool hot = st.hover == Z_ND_OFF;
+        icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.error : th.text2);
+        ui.add_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, Z_ND_OFF);
+        right -= 12 + MD;
+      }
+      // "✓ conectado ⟳" como el de ollama; clic = volver a probar.
       if (!d.navidrome_status.empty()) {
-        float room = x + w - bx - text_width(ui.mono_sm, "navidrome") - MD - 2 * (12 + XS);
+        float room = right - bx - text_width(ui.mono_sm, "navidrome") - MD - 2 * (12 + XS);
         std::string s = ellipsize(ui.mono_sm, d.navidrome_status, room);
         if (d.navidrome == Probe::Checking)
-          action(ui.mono_sm, ui.icon_12, x + w, y, s, 0, 0, 0, &th.text2);
+          action(ui.mono_sm, ui.icon_12, right, y, s, 0, 0, 0, &th.text2);
         else if (d.navidrome == Probe::Error)
-          action(ui.mono_sm, ui.icon_12, x + w, y, s, 0, ICON_REFRESH, Z_ND_CHECK, &th.error);
+          action(ui.mono_sm, ui.icon_12, right, y, s, 0, ICON_REFRESH, Z_ND_CHECK, &th.error);
         else
-          action(ui.mono_sm, ui.icon_12, x + w, y, s, d.navidrome == Probe::Ok ? ICON_CHECK : 0, ICON_REFRESH, Z_ND_CHECK);
+          action(ui.mono_sm, ui.icon_12, right, y, s, d.navidrome == Probe::Ok ? ICON_CHECK : 0, ICON_REFRESH, Z_ND_CHECK);
       }
       y += 16 + XS;
       row(bx, t("settings.url"), Z_FIELD_NDURL);
       y += 2 * XS;
       row(bx, t("settings.key"), Z_FIELD_NDKEY);
-      // "desconectar": saca la url, la clave y sus discos del índice (pregunta antes, arriba).
-      if (!d.navidrome_status.empty() || !d.navidrome_url.text().empty()) {
-        y += 2 * XS;
-        std::string s = t("settings.nd_disconnect");
-        float lw = text_width(ui.mono_sm, s);
-        text(ui.mono_sm, bx, y, s, st.hover == Z_ND_OFF ? th.text : th.text2);
-        ui.add_zone(Rect{(int)bx - 2, (int)y - 2, (int)lw + 4, 20}, Z_ND_OFF);
-        y += 16;
-      }
       vline((int)x, (int)ntop, (int)(y - ntop), th.line);
     }
     divider();

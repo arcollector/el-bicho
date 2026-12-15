@@ -2514,6 +2514,15 @@ class App : public WindowHandler {
           for (const std::string& n : now) kept = kept || path_equal(n, r);
           if (!kept) pending_remove_.push_back(r);
         }
+        // Solo discos de la compu: un CD, una unidad de red o un pendrive no siempre están.
+        for (const std::string& n : now)
+          if (!is_local_disk(n)) {
+            data_.settings_err[SS_ROOTS] = t("settings.not_local", {{"path", n}});
+            pending_remove_.clear();
+            data_.roots.set_text(join_roots(cfg_.roots));
+            return;
+          }
+        data_.settings_err[SS_ROOTS].clear();
         pending_roots_ = now;
         if (!pending_remove_.empty()) {
           // Sacar una raíz borra sus discos del índice: se pregunta en la misma línea.

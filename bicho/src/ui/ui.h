@@ -36,7 +36,7 @@ enum ZoneId {
   Z_TAG_GO,        // el botón "etiquetar" en la sección de las bandas: las que faltan, ya
   Z_TAG_MODEL,     // la pastilla del modelo para etiquetar (abre el mismo menú que el del chat)
   Z_ND_SCAN,       // "✓ escaneado ⟳" a la derecha de navidrome: bajar el catálogo
-  Z_ND_OFF,        // "desconectar" debajo de navidrome en ajustes: se va con sus discos
+  Z_ND_OFF,        // la × de navidrome en ajustes: se desconecta y se van sus discos
   Z_SEND,          // el botón amarillo de mandar, al lado del campo del chat
   Z_CHAT_MENU,     // el menú ⋮ de un chat (fondo: los clics no pasan a lo de abajo)
   Z_MIC,           // el micrófono, al lado de mandar: grabar / cortar

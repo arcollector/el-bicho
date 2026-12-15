@@ -384,3 +384,5 @@ std::string system_language() {
   }
   return "";
 }
+
+bool is_local_disk(const std::string&) { return true; }

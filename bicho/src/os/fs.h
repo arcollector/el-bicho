@@ -108,3 +108,7 @@ bool path_under(const std::string& p, const std::string& root, std::string* rel 
 std::vector<std::string> utf8_args(int argc, char** argv);
 // Para la consola: en Windows, la pone en UTF-8 si se puede.
 void console_utf8();
+
+// Si la carpeta está en un disco de la compu (no un CD, una unidad de red o un pendrive): la música
+// tiene que estar siempre ahí. En Linux, siempre true.
+bool is_local_disk(const std::string& path);
