@@ -102,6 +102,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
   - [ ] EULA y licencias completas en `LICENCIAS.txt`.
 - [ ] **Fase 10 — la base de bandas en un server propio:**
   - [ ] Armarla con los volcados de Wikidata y Discogs (CC0).
+  - [ ] Sumar el volcado de MusicBrainz (dominio público, se baja entero como el de Discogs; no su API: 1 pedido por segundo). Trae países, años, miembros y relaciones entre bandas.
   - [ ] Que el bicho le pregunte en tandas (así el usuario no baja el volcado de 600 MB).
   - [ ] Cada banda se etiqueta una sola vez para todos.
   - [ ] Actualizarla con los volcados nuevos.
