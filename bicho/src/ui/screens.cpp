@@ -1335,7 +1335,14 @@ struct Painter : Gui {
     auto header = [&](const std::string& label, std::vector<std::string> opts, int active, int group, int sect) {
       float bl = std::round(baseline_for(ui.mono_sm, y));
       float label_w = draw_text(cv, ui.mono_sm, x, bl, label, ink(th.text2));
-      float modes_w = opts.empty() ? 0 : modes(x + w, bl, opts, active, true, group);
+      // Sin grupo: un texto fijo a la derecha (el reproductor del sistema), no un modo para elegir.
+      float modes_w = 0;
+      if (!opts.empty() && group < 0) {
+        modes_w = text_width(ui.mono_sm, opts[0]);
+        draw_text(cv, ui.mono_sm, x + w - modes_w, bl, opts[0], ink(th.text));
+      } else if (!opts.empty()) {
+        modes_w = modes(x + w, bl, opts, active, true, group);
+      }
       const std::string& msg = sect == SS_ROOTS && !d.roots_confirm.empty() ? d.roots_confirm : d.settings_err[sect];
       if (!msg.empty()) {
         float mx = x + label_w + MD, mw = x + w - modes_w - (modes_w > 0 ? MD : 0) - mx;
