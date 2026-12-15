@@ -200,7 +200,6 @@
   "scan": {
     "source_read": "{{source}} — {{n}} albums read",
     "source_same": "{{source}} — unchanged",
-    "nd_in_settings": "set it up in settings",
     "navidrome": "navidrome:",
     "title": "scan",
     "mode_all": "scan the whole hdd",

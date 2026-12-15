@@ -200,7 +200,6 @@
   "scan": {
     "source_read": "{{source}} — {{n}} discos leídos",
     "source_same": "{{source}} — sin cambios",
-    "nd_in_settings": "se configura en ajustes",
     "navidrome": "navidrome:",
     "title": "escanear",
     "mode_all": "escanear todo el hdd",

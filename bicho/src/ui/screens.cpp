@@ -1152,7 +1152,8 @@ struct Painter : Gui {
     // Alturas: título, folder y navidrome. Archivos: título, barra, contadores y el registro (gap-md,
     // pt-xs). Bandas, si hay: raya, pt-md, título, barra, contadores con el modelo y el botón, y la que se busca.
     constexpr float kRow = 27, kBtnH = 30;
-    float h1 = 24 + LG + kRow + MD + kRow;
+    bool nd = !sv.nd_url.empty();  // navidrome solo si está configurado en ajustes
+    float h1 = 24 + LG + kRow + (nd ? MD + kRow : 0);
     float h2_fixed = 16 + MD + 4 + MD + 16 + MD + XS;
     float h3 = bands ? SECTION + 1 + MD + 16 + MD + 4 + MD + kBtnH + SM + 16 : 0;
     // El registro muestra lo que entra (hasta 8); el bloque no salta mientras se llena.
@@ -1172,17 +1173,19 @@ struct Painter : Gui {
     float lw = text(ui.mono_sm, x, y + 1, t("scan.folder"), th.text2);
     field(Z_FIELD_FOLDER, x + lw + SM, y, w - lw - SM - (go_w > 0 ? go_w + MD : 0));
     hline((int)x, (int)y + 18 + SM, (int)w, st.focus == Z_FIELD_FOLDER ? th.accent : th.line);
-    y += kRow + MD;
+    y += kRow;
 
-    // navidrome: la URL de ajustes, apagada (no se edita acá), y su "✓ escaneado ⟳".
-    go_w = nd_go(x + w, y + 1);
-    lw = text(ui.mono_sm, x, y + 1, t("scan.navidrome"), th.text2);
-    const std::string& url = sv.nd_url.empty() ? t("scan.nd_in_settings") : sv.nd_url;
-    float room = w - lw - SM - (go_w > 0 ? go_w + MD : 0);
-    text(sv.nd_url.empty() ? ui.mono_sm : ui.mono_md, x + lw + SM, y + (sv.nd_url.empty() ? 1 : 0),
-         ellipsize(sv.nd_url.empty() ? ui.mono_sm : ui.mono_md, url, room), th.text2, sv.nd_url.empty() ? 1.0f : 0.6f);
-    hline((int)x, (int)y + 18 + SM, (int)w, th.line);
-    y += kRow + SECTION;
+    // navidrome (si está configurado en ajustes): su URL, apagada (no se edita acá), y su "✓ escaneado ⟳".
+    if (nd) {
+      y += MD;
+      go_w = nd_go(x + w, y + 1);
+      lw = text(ui.mono_sm, x, y + 1, t("scan.navidrome"), th.text2);
+      float room = w - lw - SM - (go_w > 0 ? go_w + MD : 0);
+      text(ui.mono_md, x + lw + SM, y, ellipsize(ui.mono_md, sv.nd_url, room), th.text2, 0.6f);
+      hline((int)x, (int)y + 18 + SM, (int)w, th.line);
+      y += kRow;
+    }
+    y += SECTION;
 
     // Título de sección con el porcentaje a la derecha, y la barra de 4.
     auto header = [&](const std::string& t, const std::string& pct) {
