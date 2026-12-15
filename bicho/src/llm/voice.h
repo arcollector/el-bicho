@@ -31,3 +31,11 @@ bool voice_download(const std::string& data_dir, const VoiceModel& m, std::atomi
 // `lang`: "es", "en"... o "auto" (adivina el idioma, pero tarda unas cuatro veces más).
 bool voice_transcribe(const std::string& model_path, const std::vector<int16_t>& pcm, const std::string& lang, std::string* text,
                       std::string* err, const std::atomic<bool>* cancel = nullptr);
+
+// Lo mismo, pero en la nube: el audio va a Gemini (Google), que entiende mucho mejor que whisper en
+// una máquina sin placa de video. `names`: bandas de la colección, para que las escriba bien.
+// `model`: de [google] models el primer "flash" que no sea "lite" (si no hay, gemini-3.5-flash).
+std::string voice_google_model(const std::vector<std::string>& models);
+bool voice_transcribe_google(const std::string& key, const std::string& model, const std::vector<int16_t>& pcm,
+                             const std::string& lang, const std::string& names, std::string* text, std::string* err,
+                             const std::atomic<bool>* cancel = nullptr);

@@ -1474,6 +1474,8 @@ struct Painter : Gui {
       modes(x + w, bl, opts, active, true, group);
       y += 16;
     };
+    option(t("settings.voice_engine"), {t("settings.voice_local"), t("settings.voice_google")}, d.voice_engine, MG_VOICE_ENGINE);
+    y += SM;
     option(t("settings.mic_hold"), {t("settings.mic_hold_click"), t("settings.mic_hold_hold")}, d.mic_hold, MG_MIC_HOLD);
     y += SM;
     option(t("settings.mic_button"),

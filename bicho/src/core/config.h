@@ -49,6 +49,7 @@ struct Config {
   std::string navidrome_url;    // un servidor Subsonic / OpenSubsonic: sus discos entran al índice
   std::string navidrome_key;
   std::string ca_file;          // [network] ca_file: otra lista de CA raíz para HTTPS (vacío = la de adentro)
+  std::string voice_engine = "local";  // [voice] engine: local (whisper, en esta máquina) | google (Gemini, en la nube)
   std::string voice_model;      // [voice] model: el modelo de voz a texto que se usa ("small"; vacío = ninguno)
   std::string voice_lang;       // [voice] language: en qué idioma se habla ("es", "en"; vacío = automático)
   std::string voice_button = "back";  // [voice] button: back | forward | middle | none: mantener apretado para hablar

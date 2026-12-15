@@ -146,6 +146,7 @@ bool Config::load(const std::string& path) {
   if (llm_choice.empty() && old_external && !nvidia_key.empty()) llm_choice = "nvidia:";
   roots = parse_roots(get("library", "roots"));
   ca_file = trim(ini_.get("network", "ca_file"));
+  voice_engine = trim(ini_.get("voice", "engine")) == "google" ? "google" : "local";
   voice_model = trim(ini_.get("voice", "model"));
   voice_lang = trim(ini_.get("voice", "language"));
   voice_button = ini_.has("voice", "button") ? trim(ini_.get("voice", "button")) : "back";
@@ -210,6 +211,7 @@ bool Config::save() const {
   ini_.set("library", "roots", join_roots(roots));
   if (!voice_model.empty() || ini_.has("voice", "model")) ini_.set("voice", "model", voice_model);
   if (!voice_lang.empty() || ini_.has("voice", "language")) ini_.set("voice", "language", voice_lang);
+  ini_.set("voice", "engine", voice_engine);
   ini_.set("voice", "button", voice_button);
   ini_.set("voice", "send", voice_send ? "1" : "0");
   ini_.set("voice", "hold", voice_hold ? "1" : "0");

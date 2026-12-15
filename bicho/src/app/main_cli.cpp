@@ -1778,6 +1778,37 @@ int cmd_jellyfin(const std::vector<std::string>& args) {
 //   bicho-cli navidrome <url> search <texto>        temas que coinciden
 //   bicho-cli navidrome <url> play [--mp3] <texto>  esos temas, en orden de disco, a Winamp por la red
 //   bicho-cli navidrome <url> sync <bicho.db>       baja el catálogo entero a ese índice
+// stt <archivo.wav> [idioma]: voz a texto con Gemini (la clave: GOOGLE_KEY o [google] key del ini).
+// El WAV, mono de 16 kHz y 16 bits, como lo graba el micrófono.
+int cmd_stt(const std::vector<std::string>& args) {
+  if (args.size() < 3) return usage();
+  Config cfg;
+  cfg.load(join_path(data_dir(), "bicho.ini"));
+  const char* env = std::getenv("GOOGLE_KEY");
+  std::string key = env && *env ? env : cfg.google_key;
+  if (key.empty()) {
+    std::fprintf(stderr, "no Google key (GOOGLE_KEY or [google] key)\n");
+    return 1;
+  }
+  std::string wav;
+  if (!read_file(args[2], wav) || wav.size() < 44) {
+    std::fprintf(stderr, "can't read %s\n", args[2].c_str());
+    return 1;
+  }
+  size_t at = wav.find("data", 12);  // el fmt puede ser de 16 o de 18 bytes
+  at = at == std::string::npos ? 44 : at + 8;
+  std::vector<int16_t> pcm((wav.size() - at) / 2);
+  std::memcpy(pcm.data(), wav.data() + at, pcm.size() * 2);
+  std::string model = voice_google_model(cfg.google_models), text, err;
+  double t0 = now_ms();
+  if (!voice_transcribe_google(key, model, pcm, args.size() > 3 ? args[3] : "", "", &text, &err)) {
+    std::fprintf(stderr, "%s\n", err.c_str());
+    return 1;
+  }
+  std::printf("%s (%.1f s): %s\n", model.c_str(), (now_ms() - t0) / 1000, text.c_str());
+  return 0;
+}
+
 int cmd_navidrome(std::vector<std::string> args) {
   bool mp3 = false;
   for (size_t i = 0; i < args.size(); ++i)
@@ -1967,5 +1998,6 @@ int main(int argc, char** argv) {
   if (args[1] == "voice") return cmd_voice(args);
   if (args[1] == "jellyfin") return cmd_jellyfin(args);
   if (args[1] == "navidrome") return cmd_navidrome(args);
+  if (args[1] == "stt") return cmd_stt(args);
   return usage();
 }

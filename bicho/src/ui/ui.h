@@ -95,7 +95,7 @@ enum ZoneId {
 // Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).
 enum VoiceAction { VOICE_GET, VOICE_USE, VOICE_DEL, VOICE_CANCEL, VOICE_ACTIONS };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET, MG_WIDGET_ORIENT };
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET, MG_WIDGET_ORIENT, MG_VOICE_ENGINE };
 
 // Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
 enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_MENU, CHAT_ACTIONS };
@@ -268,6 +268,7 @@ struct AppData {
   bool stt_bubble = false;  // pasando a texto con el globo en el chat (los puntitos y la ✕ van ahí)
   int voice_lang = 0;   // en qué idioma se habla: 0 = automático (más lento), i = i18n_languages()[i - 1]
   int mic_button = 0;   // el botón del mouse para hablar: 0 ninguno, 1 atrás, 2 adelante, 3 ruedita
+  int voice_engine = 0;  // 0: whisper en esta máquina, 1: Google (Gemini)
   int mic_send = 0;     // 1: lo dicho con ese botón se manda solo
   int mic_hold = 0;     // 1: el micrófono del chat graba mientras está apretado; 0: un clic graba, otro corta
   // El widget del escritorio.

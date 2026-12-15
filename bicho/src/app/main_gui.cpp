@@ -922,6 +922,12 @@ class App : public WindowHandler {
           cfg_.save();
           refresh_voice();
           break;
+        case MG_VOICE_ENGINE:
+          cfg_.voice_engine = opt == 1 ? "google" : "local";
+          cfg_.save();
+          voice_err_.clear();
+          refresh_voice();
+          break;
         case MG_VOICE_LANG:
           cfg_.voice_lang = opt > 0 && opt <= (int)i18n_languages().size() ? i18n_languages()[opt - 1].code : "";
           cfg_.save();
@@ -2944,6 +2950,7 @@ class App : public WindowHandler {
       if (i18n_languages()[i].code == cfg_.voice_lang) data_.voice_lang = (int)i + 1;
     data_.mic_button = cfg_.voice_button == "back" ? 1 : cfg_.voice_button == "forward" ? 2 : cfg_.voice_button == "middle" ? 3 : 0;
     data_.mic_send = cfg_.voice_send ? 1 : 0;
+    data_.voice_engine = cfg_.voice_engine == "google" ? 1 : 0;
     data_.mic_hold = cfg_.voice_hold ? 1 : 0;
     data_.voice.clear();
     const std::vector<VoiceModel>& ms = voice_models();
@@ -3087,7 +3094,19 @@ class App : public WindowHandler {
       stt_.reset(new SttJob);
       SttJob* j = stt_.get();
       j->pcm.swap(pcm);
-      j->model = voice_model_path(data_folder(), *voice_model(cfg_.voice_model));
+      j->google = cfg_.voice_engine == "google";
+      if (j->google) {
+        j->key = cfg_.google_key;
+        j->model = voice_google_model(cfg_.google_models);
+        // Las bandas de la colección, para que escriba bien los nombres (las primeras ~6000 letras).
+        for (const LibBand& b : lib_.bands) {
+          if (b.name.empty()) continue;
+          if (j->names.size() + b.name.size() > 6000) break;
+          j->names += (j->names.empty() ? "" : "; ") + b.name;
+        }
+      } else {
+        j->model = voice_model_path(data_folder(), *voice_model(cfg_.voice_model));
+      }
       j->lang = cfg_.voice_lang;
       j->send = send;
       // Como el "pensando…": tu globo en gris mientras pasa a texto (no se guarda).
@@ -3102,7 +3121,8 @@ class App : public WindowHandler {
         data_.stt_bubble = true;
       }
       j->thread.start([j] {
-        j->ok = voice_transcribe(j->model, j->pcm, j->lang, &j->text, &j->err, &j->cancel);
+        j->ok = j->google ? voice_transcribe_google(j->key, j->model, j->pcm, j->lang, j->names, &j->text, &j->err, &j->cancel)
+                          : voice_transcribe(j->model, j->pcm, j->lang, &j->text, &j->err, &j->cancel);
         j->done = true;
         window_wake();
       });
@@ -3126,7 +3146,9 @@ class App : public WindowHandler {
     // Sin modelo (o sin bicho-whisper): a ajustes, a la sección de voz.
     const VoiceModel* m = voice_model(cfg_.voice_model);
     std::string why;
-    if (demo_ || !m || !voice_model_ready(data_folder(), *m) || voice_helper(&why).empty()) {
+    bool google = cfg_.voice_engine == "google";
+    if (google && cfg_.google_key.empty()) why = t("voice.need_google_key");
+    if (demo_ || (google ? cfg_.google_key.empty() : !m || !voice_model_ready(data_folder(), *m) || voice_helper(&why).empty())) {
       voice_err_ = why.empty() ? t("voice.pick_model") : why;
       click(Z_SETTINGS);
       data_.settings_scroll = 1e9f;  // abajo de todo (se acomoda al dibujar)
@@ -3322,6 +3344,8 @@ class App : public WindowHandler {
     std::atomic<bool> done{false};
     std::vector<int16_t> pcm;
     std::string model, lang, text, err;
+    bool google = false;      // con Gemini (si no, bicho-whisper)
+    std::string key, names;   // la clave de Google y las bandas de la colección
     bool ok = false;
     std::atomic<bool> cancel{false};  // la ✕ o Esc: se mata bicho-whisper y no se pega nada
     int chat_uid = 0;  // el chat con el globo "transcribiendo…" (0: ninguno)

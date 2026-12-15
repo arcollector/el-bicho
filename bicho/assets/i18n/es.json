@@ -284,6 +284,9 @@
     "voice_cancel": "cancelar",
     "voice_recommended": "(recomendado)",
     "voice_auto": "automático",
+    "voice_engine": "quién lo pasa a texto",
+    "voice_local": "whisper (acá)",
+    "voice_google": "google (en la nube)",
     "mic_hold": "micrófono del chat",
     "mic_hold_click": "clic",
     "mic_hold_hold": "mantener apretado",
@@ -310,7 +313,8 @@
     "download_cut": "la descarga se cortó: probá de nuevo",
     "failed": "no pude pasarlo a texto: {{error}}",
     "pick_model": "bajá un modelo y elegilo para usar el micrófono",
-    "nothing": "no se escuchó nada"
+    "nothing": "no se escuchó nada",
+    "need_google_key": "falta la api key de google (en llm providers)"
   },
   "mic": {
     "none": "no hay micrófono",

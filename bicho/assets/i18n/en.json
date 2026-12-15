@@ -284,6 +284,9 @@
     "voice_cancel": "cancel",
     "voice_recommended": "(recommended)",
     "voice_auto": "automatic",
+    "voice_engine": "speech to text by",
+    "voice_local": "whisper (here)",
+    "voice_google": "google (cloud)",
     "mic_hold": "chat microphone",
     "mic_hold_click": "click",
     "mic_hold_hold": "hold",
@@ -310,7 +313,8 @@
     "download_cut": "the download was cut: try again",
     "failed": "couldn't turn it into text: {{error}}",
     "pick_model": "download a model and pick it to use the microphone",
-    "nothing": "nothing was heard"
+    "nothing": "nothing was heard",
+    "need_google_key": "the google api key is missing (in llm providers)"
   },
   "mic": {
     "none": "there is no microphone",
