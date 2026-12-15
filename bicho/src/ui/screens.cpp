@@ -325,6 +325,24 @@ struct Painter : Gui {
     return t < kWaitMs ? -1 : (float)std::round((t - kWaitMs) * kPxPerMs);
   }
 
+  // Un ícono girado 90° en el sentido del reloj (como el texto del widget parado), centrado en `box`.
+  void icon_rot(uint32_t cp, const TextStyle& s, const Rect& box, Color c, float op = 1.0f) {
+    int n = std::max(box.w, box.h);
+    Canvas tc;
+    tc.resize(n, n);
+    tc.clear(th.sidebar);
+    Zones none;
+    Gui g{tc, th, none, 0};
+    g.icon_centered(cp, s, Rect{0, 0, n, n}, c, op);
+    int x0 = box.x + (box.w - n) / 2, y0 = box.y + (box.h - n) / 2;
+    const Rect& clip = cv.clip();
+    for (int sy = 0; sy < n; ++sy)
+      for (int sx = 0; sx < n; ++sx) {
+        int dx = x0 + n - 1 - sy, dy = y0 + sx;
+        if (clip.contains(dx, dy)) cv.pixels()[(size_t)dy * cv.width() + dx] = tc.pixels()[(size_t)sy * n + sx];
+      }
+  }
+
   // El widget parado (60 x 540, para un costado de la pantalla): lo mismo que el acostado, en columna.
   // El texto va girado, de arriba hacia abajo; los íconos, derechos.
   void widget_v() {
@@ -364,7 +382,7 @@ struct Painter : Gui {
                   stt ? 0.4f : 1.0f);
     b -= kBtn;
 
-    // Arriba del micrófono, de abajo hacia arriba: la raya, el volumen (arriba = más fuerte), el parlante
+    // Arriba del micrófono, de abajo hacia arriba: la raya, el volumen (abajo = más fuerte: es la acostada girada), el parlante
     // y siguiente / play-pausa / anterior.
     if (!rec && !busy) {
       b -= XS;
@@ -379,12 +397,12 @@ struct Painter : Gui {
       cv.fill_round_rect(Rect{tx, sy, 4, kSlider}, 2, th.line, op);
       if (p > 0) {
         int fh = std::max(4, (int)std::round(kSlider * p));
-        cv.fill_round_rect(Rect{tx, sy + kSlider - fh, 4, fh}, 2, th.accent, op);
+        cv.fill_round_rect(Rect{tx, sy, 4, fh}, 2, th.accent, op);
       }
-      if (known) cv.fill_ring(cx, sy + kSlider * (1 - p), 0, (float)kKnob, th.accent);
+      if (known) cv.fill_ring(cx, sy + kSlider * p, 0, (float)kKnob, th.accent);
       ui.add_zone(Rect{(int)std::round(cx) - 16, sy - kKnob, 32, kSlider + 2 * kKnob}, Z_VOLUME);
       Rect ir{(int)std::round(cx) - 16, sy - kKnob - SM - bh, 32, bh};
-      icon_centered(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir,
+      icon_rot(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir,
                     st.hover == Z_VOL_ICON && known ? th.accent : th.text2, op);
       ui.add_zone(ir, Z_VOL_ICON);
       b = ir.y - SM;
@@ -395,7 +413,7 @@ struct Painter : Gui {
       for (const auto& bt : btns) {
         Rect br{(int)std::round(cx) - 16, b - bh, 32, bh};
         Color c = bt.second == play || st.hover == bt.second ? th.accent : th.text2;
-        icon_centered(bt.first, ui.icon_15_semibold, br, c, st.hover == bt.second && bt.second == play ? 0.8f : 1.0f);
+        icon_rot(bt.first, ui.icon_15_semibold, br, c, st.hover == bt.second && bt.second == play ? 0.8f : 1.0f);
         ui.add_zone(br, bt.second);
         b -= bh + XS;
       }

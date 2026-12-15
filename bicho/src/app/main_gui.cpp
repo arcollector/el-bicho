@@ -346,8 +346,8 @@ class App : public WindowHandler {
     const Zone* z = ui_.widget_zone(Z_VOLUME);
     if (!z) return;
     const int knob = 6;
-    if (z->r.h > z->r.w) {  // parado: arriba = más fuerte
-      set_volume((int)std::lround((z->r.y + z->r.h - knob - y) * 100.0 / std::max(1, z->r.h - 2 * knob)));
+    if (z->r.h > z->r.w) {  // parado: abajo = más fuerte (la acostada, girada)
+      set_volume((int)std::lround((y - (z->r.y + knob)) * 100.0 / std::max(1, z->r.h - 2 * knob)));
       return;
     }
     set_volume((int)std::lround((x - (z->r.x + knob)) * 100.0 / std::max(1, z->r.w - 2 * knob)));
