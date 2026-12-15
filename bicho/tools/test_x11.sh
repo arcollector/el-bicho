@@ -225,7 +225,7 @@ shot 9_reabierto
 [ $HAVE_OLLAMA = 1 ] && check "modelo y hora debajo de la respuesta" \
   "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '{ollama · ')" "2"
 [ $HAVE_OLLAMA = 1 ] && check "tok/s y tokens de la respuesta" \
-  "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9,]+ tok/s, [0-9]+ tokens')" "2"
+  "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9.,]+ tok/s, [0-9]+ tokens')" "2"
 
 # 9b. Los íconos del pie de la última respuesta: copiar, editar el pedido (se rehace) y borrar.
 #     Las zonas salen de BICHO_ZONAS: Z_MSG_ACT (1000000) + 3 * mensaje + acción (0 copiar, 1 editar, 2 borrar);
