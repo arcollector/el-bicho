@@ -1655,6 +1655,7 @@ int cmd_now(std::vector<std::string> args) {
   const char* st = np.state == NowPlaying::Playing ? "playing" : np.state == NowPlaying::Paused ? "paused" : "stopped";
   std::printf("%s: %s\n  file: %s\n  title: %s\n  %s / %s\n", player->name(), st, np.file.c_str(),
               np.title.c_str(), format_time(np.pos_s).c_str(), format_time(np.len_s).c_str());
+  std::printf("  volume: %d\n", np.volume);
   return 0;
 }
 
