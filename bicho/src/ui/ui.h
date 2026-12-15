@@ -109,6 +109,7 @@ struct ScanLine {
 };
 struct ScanView {
   bool scanning = false;        // a la derecha del folder: "escaneando…", o "✓ escaneado ⟳" / "escanear ⟳"
+  std::string folder_path;      // la carpeta de la música (se elige en ajustes); vacío = ninguna todavía
   std::string nd_url;           // navidrome (se cambia en ajustes); vacío = no configurado
   bool nd_scanning = false, nd_indexed = false;
   std::string tag_label;        // la pastilla del modelo para etiquetar: "qwen3 4B"

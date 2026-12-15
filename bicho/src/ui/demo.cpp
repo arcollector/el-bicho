@@ -189,6 +189,7 @@ static void demo_fields(AppData& d, const Ui& ui) {
   // El escaneo terminado, como en el mock: las dos fuentes sin cambios y las bandas etiquetadas.
   ScanView& s = d.scan;
   s.indexed = true;  // "✓ escaneado" al lado del folder y de navidrome
+  s.folder_path = "C:\\Musica";
   s.nd_url = "http://localhost:4533";
   s.nd_indexed = true;
   s.title = "archivos";

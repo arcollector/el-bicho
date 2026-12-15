@@ -1168,11 +1168,21 @@ struct Painter : Gui {
     draw_text(cv, ui.title_lg, x, bl, t("scan.title"), ink(th.text));
     y += 24 + LG;
 
-    // folder: [campo]  ✓ escaneado ⟳ (o "escanear ⟳", o "escaneando…" mientras lee).
+    // folder: la carpeta de ajustes, apagada (se elige allá), y "✓ escaneado ⟳" (o "escaneando…"). La
+    // primera vez, "elegí la carpeta en ajustes", que lleva a ajustes.
     float go_w = scan_go(x + w, y + 1);
     float lw = text(ui.mono_sm, x, y + 1, t("scan.folder"), th.text2);
-    field(Z_FIELD_FOLDER, x + lw + SM, y, w - lw - SM - (go_w > 0 ? go_w + MD : 0));
-    hline((int)x, (int)y + 18 + SM, (int)w, st.focus == Z_FIELD_FOLDER ? th.accent : th.line);
+    float room = w - lw - SM - (go_w > 0 ? go_w + MD : 0);
+    if (sv.folder_path.empty()) {
+      std::string pick = ellipsize(ui.mono_sm, t("scan.pick_in_settings"), room);
+      bool hot = st.hover == Z_SETTINGS;
+      float pw = text(ui.mono_sm, x + lw + SM, y + 1, pick, hot ? th.text : th.accent);
+      hline((int)(x + lw + SM), (int)y + 18, (int)pw, hot ? th.text : th.accent);
+      ui.add_zone(Rect{(int)(x + lw + SM), (int)y - 2, (int)std::ceil(pw), 22}, Z_SETTINGS);
+    } else {
+      text(ui.mono_md, x + lw + SM, y, ellipsize(ui.mono_md, sv.folder_path, room), th.text2, 0.6f);
+    }
+    hline((int)x, (int)y + 18 + SM, (int)w, th.line);
     y += kRow;
 
     // navidrome (si está configurado en ajustes): su URL, apagada (no se edita acá), y su "✓ escaneado ⟳".
@@ -1180,7 +1190,7 @@ struct Painter : Gui {
       y += MD;
       go_w = nd_go(x + w, y + 1);
       lw = text(ui.mono_sm, x, y + 1, t("scan.navidrome"), th.text2);
-      float room = w - lw - SM - (go_w > 0 ? go_w + MD : 0);
+      room = w - lw - SM - (go_w > 0 ? go_w + MD : 0);
       text(ui.mono_md, x + lw + SM, y, ellipsize(ui.mono_md, sv.nd_url, room), th.text2, 0.6f);
       hline((int)x, (int)y + 18 + SM, (int)w, th.line);
       y += kRow;
@@ -1267,6 +1277,7 @@ struct Painter : Gui {
   // "✓ escaneado ⟳" alineado a la derecha en (right, top). Devuelve el ancho (0 si no hay nada).
   float scan_go(float right, float top) {
     const ScanView& sv = d.scan;
+    if (sv.folder_path.empty()) return 0;
     if (sv.scanning) return action(ui.mono_sm, ui.icon_12, right, top, t("scan.scanning"), 0, 0, 0, &th.text2);
     if (sv.nd_scanning) return action(ui.mono_sm, ui.icon_12, right, top, t(sv.indexed ? "scan.scanned" : "scan.scan"),
                                       sv.indexed ? ICON_CHECK : 0, 0, 0, &th.text2);

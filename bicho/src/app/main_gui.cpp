@@ -584,7 +584,7 @@ class App : public WindowHandler {
     if (z == Z_VOLUME && data_.now.volume >= 0) {
       drag_ = Z_VOLUME;
       volume_at(e.x);
-    } else if (z == Z_FIELD_FOLDER && clicks == 1 && !shift && pick_folder()) {
+    } else if (z == Z_FIELD_ROOTS && clicks == 1 && !shift && pick_folder()) {
       // Eligió una carpeta en el cuadro del sistema (si lo cerró, el clic sigue como en cualquier campo).
     } else if (is_field_zone(z)) {
       set_focus(z);
@@ -844,7 +844,7 @@ class App : public WindowHandler {
       remove_model(ni, z - kNetDelZone[ni]);
     } else if (z == Z_SCAN || z == Z_SCAN_STATUS) {
       state_.screen = Screen::Scan;
-      set_focus(Z_FIELD_FOLDER);
+      set_focus(Z_NONE);
     } else if (z == Z_SETTINGS) {
       state_.screen = Screen::Settings;
       set_focus(Z_NONE);
@@ -2419,6 +2419,7 @@ class App : public WindowHandler {
 
   void save_config() {
     cfg_.save();
+    scan_sources();
     validate_settings();
     monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
   }
@@ -2505,9 +2506,19 @@ class App : public WindowHandler {
           data_.roots_confirm = t("settings.remove_root", {{"what", what}});
           return;  // se guarda al confirmar
         }
-        cfg_.roots = now;
-        data_.roots.set_text(join_roots(cfg_.roots));
-        break;
+        {
+          bool added = false;
+          for (const std::string& n : now) {
+            bool was = false;
+            for (const std::string& r : cfg_.roots) was = was || path_equal(n, r);
+            added = added || !was;
+          }
+          cfg_.roots = now;
+          data_.roots.set_text(join_roots(cfg_.roots));
+          save_config();
+          if (added) start_scan();  // la carpeta nueva se lee enseguida
+          return;
+        }
       }
       default:
         return;
@@ -2530,7 +2541,9 @@ class App : public WindowHandler {
       }
       cfg_.roots = pending_roots_;
       save_config();
+      load_library();
       show_index_stats();
+      start_scan();  // de cero con la carpeta nueva
     }
     pending_remove_.clear();
     data_.roots.set_text(join_roots(cfg_.roots));
@@ -2586,44 +2599,40 @@ class App : public WindowHandler {
   // Sin escaneo en curso: lo que hay en el índice.
   void show_index_stats() {
     ScanView& v = data_.scan;
+    std::string tag_label = v.tag_label;  // la pastilla del modelo no es del escaneo
     v = ScanView();
+    v.tag_label = tag_label;
     IndexStats s;
     if (file_info(db_path_).exists) {
       Db db;
       if (db.open(db_path_)) s = db.stats();
     }
-    v.indexed = s.albums > 0;
+    scan_sources();
     band_view();
-    if (s.albums > 0) {
+    if (s.albums > 0)
       v.counters = t("scan.index_stats", {{"albums", num(s.albums)}, {"tracks", num(s.tracks)}, {"nfos", num(s.nfos)}});
-      v.current = t("scan.enter_again");
-    } else {
-      v.counters = t("scan.empty");
-      v.current = t("scan.pick_folder");
-    }
+    else
+      v.counters = t(cfg_.roots.empty() ? "scan.pick_in_settings" : "scan.empty");
   }
 
-  // El cuadro del sistema para elegir la carpeta (clic en el folder de escanear). false si lo cerró
-  // sin elegir, o si no hay (Linux).
+  // El cuadro del sistema para elegir la carpeta de la música (clic en "raíz:" de ajustes). Una sola:
+  // reemplaza a la de antes (pregunta, porque lo de la otra sale del índice). false si lo cerró sin
+  // elegir, o si no hay (Linux): el campo se escribe a mano (ahí siguen andando varias con ";").
   bool pick_folder() {
-    std::vector<std::string> now = parse_roots(data_.folder.text());
     std::string out;
     pressed_ = Z_NONE;
-    if (!window_pick_folder(t("scan.pick_title"), now.empty() ? cfg_.folder : now[0], &out)) return false;
-    data_.folder.set_text(out);
-    cfg_.folder = out;
-    save_config();
-    set_focus(Z_FIELD_FOLDER);
-    data_.folder.key(KEY_END, 0);
-    wake_caret();
+    if (!window_pick_folder(t("scan.pick_title"), cfg_.roots.empty() ? home_dir() : cfg_.roots[0], &out)) return false;
+    if (state_.focus == Z_FIELD_ROOTS) set_focus(Z_NONE);
+    data_.roots.set_text(out);
+    commit_field(Z_FIELD_ROOTS);
     window_invalidate();
     return true;
   }
 
   void start_scan() {
     if (scanner_.busy()) return;
-    std::vector<std::string> paths =
-        cfg_.scan_mode == 0 ? all_disk_roots() : parse_roots(data_.folder.text());
+    // Las carpetas se eligen en ajustes; acá se escanean.
+    std::vector<std::string> paths = cfg_.roots;
     ScanView& v = data_.scan;
     auto fail = [&](const std::string& msg) {
       show_index_stats();
@@ -2631,11 +2640,9 @@ class App : public WindowHandler {
       v.counters_error = true;
       window_invalidate();
     };
-    if (paths.empty()) return fail(t("scan.write_folder"));
+    if (paths.empty()) return fail(t("scan.pick_in_settings"));
     for (const std::string& p : paths)
       if (!file_info(p).is_dir) return fail(t("common.not_found", {{"path", p}}));
-    if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
-    // Cada carpeta escaneada queda registrada como raíz (R11), aunque se corte el escaneo.
     RootPlan plan = plan_roots(paths, cfg_.roots);
     cfg_.roots = plan.roots;
     data_.roots.set_text(join_roots(cfg_.roots));
@@ -2652,6 +2659,7 @@ class App : public WindowHandler {
   // Lo de las dos fuentes en la pantalla de escanear: si hay discos de cada una y la URL de navidrome.
   void scan_sources() {
     ScanView& v = data_.scan;
+    v.folder_path = join_roots(cfg_.roots);
     v.nd_url = cfg_.navidrome_url;
     std::string root = cfg_.navidrome_url.empty() ? std::string() : remote_root(cfg_.navidrome_url);
     bool local = false, remote = false;
