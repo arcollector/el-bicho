@@ -180,6 +180,7 @@ static void demo_fields(AppData& d, const Ui& ui) {
   // Lo que suena en el mock.
   d.now.title = "Icon of Evil — Locust Worship";
   d.now.time = "02:14";
+  d.now.length = "03:38";
   d.now.cover = ui.cover42;
   d.now.playing = true;
   d.now.file = "D:\\Flac_Under\\As I Lay Dying\\01 94 Hours.flac";  // se resalta en la lista del chat

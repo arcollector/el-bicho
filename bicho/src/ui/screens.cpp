@@ -114,7 +114,9 @@ struct Painter : Gui {
     float lx = x + kDisc + MD;
     bool idle = now.title.empty();
     const std::string& label = idle ? t("bar.idle") : now.title;
-    float tw = now.time.empty() ? 0 : text_width(ui.mono_sm, now.time) + MD;
+    // "02:14 / 05:00" (sin el largo si el reproductor no lo sabe), como en el widget.
+    std::string tm = now.time.empty() || now.length.empty() ? now.time : now.time + " / " + now.length;
+    float tw = tm.empty() ? 0 : text_width(ui.mono_sm, tm) + MD;
     float avail = left_max - lx - tw, ty = cy + (kRow - 18) / 2.0f;
     const TextStyle& ts = ui.body_sm_medium;  // font-semibold
     float full = text_width(ts, label);
@@ -135,7 +137,7 @@ struct Painter : Gui {
       std::string title = ellipsize(ts, label, avail);
       lx += text(ts, lx, ty, title, idle ? th.text2 : th.text) + MD;
     }
-    if (!now.time.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, now.time, th.text2);
+    if (!tm.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, tm, th.text2);
   }
 
   // El widget del escritorio (mockups/widget_para_windows_el_bicho.html): una tira de 540 x 60 con la
@@ -235,7 +237,6 @@ struct Painter : Gui {
     } else {
       const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
       cv.draw_disc(cover, dcx, cy, now.angle);
-      cv.fill_ring(dcx, cy, kDisc / 2.0f - 1, kDisc / 2.0f, th.accent);
       cv.fill_ring(dcx, cy, 0, 5, th.sidebar);
       cv.fill_ring(dcx, cy, 4, 5, th.line);
     }
@@ -435,7 +436,6 @@ struct Painter : Gui {
     } else {
       const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
       cv.draw_disc(cover, cx, dcy, now.angle);
-      cv.fill_ring(cx, dcy, kDisc / 2.0f - 1, kDisc / 2.0f, th.accent);
       cv.fill_ring(cx, dcy, 0, 5, th.sidebar);
       cv.fill_ring(cx, dcy, 4, 5, th.line);
     }
