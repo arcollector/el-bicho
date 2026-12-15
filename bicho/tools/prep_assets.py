@@ -110,7 +110,7 @@ def logo():
 
 def baila(frames_dir):
     # El bicho bailando (mientras piensa), de bicho/mockups/loading.mp4. Los cuadros salen con ffmpeg
-    # (no está en la imagen de Docker): ffmpeg -i loading.mp4 -vf fps=12 cuadros/%03d.png; después
+    # (no está en la imagen de Docker): ffmpeg -i loading.mp4 cuadros/%03d.png (los 24 por segundo del video); después
     # python3 prep_assets.py baila cuadros
     # El video tiene fondo blanco: se saca solo el blanco que toca los bordes (relleno desde afuera), así
     # los brillos blancos de adentro quedan (el dibujo tiene un borde negro que los encierra).
@@ -139,9 +139,9 @@ def baila(frames_dir):
     side = int(max(r - l, b - t) * 1.04)
     cx, cy = (l + r) // 2, (t + b) // 2
     crop = (cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side)
-    # Una tira de cuadros de 64 (como bicho-64.png), en filas de 8. Achicado con el alfa premultiplicado:
+    # Una tira de cuadros de 48 (se dibujan a 32), en filas de 12. Achicado con el alfa premultiplicado:
     # si no, el blanco de afuera deja un halo.
-    cols, size = 8, 64
+    cols, size = 12, 48
     rows = (len(frames) + cols - 1) // cols
     sheet = Image.new("RGBA", (cols * size, rows * size), (0, 0, 0, 0))
     for i, fr in enumerate(frames):
