@@ -385,9 +385,9 @@ struct Painter : Gui {
     // Arriba del micrófono, de abajo hacia arriba: la raya, el volumen (abajo = más fuerte: es la acostada girada), el parlante
     // y siguiente / play-pausa / anterior.
     if (!rec && !busy) {
-      b -= XS;
+      b -= MD;  // aire entre el micrófono, la raya y el volumen (con XS quedaba pegado)
       cv.fill_rect(Rect{(int)std::round(cx) - 10, b - 1, 20, 1}, th.line);
-      b -= 1 + XS;
+      b -= 1 + MD;
       constexpr int bh = 4 + 15 + 4, kSlider = 64, kKnob = 6;
       bool known = now.volume >= 0;
       float op = known ? 1.0f : 0.5f;
