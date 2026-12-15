@@ -235,6 +235,7 @@ struct AppData {
   BandPanel band;
   AlbumPanel album;  // abierto uno de los dos paneles a la vez
   float settings_scroll = 0;               // ajustes no entra en 800x600
+  float settings_h = 0;                    // el largo de ajustes, medido al dibujar (para el scroll)
   float chats_scroll = 0;                  // la lista de chats de la columna, cuando no entran
   int chats_reveal = -1;                   // un chat que tiene que quedar a la vista (el nuevo)
   std::string version;                     // arriba a la derecha de ajustes: "bicho 23 (2026-12-10 14:05 UTC)" (vacío en el demo)

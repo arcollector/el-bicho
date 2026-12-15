@@ -1258,12 +1258,16 @@ struct Painter : Gui {
                   prov_h(d.openrouter_models.size());
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
                   LG + 16 + LG + 1 + LG + 16;
+    total += LG + 1 + LG + 16 + MD + 16;  // el widget: no / al fondo / arriba de todo, y horizontal / vertical
     total += LG + 1 + LG + 16 + MD + (16 + SM + 16 + SM + 16 + MD) + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
     Rect view{kSidebarW, kBarH, cv.width() - kSidebarW, cv.height() - kBarH};
+    // Lo que midió el cuadro anterior manda: la cuenta de arriba se queda corta si se agrega algo y no se suma.
+    if (d.settings_h > 0) total = d.settings_h;
     float max_scroll = std::max(0.0f, total - m.h);
     d.settings_scroll = std::clamp(d.settings_scroll, 0.0f, max_scroll);
     float y = m.y + std::max(0.0f, (m.h - total) / 2) - d.settings_scroll;
+    const float y_top = y + d.settings_scroll;
     ui.add_zone(view, Z_SETTINGS_VIEW);
     size_t first_zone = ui.zones_.size();
     cv.push_clip(view);
@@ -1434,6 +1438,7 @@ struct Painter : Gui {
     }
 
     cv.pop_clip();
+    d.settings_h = y + d.settings_scroll - y_top;
     // Las zonas que quedaron fuera de la vista (con scroll) no se pueden clickear.
     ui.zones_.clip(first_zone, view);
     scrollbar(Rect{m.x + m.w + 14, m.y, 3, m.h}, total, m.h, d.settings_scroll);

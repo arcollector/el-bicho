@@ -462,6 +462,18 @@ class App : public WindowHandler {
 
   // --- Mouse ------------------------------------------------------------------
 
+  // Todo lo que se clickea lleva la manito, salvo los fondos (paneles, menús, listas: están para que los
+  // clics y la rueda no pasen a lo de abajo) y los campos de texto.
+  static bool is_button(int z) {
+    switch (z) {
+      case Z_NONE: case Z_CONVO: case Z_MODEL_MENU: case Z_CHAT_MENU: case Z_SETTINGS_VIEW: case Z_BAND_PANEL:
+      case Z_ALBUM_PANEL: case Z_CHAT_LIST:
+        return false;
+      default:
+        return !is_field_zone(z);
+    }
+  }
+
   void update_cursor(int z, int x, int y) {
     MouseCursor cur = CURSOR_ARROW;
     int hl_msg = -1, hl_link = -1;
@@ -474,8 +486,7 @@ class App : public WindowHandler {
         if (!c->link_at(lx, ly, &hl_msg, &hl_link).empty()) cur = CURSOR_HAND;
         else if (c->text_at(lx, ly)) cur = CURSOR_IBEAM;
       }
-    } else if (z >= Z_MODES || z == Z_NEW_CHAT || z == Z_MIC || (z >= Z_VOICE && z < Z_BAND_PANEL) || z == Z_SCAN_STATUS || (z >= Z_PLAY && z <= Z_NEXT) ||
-               z == Z_VOL_ICON || z == Z_VOLUME || z == Z_MODEL_PICK || z == Z_OLLAMA_CHECK || z == Z_SCAN_GO || z == Z_TAG_GO) {
+    } else if (is_button(z)) {
       cur = CURSOR_HAND;
     }
     if (Conversation* c = convo()) {
