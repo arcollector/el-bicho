@@ -33,6 +33,7 @@
 #include "scan/tags.h"
 #include "play/dj.h"
 #include "play/jellyfin.h"
+#include "play/subsonic.h"
 #include "play/player.h"
 #include "llm/brain.h"
 #include "llm/chats.h"
@@ -55,6 +56,7 @@ int usage() {
                "  bicho-cli voice get <model> | voice <file.wav> [model [lang]]   (speech to text)\n"
                "  bicho-cli jellyfin <url> info | search <text> | play <session> <text> | cmd <session> <Pause|Unpause|NextTrack|...> | volume <session> <0-100>\n"
                "      (user and password in JELLYFIN_USER / JELLYFIN_PASS)\n"
+               "  bicho-cli navidrome <url> info | search <text> | play [--mp3] <text>   (Subsonic API key in NAVIDROME_KEY)\n"
                "  bicho-cli render-mock chat[0-3]|selector|voice|thinking|widget|widget-v|scan|settings out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
@@ -1754,6 +1756,73 @@ int cmd_jellyfin(const std::vector<std::string>& args) {
   return usage();
 }
 
+// Prueba de un servidor Subsonic / OpenSubsonic (Navidrome), con la clave en NAVIDROME_KEY:
+//   bicho-cli navidrome <url> info                  el servidor, cuántos temas y artistas
+//   bicho-cli navidrome <url> search <texto>        temas que coinciden
+//   bicho-cli navidrome <url> play [--mp3] <texto>  esos temas, en orden de disco, a Winamp por la red
+int cmd_navidrome(std::vector<std::string> args) {
+  bool mp3 = false;
+  for (size_t i = 0; i < args.size(); ++i)
+    if (args[i] == "--mp3") {
+      mp3 = true;
+      args.erase(args.begin() + i);
+      break;
+    }
+  if (args.size() < 4) return usage();
+  const char* key = std::getenv("NAVIDROME_KEY");
+  if (!key) {
+    std::fprintf(stderr, "set NAVIDROME_KEY\n");
+    return 1;
+  }
+  Subsonic sub;
+  std::string err;
+  if (!sub.connect(args[2], key, &err)) {
+    std::fprintf(stderr, "couldn't connect: %s\n", err.c_str());
+    return 1;
+  }
+  std::printf("%s%s\n", sub.server.c_str(), sub.open_subsonic ? " (OpenSubsonic)" : "");
+  const std::string& what = args[3];
+  if (what == "info") {
+    int songs = 0, artists = 0;
+    bool scanning = false;
+    if (!sub.stats(&songs, &artists, &scanning, &err)) {
+      std::fprintf(stderr, "stats: %s\n", err.c_str());
+      return 1;
+    }
+    std::printf("%d songs, %d artists%s\n", songs, artists, scanning ? " (scanning)" : "");
+    return 0;
+  }
+  std::string text;
+  for (size_t i = 4; i < args.size(); ++i) text += (text.empty() ? "" : " ") + args[i];
+  if (text.empty()) return usage();
+  std::vector<SubSong> songs;
+  if (!sub.search(text, what == "play" ? 100 : 20, &songs, &err)) {
+    std::fprintf(stderr, "search: %s\n", err.c_str());
+    return 1;
+  }
+  // En orden de disco: banda, disco, número de tema.
+  std::stable_sort(songs.begin(), songs.end(), [](const SubSong& a, const SubSong& b) {
+    if (a.artist != b.artist) return a.artist < b.artist;
+    if (a.album != b.album) return a.album < b.album;
+    return a.track < b.track;
+  });
+  for (const SubSong& s : songs)
+    std::printf("  %s - %s [%s %d] %d:%02d %s\n", s.artist.c_str(), s.title.c_str(), s.album.c_str(), s.year,
+                s.duration_s / 60, s.duration_s % 60, s.suffix.c_str());
+  if (what == "search") return 0;
+  if (what != "play" || songs.empty()) return songs.empty() ? 1 : usage();
+  std::vector<PlaylistItem> items;
+  for (const SubSong& s : songs) items.push_back({sub.stream_url(s.id, mp3 ? 320 : 0), s.artist + " - " + s.title, s.duration_s});
+  std::unique_ptr<Player> player(cli_player(args));
+  std::string m3u = join_path(data_dir(), "bicho.m3u8");
+  if (!write_playlist(m3u, items) || !player->open(m3u, false, &err)) {
+    std::printf("FAIL %s\n", err.empty() ? ("couldn't write " + m3u).c_str() : err.c_str());
+    return 1;
+  }
+  std::printf("sent %zu songs to %s\n", items.size(), player->name());
+  return 0;
+}
+
 int cmd_voice(const std::vector<std::string>& args) {
   if (args.size() < 3) return usage();
   std::string dir = data_dir();
@@ -1847,5 +1916,6 @@ int main(int argc, char** argv) {
   if (args[1] == "control") return cmd_control(args);
   if (args[1] == "voice") return cmd_voice(args);
   if (args[1] == "jellyfin") return cmd_jellyfin(args);
+  if (args[1] == "navidrome") return cmd_navidrome(args);
   return usage();
 }

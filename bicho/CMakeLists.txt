@@ -196,6 +196,7 @@ add_library(bicho_play STATIC
   src/play/monitor.cpp
   src/play/dj.cpp
   src/play/jellyfin.cpp
+  src/play/subsonic.cpp
 )
 if(WIN32)
   target_sources(bicho_play PRIVATE src/play/winamp_win32.cpp)
