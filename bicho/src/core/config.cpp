@@ -148,6 +148,10 @@ bool Config::load(const std::string& path) {
   voice_button = ini_.has("voice", "button") ? trim(ini_.get("voice", "button")) : "back";
   voice_send = ini_.get_int("voice", "send", 1) != 0;
   voice_hold = ini_.get_int("voice", "hold", 1) != 0;
+  widget_show = ini_.has("widget", "show") ? trim(ini_.get("widget", "show")) : "off";
+  widget_pos = ini_.has("widget", "x") && ini_.has("widget", "y");
+  widget_x = ini_.get_int("widget", "x", 0);
+  widget_y = ini_.get_int("widget", "y", 0);
   win_x = ini_.get_int("window", "x", 0);
   win_y = ini_.get_int("window", "y", 0);
   win_w = ini_.get_int("window", "width", 0);
@@ -200,6 +204,11 @@ bool Config::save() const {
   ini_.set("voice", "button", voice_button);
   ini_.set("voice", "send", voice_send ? "1" : "0");
   ini_.set("voice", "hold", voice_hold ? "1" : "0");
+  ini_.set("widget", "show", widget_show);
+  if (widget_pos) {
+    ini_.set("widget", "x", std::to_string(widget_x));
+    ini_.set("widget", "y", std::to_string(widget_y));
+  }
   if (win_w > 0 && win_h > 0) {
     ini_.set("window", "x", std::to_string(win_x));
     ini_.set("window", "y", std::to_string(win_y));

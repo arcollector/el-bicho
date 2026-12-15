@@ -50,6 +50,10 @@ struct Config {
   std::string voice_button = "back";  // [voice] button: back | forward | middle | none: mantener apretado para hablar
   bool voice_send = true;       // [voice] send = 1: lo dicho con ese botón se manda solo
   bool voice_hold = true;       // [voice] hold = 1: el micrófono del chat graba mientras está apretado
+  // [widget] show: off | desktop (al fondo) | top (arriba de todo); x, y: dónde quedó (sin x: abajo a la derecha).
+  std::string widget_show = "off";
+  int widget_x = 0, widget_y = 0;
+  bool widget_pos = false;
   // [window] x, y, width, height, maximized: dónde quedó la ventana al cerrar (width 0 = centrada).
   int win_x = 0, win_y = 0, win_w = 0, win_h = 0;
   bool win_max = false;

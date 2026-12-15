@@ -701,6 +701,9 @@ void window_paint_rect(int* x, int* y, int* w, int* h) { *x = *y = *w = *h = 0; 
 
 void window_close() { g_running = false; }
 
+// Solo la usa la ventanita (popup), que en Linux todavía no está.
+void window_raise() {}
+
 void window_set_cursor(MouseCursor c) {
   if (g_dpy) set_cursor_shape((int)c);
 }
@@ -757,3 +760,14 @@ void window_wake() {
     (void)r;
   }
 }
+
+// La ventanita aparte (popup.h): en Linux todavía no.
+#include "gui/popup.h"
+bool popup_open(WindowHandler*, const PopupSpec&) { return false; }
+void popup_close() {}
+bool popup_is_open() { return false; }
+void popup_invalidate() {}
+void popup_set_layer(PopupLayer) {}
+void popup_set_cursor(MouseCursor) {}
+void popup_begin_drag() {}
+bool popup_pos(int*, int*) { return false; }

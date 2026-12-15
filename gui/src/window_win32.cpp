@@ -7,6 +7,7 @@
 
 #include <string>
 
+#include "gui/popup.h"
 #include "gui/window.h"
 #include "utf16.h"
 
@@ -292,6 +293,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     case WM_DESTROY:
+      popup_close();
       stop_hook_thread();
       PostQuitMessage(0);
       return 0;
@@ -646,4 +648,10 @@ void window_wake() {
   // Se llama desde otros hilos: varios avisos seguidos se juntan en un solo mensaje.
   HWND h = g_hwnd;
   if (h && InterlockedExchange(&g_wake_pending, 1) == 0) PostMessageW(h, WM_BICHO_WAKE, 0, 0);
+}
+
+void window_raise() {
+  if (!g_hwnd) return;
+  if (IsIconic(g_hwnd)) ShowWindow(g_hwnd, SW_RESTORE);
+  SetForegroundWindow(g_hwnd);
 }

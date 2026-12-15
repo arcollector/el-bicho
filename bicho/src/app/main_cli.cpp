@@ -1,6 +1,6 @@
 // bicho-cli(.exe): herramientas de consola para desarrollar.
 //   bicho-cli --version
-//   bicho-cli render-mock chat[0-3]|selector|voice|thinking|scan|settings out.png [width height] [--lang en]
+//   bicho-cli render-mock chat[0-3]|selector|voice|thinking|widget|scan|settings out.png [width height] [--lang en]
 #include <sqlite3.h>
 #include <zlib.h>
 
@@ -52,7 +52,7 @@ int usage() {
                "usage:\n"
                "  bicho-cli --version\n"
                "  bicho-cli voice get <model> | voice <file.wav> [model [lang]]   (speech to text)\n"
-               "  bicho-cli render-mock chat[0-3]|selector|voice|thinking|scan|settings out.png [width height] [--lang en]\n"
+               "  bicho-cli render-mock chat[0-3]|selector|voice|thinking|widget|scan|settings out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
                "  bicho-cli bench         (300-message chat)\n"
@@ -1038,6 +1038,38 @@ int bench() {
   return 0;
 }
 
+// Los estados del widget del escritorio, uno abajo del otro: sonando, grabando, pensando y con la respuesta.
+int render_widget(Ui& ui, AppData& data, const char* out) {
+  const int W = Ui::kWidgetW, H = Ui::kWidgetH, kGap = 16;
+  Canvas all;
+  all.resize(W + 2 * kGap, 4 * (H + kGap) + kGap);
+  all.clear(theme_bicho().bg);
+  data.now.time = "02:14";
+  data.now.length = "03:38";
+  data.now.progress = 0.62f;
+  for (int k = 0; k < 4; ++k) {
+    data.mic = k == 1 ? AppData::MicState::Recording : AppData::MicState::Off;
+    data.mic_level = 0.2f;
+    data.mic_rec_ms = 3400;
+    data.thinking = k == 2;
+    data.think_ms = 400;
+    data.widget_note = k == 3 ? "No tengo nada de Napalm Death en la colecci\xC3\xB3n." : "";
+    Canvas cv;
+    cv.resize(W, H);
+    ui.draw_widget(cv, Z_NONE, data);
+    for (int y = 0; y < H; ++y)
+      std::memcpy(all.pixels() + (size_t)(kGap + k * (H + kGap) + y) * all.width() + kGap, cv.pixels() + (size_t)y * W,
+                  W * sizeof(uint32_t));
+  }
+  if (!write_png(all, out)) {
+    std::fprintf(stderr, "couldn't write %s\n", out);
+    return 1;
+  }
+  std::printf("%s\n", out);
+  for (const std::string& k : i18n_missing()) std::printf("missing %s\n", k.c_str());
+  return 0;
+}
+
 int render_mock(int argc, char** argv) {
   // "--lang en" al final: la pantalla en otro idioma (las capturas de referencia van en español).
   std::string lang = "es";
@@ -1055,7 +1087,8 @@ int render_mock(int argc, char** argv) {
   bool menu = screen == "selector";  // el chat con el menú de modelos abierto
   bool voice = screen == "voice";    // el chat pasando a texto lo que se dijo
   bool thinking = screen == "thinking";  // el bicho bailando mientras piensa
-  if (menu || voice || thinking) {
+  bool widget = screen == "widget";  // el widget del escritorio: sus cuatro estados, uno abajo del otro
+  if (menu || voice || thinking || widget) {
     st.screen = Screen::Chat;
   } else if (screen.rfind("chat", 0) == 0) {
     st.screen = Screen::Chat;
@@ -1117,6 +1150,7 @@ int render_mock(int argc, char** argv) {
       data.chats[0].convo.scroll_to_bottom();
     }
   }
+  if (widget) return render_widget(ui, data, out);
   Canvas cv;
   cv.resize(w, h);
   ui.draw(cv, st, data);

@@ -15,6 +15,7 @@
 #include "core/version.h"
 #include "core/strutil.h"
 #include "os/fs.h"
+#include "gui/popup.h"
 #include "gui/window.h"
 #include "scan/db.h"
 #include "scan/scanner.h"
@@ -33,6 +34,7 @@
 #include "llm/voice.h"
 #include "os/mic.h"
 #include "ui/palette.h"
+#include "ui/markup.h"
 #include "ui/ui.h"
 
 #include <atomic>
@@ -144,6 +146,8 @@ class App : public WindowHandler {
   void on_event(const WinEvent& e) override {
     double perf_t0 = perf_ ? now_ms() : 0;
     on_event_inner(e);
+    // El widget muestra lo mismo que la barra (y el micrófono, y el bicho pensando).
+    if (e.type != WinEvent::MouseMove && e.type != WinEvent::MouseLeave) popup_invalidate();
     if (perf_) std::fprintf(perf_, "event %d %.2f ms\n", (int)e.type, now_ms() - perf_t0), std::fflush(perf_);
   }
 
@@ -193,6 +197,7 @@ class App : public WindowHandler {
       const Theme& th = theme_bicho();
       window_set_title_colors(th.sidebar, th.text, th.sidebar);  // Windows 11: la barra del color del bicho
       set_thumb_buttons();
+      apply_widget();
     }
     // Si solo giró el CD, se redibuja solo la barra (el chat entero costaba un núcleo a 25 cuadros por segundo).
     int px, py, pw, ph;
@@ -211,6 +216,141 @@ class App : public WindowHandler {
     return canvas_;
   }
 
+
+  // --- El widget del escritorio -----------------------------------------------
+
+  // La ventanita aparte: lo que le pasa va a la App.
+  struct WidgetWin : WindowHandler {
+    App* app;
+    explicit WidgetWin(App* a) : app(a) {}
+    void on_event(const WinEvent& e) override { app->widget_event(e); }
+    const Canvas& on_paint(int w, int h) override { return app->widget_paint(w, h); }
+  };
+
+  // Abre, cierra o cambia de capa el widget según ajustes.
+  void apply_widget() {
+    if (demo_) return;
+    const std::string& s = cfg_.widget_show;
+    data_.widget = s == "desktop" ? 1 : s == "top" ? 2 : 0;
+    if (!data_.widget) {
+      popup_close();
+      return;
+    }
+    PopupLayer layer = data_.widget == 2 ? PopupLayer::Top : PopupLayer::Desktop;
+    if (popup_is_open()) {
+      popup_set_layer(layer);
+      return;
+    }
+    PopupSpec sp;
+    sp.w = Ui::kWidgetW;
+    sp.h = Ui::kWidgetH;
+    sp.has_pos = cfg_.widget_pos;
+    sp.x = cfg_.widget_x;
+    sp.y = cfg_.widget_y;
+    sp.layer = layer;
+    sp.app_id = "bicho-widget";
+    if (!popup_open(&widget_win_, sp)) data_.settings_err[SS_WIDGET] = t("settings.widget_failed");
+  }
+
+  const Canvas& widget_paint(int w, int h) {
+    if (widget_cv_.width() != w || widget_cv_.height() != h) widget_cv_.resize(w, h);
+    ui_.draw_widget(widget_cv_, widget_hover_, data_);
+    return widget_cv_;
+  }
+
+  void widget_event(const WinEvent& e) {
+    switch (e.type) {
+      case WinEvent::MouseMove: {
+        if (widget_drag_) break;
+        int z = ui_.widget_hit(e.x, e.y);
+        popup_set_cursor(z ? CURSOR_HAND : CURSOR_ARROW);
+        if (z != widget_hover_) {
+          widget_hover_ = z;
+          popup_invalidate();
+        }
+        break;
+      }
+      case WinEvent::MouseLeave:
+        if (widget_hover_) {
+          widget_hover_ = Z_NONE;
+          popup_invalidate();
+        }
+        break;
+      case WinEvent::MouseDown: {
+        int z = ui_.widget_hit(e.x, e.y);
+        widget_pressed_ = z;
+        if (z == Z_NONE) {
+          // De cualquier lado que no sea un botón, se arrastra.
+          widget_drag_ = true;
+          popup_begin_drag();
+        } else if (z == Z_MIC && cfg_.voice_hold) {
+          // Como el del chat: mantener apretado para hablar; al soltar, se manda.
+          widget_pressed_ = Z_NONE;
+          if (!mic_.recording() && data_.mic == AppData::MicState::Off) {
+            start_recording();
+            widget_mic_held_ = mic_.recording();
+            if (!widget_mic_held_) window_raise();  // sin modelo de voz: ajustes, en la ventana grande
+          }
+        }
+        break;
+      }
+      case WinEvent::MouseUp: {
+        if (widget_drag_) {
+          widget_drag_ = false;
+          int x, y;
+          if (popup_pos(&x, &y)) {
+            cfg_.widget_x = x;
+            cfg_.widget_y = y;
+            cfg_.widget_pos = true;
+            cfg_.save();
+          }
+          break;
+        }
+        if (widget_mic_held_) {
+          widget_mic_held_ = false;
+          if (mic_.recording()) stop_recording(true);
+          break;
+        }
+        int z = ui_.widget_hit(e.x, e.y);
+        if (z && z == widget_pressed_) widget_click(z);
+        widget_pressed_ = Z_NONE;
+        break;
+      }
+      default: break;
+    }
+    window_invalidate();
+    popup_invalidate();
+  }
+
+  // Lo que contestó el bicho, unos segundos en el widget, si no puso música (si la puso, cambia el tema).
+  void widget_note(const DjAnswer& a) {
+    data_.thinking = false;
+    if (!popup_is_open() || (!a.play.empty() && !a.show_only)) return;
+    RichText plain;
+    markup_append(plain, a.text, MarkupStyles{ui_.body_sm, ui_.body_sm_bold, ui_.mono_sm});
+    std::string s = plain.text;
+    for (char& ch : s)
+      if (ch == '\n') ch = ' ';
+    data_.widget_note = s;
+    note_until_ = now_ms() + 8000;
+  }
+
+  void widget_click(int z) {
+    if (z == Z_WIDGET_OPEN) {
+      window_raise();
+    } else if (z == Z_MIC) {
+      // Un clic graba, otro corta y lo manda (en el widget no hay campo para revisarlo).
+      if (mic_.recording()) {
+        hot_recording_ = false;
+        stop_recording(true);
+      } else if (data_.mic == AppData::MicState::Off) {
+        start_recording();
+        if (!mic_.recording()) window_raise();
+      }
+    } else {
+      click(z);  // play, pausa, anterior, siguiente, las ✕
+    }
+  }
 
  private:
   // --- Ayudas -----------------------------------------------------------------
@@ -480,9 +620,15 @@ class App : public WindowHandler {
           if (m.kind == Message::Bicho && m.busy) m.busy_ms += dt;
       window_invalidate();
     }
+    // El widget: cuánto hace que piensa o graba, y la respuesta que se va a los segundos.
+    data_.thinking = !jobs_.empty();
+    if (data_.thinking) data_.think_ms += std::min(t_ms - spin_at_, 500.0);
+    else data_.think_ms = 0;
+    if (!data_.widget_note.empty() && t_ms >= note_until_) data_.widget_note.clear();
     spin_at_ = t_ms;
     if (mic_.recording()) {
       data_.mic_level = mic_.level();
+      data_.mic_rec_ms = t_ms - rec_since_;
       window_invalidate();
     }
     if (data_.mic == AppData::MicState::Transcribing) {
@@ -716,6 +862,12 @@ class App : public WindowHandler {
           cfg_.voice_lang = opt > 0 && opt <= (int)i18n_languages().size() ? i18n_languages()[opt - 1].code : "";
           cfg_.save();
           refresh_voice();
+          break;
+        case MG_WIDGET:
+          cfg_.widget_show = opt == 1 ? "desktop" : opt == 2 ? "top" : "off";
+          cfg_.save();
+          data_.settings_err[SS_WIDGET].clear();
+          apply_widget();
           break;
         case MG_AUTOSTART:
           if (demo_) data_.autostart = opt;
@@ -1271,6 +1423,7 @@ class App : public WindowHandler {
         if (r.has_control) monitor_.command(r.control);
         deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps), now_ms() - j->started_ms, false,
                 r.tokens_in);
+        widget_note(r.answer);
       }
       c.scroll_to_bottom();
     }
@@ -2730,6 +2883,8 @@ class App : public WindowHandler {
       say(err);
       return;
     }
+    rec_since_ = now_ms();
+    data_.mic_rec_ms = 0;
     data_.mic = AppData::MicState::Recording;
     duck();
     window_set_timer(timer_ms());
@@ -2788,6 +2943,8 @@ class App : public WindowHandler {
     NowView old = v;
     v.title.clear();
     v.time.clear();
+    v.length.clear();
+    v.progress = -1;
     v.file.clear();
     now_desc_.clear();
     now_track_ = -1;
@@ -2818,6 +2975,8 @@ class App : public WindowHandler {
       }
       shown_file_ = np.file;
       if (np.pos_s >= 0) v.time = format_time(np.pos_s);
+      v.length = np.len_s > 0 ? format_time(np.len_s) : "";
+      v.progress = np.len_s > 0 && np.pos_s >= 0 ? (float)np.pos_s / np.len_s : -1;
       v.file = np.file;
     } else {
       v.cover = Image();
@@ -2972,6 +3131,12 @@ class App : public WindowHandler {
   UiState state_;
   AppData data_;
   bool native_dark_ = false;
+  WidgetWin widget_win_{this};
+  Canvas widget_cv_;
+  int widget_hover_ = Z_NONE, widget_pressed_ = Z_NONE;
+  bool widget_drag_ = false, widget_mic_held_ = false;
+  double rec_since_ = 0;    // cuándo empezó a grabar
+  double note_until_ = 0;   // hasta cuándo se ve la respuesta en el widget
   int pressed_ = Z_NONE;
   std::string pressed_link_;
   int drag_ = 0;  // zona que se está arrastrando (campo, conversación o volumen)

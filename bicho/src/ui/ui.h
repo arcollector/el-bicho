@@ -38,6 +38,7 @@ enum ZoneId {
   Z_MIC,           // el micrófono, al lado de mandar: grabar / cortar
   Z_STT_CANCEL,    // la ✕ del globo mientras pasa a texto
   Z_BRAIN_CANCEL,  // la ✕ al lado del bicho bailando: corta la respuesta
+  Z_WIDGET_OPEN,   // en el widget del escritorio: el bicho, abre la ventana grande
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -89,7 +90,7 @@ enum ZoneId {
 // Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).
 enum VoiceAction { VOICE_GET, VOICE_USE, VOICE_DEL, VOICE_CANCEL, VOICE_ACTIONS };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD };
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET };
 
 // Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
 enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_MENU, CHAT_ACTIONS };
@@ -126,6 +127,8 @@ struct ScanView {
 struct NowView {
   std::string title;   // "Artista — Tema", como dicen los tags; vacío = nada sonando
   std::string time;    // "02:14"
+  std::string length;  // "03:38": lo que dura el tema (vacío = no se sabe)
+  float progress = -1; // 0..1 del tema (para la rayita del widget); -1 = no se sabe
   std::string file;    // el archivo que suena (se resalta en las listas del chat)
   Image cover;         // 42x42 (se dibuja como CD), o vacía si el disco no tiene tapa
   bool playing = false;  // el CD gira solo mientras suena
@@ -134,7 +137,7 @@ struct NowView {
   double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
 };
 
-enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_VOICE, SS_COUNT };
+enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_VOICE, SS_WIDGET, SS_COUNT };
 
 // El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA, DEEPSEEK) como un <optgroup>.
 struct ModelItem {
@@ -253,6 +256,12 @@ struct AppData {
   int mic_button = 0;   // el botón del mouse para hablar: 0 ninguno, 1 atrás, 2 adelante, 3 ruedita
   int mic_send = 0;     // 1: lo dicho con ese botón se manda solo
   int mic_hold = 0;     // 1: el micrófono del chat graba mientras está apretado; 0: un clic graba, otro corta
+  // El widget del escritorio.
+  int widget = 0;          // 0 no, 1 al fondo, 2 arriba de todo
+  double mic_rec_ms = 0;   // cuánto hace que graba (el widget muestra los segundos)
+  bool thinking = false;   // el bicho está contestando (el widget baila)
+  double think_ms = 0;
+  std::string widget_note; // lo que contestó, unos segundos en el widget (si no puso música)
 
   TextEdit* field(int zone);
 };
@@ -278,6 +287,10 @@ class Ui {
   // Solo la barra de arriba (el CD que gira, el carrusel del título), sobre lo que ya está dibujado.
   void draw_bar(Canvas& cv, const UiState& s, AppData& data);
   static int bar_height();
+  // El widget del escritorio, entero (w x h), con sus propias zonas. `hover`: la zona bajo el mouse.
+  void draw_widget(Canvas& cv, int hover, AppData& data);
+  int widget_hit(int x, int y) const { return widget_zones_.hit(x, y); }
+  static constexpr int kWidgetW = 420, kWidgetH = 60;
 
   // Zona en (x, y) del último cuadro, o Z_NONE.
   int hit(int x, int y) const { return zones_.hit(x, y); }
@@ -299,6 +312,7 @@ class Ui {
   // Usado por las pantallas mientras dibujan.
   void add_zone(const Rect& r, int id) { zones_.add(r, id); }
   Zones zones_;
+  Zones widget_zones_;
 };
 
 // Datos de muestra: el chat del mock, uno con formato y links, y uno con 300 mensajes.

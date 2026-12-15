@@ -71,6 +71,8 @@ void window_invalidate_rect(int x, int y, int w, int h);
 // Durante on_paint: lo que hay que redibujar. w = 0: todo.
 void window_paint_rect(int* x, int* y, int* w, int* h);
 void window_close();
+// Trae la ventana adelante (y la restaura si estaba minimizada).
+void window_raise();
 // Pide al sistema la barra de título oscura (Windows 10 1809+, GNOME/GTK). En XP no hace nada.
 void window_set_dark(bool dark);
 // Colores de la barra de título (0xRRGGBB): fondo, texto y borde. Solo Windows 11; en Windows 10, XP
