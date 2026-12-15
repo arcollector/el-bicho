@@ -205,6 +205,7 @@
     "mode_all": "escanear todo el hdd",
     "mode_folder": "leer tu folder de mierda",
     "folder": "folder:",
+    "pick_title": "Elegí la carpeta con tu música",
     "scan": "escanear",
     "scanning": "escaneando…",
     "scanned": "escaneado",

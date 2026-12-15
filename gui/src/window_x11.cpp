@@ -704,6 +704,8 @@ void window_close() { g_running = false; }
 // Solo la usa la ventanita (popup), que en Linux todavía no está.
 void window_raise() {}
 
+bool window_pick_folder(const std::string&, const std::string&, std::string*) { return false; }
+
 void window_set_cursor(MouseCursor c) {
   if (g_dpy) set_cursor_shape((int)c);
 }

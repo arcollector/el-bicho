@@ -73,6 +73,9 @@ void window_paint_rect(int* x, int* y, int* w, int* h);
 void window_close();
 // Trae la ventana adelante (y la restaura si estaba minimizada).
 void window_raise();
+// El cuadro del sistema para elegir una carpeta, abierto en `start` (UTF-8). true si se eligió una
+// (`out`). En Linux no hay: devuelve false.
+bool window_pick_folder(const std::string& title, const std::string& start, std::string* out);
 // Pide al sistema la barra de título oscura (Windows 10 1809+, GNOME/GTK). En XP no hace nada.
 void window_set_dark(bool dark);
 // Colores de la barra de título (0xRRGGBB): fondo, texto y borde. Solo Windows 11; en Windows 10, XP

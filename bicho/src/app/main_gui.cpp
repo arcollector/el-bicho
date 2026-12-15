@@ -584,6 +584,8 @@ class App : public WindowHandler {
     if (z == Z_VOLUME && data_.now.volume >= 0) {
       drag_ = Z_VOLUME;
       volume_at(e.x);
+    } else if (z == Z_FIELD_FOLDER && clicks == 1 && !shift && pick_folder()) {
+      // Eligió una carpeta en el cuadro del sistema (si lo cerró, el clic sigue como en cualquier campo).
     } else if (is_field_zone(z)) {
       set_focus(z);
       if (local(z, e.x, e.y, lx, ly)) data_.field(z)->mouse_down(lx, ly, clicks, shift);
@@ -2599,6 +2601,23 @@ class App : public WindowHandler {
       v.counters = t("scan.empty");
       v.current = t("scan.pick_folder");
     }
+  }
+
+  // El cuadro del sistema para elegir la carpeta (clic en el folder de escanear). false si lo cerró
+  // sin elegir, o si no hay (Linux).
+  bool pick_folder() {
+    std::vector<std::string> now = parse_roots(data_.folder.text());
+    std::string out;
+    pressed_ = Z_NONE;
+    if (!window_pick_folder(t("scan.pick_title"), now.empty() ? cfg_.folder : now[0], &out)) return false;
+    data_.folder.set_text(out);
+    cfg_.folder = out;
+    save_config();
+    set_focus(Z_FIELD_FOLDER);
+    data_.folder.key(KEY_END, 0);
+    wake_caret();
+    window_invalidate();
+    return true;
   }
 
   void start_scan() {

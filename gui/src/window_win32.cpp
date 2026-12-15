@@ -4,6 +4,8 @@
 #include <windowsx.h>
 #include <shellapi.h>
 #include <shobjidl.h>
+#include <shlobj.h>
+#include <ole2.h>
 
 #include <string>
 
@@ -654,4 +656,35 @@ void window_raise() {
   if (!g_hwnd) return;
   if (IsIconic(g_hwnd)) ShowWindow(g_hwnd, SW_RESTORE);
   SetForegroundWindow(g_hwnd);
+}
+
+// Al abrir el cuadro, se para en la carpeta de antes.
+static int CALLBACK pick_folder_init(HWND h, UINT msg, LPARAM, LPARAM data) {
+  if (msg == BFFM_INITIALIZED && data) SendMessageW(h, BFFM_SETSELECTIONW, TRUE, data);
+  return 0;
+}
+
+bool window_pick_folder(const std::string& title, const std::string& start, std::string* out) {
+  // El cuadro nuevo (con "crear carpeta" y que se agranda) necesita OLE en este hilo; si no, el viejo.
+  HRESULT ole = OleInitialize(nullptr);
+  std::wstring t = widen(title), s = widen(start);
+  while (s.size() > 3 && (s.back() == L'\\' || s.back() == L'/')) s.pop_back();
+  BROWSEINFOW bi = {};
+  bi.hwndOwner = g_hwnd;
+  bi.lpszTitle = t.c_str();
+  bi.ulFlags = BIF_RETURNONLYFSDIRS | (SUCCEEDED(ole) ? BIF_NEWDIALOGSTYLE : 0);
+  bi.lpfn = pick_folder_init;
+  bi.lParam = s.empty() ? 0 : (LPARAM)s.c_str();
+  LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
+  bool ok = false;
+  if (pidl) {
+    wchar_t path[MAX_PATH] = {};
+    if (SHGetPathFromIDListW(pidl, path) && path[0]) {
+      *out = narrow(path, wcslen(path));
+      ok = true;
+    }
+    CoTaskMemFree(pidl);
+  }
+  if (SUCCEEDED(ole)) OleUninitialize();
+  return ok;
 }
