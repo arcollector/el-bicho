@@ -1356,7 +1356,8 @@ struct Painter : Gui {
     };
 
     // 1. Reproductor.
-    header(t("settings.player"), {"winamp (xp)", "audacious (linux)"}, d.player, MG_PLAYER, SS_PLAYER);
+    // El del sistema: winamp en Windows, audacious en Linux (no se elige).
+    header(t("settings.player"), {d.player == 1 ? "audacious" : "winamp"}, 0, -1, SS_PLAYER);
     y += MD;
     row(x, t("settings.path"), Z_FIELD_PLAYER);
     divider();

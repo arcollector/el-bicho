@@ -903,7 +903,6 @@ class App : public WindowHandler {
       int group = (z - Z_MODES) / 10, opt = (z - Z_MODES) % 10;
       switch (group) {
         case MG_SCAN: set_scan_mode(opt); break;
-        case MG_PLAYER: set_player(opt); break;
         case MG_LANG:
           if (opt >= 0 && opt < (int)i18n_languages().size()) set_language(i18n_languages()[opt].code);
           break;
@@ -2393,6 +2392,11 @@ class App : public WindowHandler {
 
   void load_config_into_ui() {
     data_.scan_mode = cfg_.scan_mode;
+#ifdef _WIN32
+    cfg_.player = PLAYER_WINAMP;  // el reproductor va con el sistema: Winamp en Windows, Audacious en Linux
+#else
+    cfg_.player = PLAYER_AUDACIOUS;
+#endif
     data_.player = cfg_.player;
     data_.folder.placeholder = home_dir();
     cfg_.scan_mode = data_.scan_mode = 1;  // "todo el hdd" ya no está: siempre la carpeta
@@ -2558,13 +2562,6 @@ class App : public WindowHandler {
     if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
     cfg_.scan_mode = data_.scan_mode = opt;
     data_.folder.set_text(opt == 0 ? join_roots(all_disk_roots()) : cfg_.folder);
-    save_config();
-  }
-
-  void set_player(int opt) {
-    cfg_.player_path[cfg_.player] = trim(data_.player_path.text());
-    cfg_.player = data_.player = opt;
-    data_.player_path.set_text(cfg_.player_path[opt]);
     save_config();
   }
 
