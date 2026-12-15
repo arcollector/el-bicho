@@ -266,7 +266,16 @@ struct Painter : Gui {
       bool idle = now.title.empty();
       const std::string& label = idle ? t("bar.idle") : now.title;
       float top = cy - (18 + 16) / 2.0f;
-      text(ui.body_sm_medium, x, top, ellipsize(ui.body_sm_medium, label, avail), idle ? th.text2 : th.text);
+      float off = marquee_off(text_width(ui.body_sm_medium, label), avail);
+      if (off >= 0) {
+        float full = text_width(ui.body_sm_medium, label);
+        cv.push_clip(Rect{(int)x, (int)top, (int)avail, 18});
+        text(ui.body_sm_medium, std::round(x - off), top, label, th.text);
+        text(ui.body_sm_medium, std::round(x - off + full + kMarqueeGap), top, label, th.text);
+        cv.pop_clip();
+      } else {
+        text(ui.body_sm_medium, x, top, ellipsize(ui.body_sm_medium, label, avail), idle ? th.text2 : th.text);
+      }
       if (!d.widget_note.empty()) {
         text(ui.body_sm, x, top + 18, ellipsize(ui.body_sm, d.widget_note, avail), th.text2);
       } else if (!now.time.empty()) {
@@ -282,24 +291,38 @@ struct Painter : Gui {
   // Texto girado para leerse de arriba hacia abajo (la parte de arriba de las letras mira a la derecha):
   // se dibuja acostado en un lienzo aparte, del color de fondo, y se copia girado 90° en el sentido del
   // reloj. `right`: el borde derecho de la columna; `top`: dónde empieza. Devuelve el largo.
+  // `off` >= 0: el carrusel, corrido `off` px (el texto entero y otra copia atrás, sin "…").
   float text_down(const TextStyle& s, int line_h, int right, int top, const std::string& str, Color c, float max_len,
-                  Color bg) {
-    std::string fit = ellipsize(s, str, max_len);
+                  Color bg, float off = -1) {
+    std::string fit = off >= 0 ? str : ellipsize(s, str, max_len);
     int len = (int)std::ceil(text_width(s, fit));
     if (len <= 0) return 0;
+    int tw = off >= 0 ? 2 * len + (int)kMarqueeGap : len;
     Canvas tc;
-    tc.resize(len, line_h);
+    tc.resize(tw, line_h);
     tc.clear(bg);
     Zones none;
     Gui g{tc, th, none, 0};
     g.text(s, 0, 0, fit, c);
+    if (off >= 0) g.text(s, (float)(len + (int)kMarqueeGap), 0, fit, c);
+    int start = off >= 0 ? (int)off : 0, n = off >= 0 ? std::min(tw - start, (int)max_len) : len;
     const Rect& clip = cv.clip();
     for (int sy = 0; sy < line_h; ++sy)
-      for (int sx = 0; sx < len; ++sx) {
+      for (int sx = 0; sx < n; ++sx) {
         int dx = right - 1 - sy, dy = top + sx;
-        if (clip.contains(dx, dy)) cv.pixels()[(size_t)dy * cv.width() + dx] = tc.pixels()[(size_t)sy * len + sx];
+        if (clip.contains(dx, dy)) cv.pixels()[(size_t)dy * cv.width() + dx] = tc.pixels()[(size_t)sy * tw + start + sx];
       }
-    return (float)len;
+    return (float)n;
+  }
+
+  // El carrusel del título (como en la barra): si no entra y suena, quieto con "…" un rato y después se
+  // corre hasta que la copia de atrás llega al principio. Devuelve cuánto va corrido, o -1 si está quieto.
+  static constexpr float kMarqueeGap = 48;
+  float marquee_off(float full, float avail) const {
+    constexpr double kWaitMs = 2500, kPxPerMs = 0.03;
+    if (d.now.title.empty() || !d.now.playing || full <= avail || avail <= 0) return -1;
+    double t = std::fmod(d.now.marquee_ms, kWaitMs + (full + kMarqueeGap) / kPxPerMs);
+    return t < kWaitMs ? -1 : (float)((t - kWaitMs) * kPxPerMs);
   }
 
   // El widget parado (60 x 540, para un costado de la pantalla): lo mismo que el acostado, en columna.
@@ -423,7 +446,8 @@ struct Painter : Gui {
     } else {
       bool idle = now.title.empty();
       const std::string& label = idle ? t("bar.idle") : now.title;
-      text_down(ui.body_sm_medium, 18, col, y, label, idle ? th.text2 : th.text, avail, th.sidebar);
+      text_down(ui.body_sm_medium, 18, col, y, label, idle ? th.text2 : th.text, avail, th.sidebar,
+                marquee_off(text_width(ui.body_sm_medium, label), avail));
       if (!d.widget_note.empty())
         text_down(ui.body_sm, 16, col - 18, y, d.widget_note, th.text2, avail, th.sidebar);
       else if (!now.time.empty())
