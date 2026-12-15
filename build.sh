@@ -62,7 +62,7 @@ case "$TARGET" in
            i686-w64-mingw32-objdump -p "$f" | awk "/\[Ordinal\/Name Pointer\] Table/{t=1;next} t && /^\t\[/{print \$NF} t && /^$/{t=0}" | sort -u > bicho/tools/xp_exports/$n.txt
            echo "$n: $(wc -l < bicho/tools/xp_exports/$n.txt) funciones"
          done' ;;
-  test-x11) run "LANG=C.UTF-8 sh bicho/tools/test_x11.sh" ;;
+  test-x11) run "LANG=C.UTF-8 BICHO_TEST_LLM=${BICHO_TEST_LLM:-0} sh bicho/tools/test_x11.sh" ;;
   # Corre en el host, no en Docker: maneja la VM de VirtualBox con XP (ver tools/test_xp.ps1).
   test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File bicho/tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;

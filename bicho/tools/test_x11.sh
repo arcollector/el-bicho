@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prueba de la ventana X11 bajo Xvfb (dentro del contenedor): teclado con acentos,
 # selección con el mouse, portapapeles en las dos direcciones (también textos grandes, por INCR).
-# Uso: ./build.sh test-x11   (deja capturas en out/x11_*.png)
+# Uso: ./build.sh test-x11   (deja capturas en out/x11_*.png). Con Ollama del host: BICHO_TEST_LLM=1.
 set -u
 export LC_ALL=C.UTF-8   # xdotool type necesita UTF-8 para los acentos
 OUT=out
@@ -40,6 +40,24 @@ EOF
 chmod +x "$FAKE/audacious" "$FAKE/audtool"
 export PATH="$FAKE:$PATH"
 rm -rf /tmp/muestra && $BIN/bicho-cli gen-sample /tmp/muestra >/dev/null
+# Los clics van a las zonas que la ventana deja en BICHO_ZONAS ("id x y w h"), no a coordenadas fijas:
+# así no se rompen cuando cambia el look. Los números de las zonas, de `bicho-cli zones`.
+ZONAS=/tmp/zonas
+export BICHO_ZONAS=$ZONAS
+$BIN/bicho-cli zones > /tmp/zone_ids
+zid() { awk -v n=$1 '$1 == n { print $2 }' /tmp/zone_ids; }
+# El centro de una zona (zona [desplazamiento]), relativo a la ventana.
+zone_at() {
+  id=$(( $(zid $1) + ${2:-0} ))
+  awk -v id=$id '$1 == id { print int($2 + $4 / 2), int($3 + $5 / 2); exit }' $ZONAS
+}
+click_zone() {
+  set -- $(zone_at "$@")
+  [ -n "${1:-}" ] || { echo "      (no está la zona)"; return; }
+  mv_to $1 $2; xdotool click 1; sleep 0.3
+}
+# Las esperas: sin LLM la ventana contesta enseguida; con Ollama (BICHO_TEST_LLM=1), hasta 5 minutos.
+WAIT=${BICHO_TEST_WAIT:-30}
 sleep 1
 $BIN/bicho --demo &   # los chats del mock, en memoria
 APP=$!
@@ -53,7 +71,9 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FALLA $1: '$2' (e
 shot() { xwd -root -silent | convert xwd:- -crop "${WIDTH}x${HEIGHT}+${X}+${Y}" +repage "$OUT/x11_$1.png"; }
 mv_to() { xdotool mousemove --sync $((X + $1)) $((Y + $2)); }
 
-# 1. Arrastrar en la conversación de un mensaje a otro y copiar.
+# 1. Arrastrar en la conversación de un mensaje a otro y copiar (arriba de todo de la conversación).
+mv_to 600 300; xdotool click --repeat 40 4
+sleep 0.3
 mv_to 330 107; xdotool mousedown 1
 for i in 1 2 3 4 5 6 7 8 9 10; do mv_to $((330 + i * 27)) $((107 + i * 9)); sleep 0.02; done
 xdotool mouseup 1
@@ -62,9 +82,13 @@ xdotool key ctrl+c
 sleep 0.3
 shot 2_seleccion
 sel=$(xclip -selection clipboard -o | head -c 39)
-check "selección entre mensajes" "$sel" "uiero metalcore para romper las paredes"
+check "selección entre mensajes" "$sel" "Quiero metalcore para romper las parede"
 
-# 2. Escribir con acentos y Shift+Enter en el prompt.
+# 2. Escribir con acentos y Shift+Enter en el prompt. xdotool pierde a veces el primer carácter que no
+#    está en el teclado (mapea una tecla de más y la ventana la lee tarde): uno de calentamiento, y se borra.
+xdotool type --delay 20 "ó"
+sleep 0.2
+xdotool key ctrl+a BackSpace
 xdotool type --delay 20 "campeón ñandú ¿qué?"
 xdotool key shift+Return
 xdotool type --delay 20 "segunda línea"
@@ -89,7 +113,7 @@ xdotool key Escape
 # 4. Texto grande (INCR) desde otro programa: 1 MB.
 head -c 1000000 /dev/zero | tr '\0' 'x' | xclip -selection clipboard -i
 sleep 0.2
-mv_to 500 619; xdotool click 1
+click_zone Z_PROMPT
 xdotool key ctrl+v
 sleep 3
 xdotool key ctrl+a ctrl+c
@@ -97,33 +121,34 @@ sleep 2
 n=$(xclip -selection clipboard -o | wc -c)
 check "pegar y copiar 1 MB (INCR)" "$n" "1000000"
 
-# 5. Abrir el chat de 300 mensajes y hacer scroll con la rueda.
+# 5. Abrir el chat de 300 mensajes (el cuarto de la columna) y hacer scroll con la rueda.
 xdotool key Escape
-mv_to 60 254; xdotool click 1
-sleep 0.3
+click_zone Z_CHAT_ROW 3
 mv_to 600 264; xdotool click --repeat 10 4
 sleep 0.3
 shot 3_scroll
 
-# 6. Escanear la colección de muestra desde la pantalla de escanear.
-mv_to 60 641; xdotool click 1
-sleep 0.3
+# 6. La carpeta se elige en ajustes ("raíz:"; en Linux no hay cuadro: se escribe) y se escanea sola.
+click_zone Z_SETTINGS
+# "raíz:" queda abajo: rueda hasta que se vea (las zonas fuera de la vista no están).
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -n "$(zone_at Z_FIELD_ROOTS)" ] && break; mv_to 600 400; xdotool click --repeat 3 5; sleep 0.2; done
+click_zone Z_FIELD_ROOTS
 xdotool type --delay 10 "/tmp/muestra"
 xdotool key Return
 sleep 2
+click_zone Z_SCAN
+sleep 0.3
 shot 4_escaneo
 check "escaneo desde la ventana" "$($BIN/bicho-cli stats --db $XDG_CONFIG_HOME/bicho/bicho.db | cut -d" " -f1-4)" "6 albums · 18"
 check "raíz guardada en bicho.ini" "$(grep roots $XDG_CONFIG_HOME/bicho/bicho.ini | tr -d "\r")" "roots = /tmp/muestra"
 
-# 7. Ajustes: la raíz aparece sola.
-mv_to 60 671; xdotool click 1
-sleep 0.3
+# 7. Ajustes, con la raíz.
+click_zone Z_SETTINGS
 shot 5_ajustes
 
 # 8. Pedir un disco en el chat: va a Audacious y la barra muestra lo que suena; la pausa le llega.
-mv_to 60 254; xdotool click 1
-sleep 0.3
-mv_to 500 619; xdotool click 1
+click_zone Z_CHAT_ROW 3
+click_zone Z_PROMPT
 xdotool type --delay 10 "nasum shift"
 xdotool key Return
 sleep 2.5
@@ -136,15 +161,14 @@ d1=$(disc); sleep 0.4; d2=$(disc)
 check "el CD gira mientras suena" "$([ "$d1" != "$d2" ] && echo si || echo no)" "si"
 # Barra (ventana de 1000): ⏮ ▶ ⏸ ⏭ de 23 de ancho, separados por 4, el último pegado al borde derecho de
 # la columna de 672 (x = 836); centrados en y = 32.
-mv_to 632 32; xdotool click 1  # pausa
+click_zone Z_PAUSE
 sleep 0.5
 check "pausa desde la barra" "$(cat $FAKE_AUD/st)" "paused"
 sleep 1.2  # el monitor pregunta una vez por segundo
 d1=$(disc); sleep 0.4; d2=$(disc)
 check "el CD se queda quieto en pausa" "$([ "$d1" = "$d2" ] && echo si || echo no)" "si"
-mv_to 659 32; xdotool click 1  # siguiente
-sleep 0.3
-mv_to 578 32; xdotool click 1  # anterior
+click_zone Z_NEXT
+click_zone Z_PREV
 sleep 0.5
 check "siguiente y anterior" "$(tr '\n' ' ' < $FAKE_AUD/saltos 2>/dev/null)" "playlist-advance playlist-reverse "
 kill $APP; wait $APP 2>/dev/null
@@ -157,7 +181,9 @@ INI=$XDG_CONFIG_HOME/bicho/bicho.ini
 export BICHO_LOG=/tmp/cerebro.log
 : > $BICHO_LOG
 HAVE_OLLAMA=0
-if $BIN/bicho-cli models --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
+# Con Ollama solo si se pide (BICHO_TEST_LLM=1): cada paso puede tardar minutos.
+if [ "${BICHO_TEST_LLM:-0}" = 1 ] && $BIN/bicho-cli models --host "$OLLAMA" >/tmp/modelos.txt 2>/dev/null; then
+  WAIT=300
   HAVE_OLLAMA=1
   sed -i "s|^url = .*|url = $OLLAMA|" "$INI"
   # Con herramientas hace falta un modelo mediano: el 4B dice "te lo pongo" y no lo pone.
@@ -180,20 +206,19 @@ xdotool key Return
 sleep 0.5
 shot 7_pensando
 # El LLM puede tardar (varias vueltas con herramientas, un 9B que no entra entero en la placa): hasta 300 s.
-for i in $(seq 1 300); do [ "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" = "3" ] && break; sleep 1; done
+for i in $(seq 1 $WAIT); do [ "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" = "3" ] && break; sleep 1; done
 check "pedido con el cerebro ($REQ)" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" "3"
 xdotool type --delay 10 "Poneme Terror Rises de los Screams of Windows Son"
 xdotool key Return
 # Se espera a que la respuesta quede guardada.
-for i in $(seq 1 300); do $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | grep -q "· 6 messages" && break; sleep 1; done
+for i in $(seq 1 $WAIT); do $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | grep -q "· 6 messages" && break; sleep 1; done
 check "tema puntual" "$(grep -c terror_rises $FAKE_AUD/lista)" "1"
 sleep 0.5
 shot 8_chat
 kill $APP; wait $APP 2>/dev/null
 check "chat guardado" "$($BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1)" "$REQ · 6 messages"
 $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
-ZONAS=/tmp/zonas
-BICHO_ZONAS=$ZONAS $BIN/bicho &
+$BIN/bicho &
 APP=$!
 sleep 1.5
 shot 9_reabierto
@@ -203,9 +228,10 @@ shot 9_reabierto
   "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9,]+ tok/s, [0-9]+ tokens')" "2"
 
 # 9b. Los íconos del pie de la última respuesta: copiar, editar el pedido (se rehace) y borrar.
-#     Las zonas salen de BICHO_ZONAS: Z_MSG_ACT (1000000) + 3 * mensaje + acción (0 copiar, 1 editar, 2 borrar).
+#     Las zonas salen de BICHO_ZONAS: Z_MSG_ACT (1000000) + 3 * mensaje + acción (0 copiar, 1 editar, 2 borrar);
+#     desde 500000000 son los ▶ de los temas (Z_TRACK_PLAY), no van.
 foot() {  # foot <acción>: centro del ícono en la última respuesta
-  awk -v a=$1 '$1 >= 1000000 && ($1 - 1000000) % 3 == a { if ($1 > best) { best = $1; x = int($2 + $4 / 2); y = int($3 + $5 / 2) } }
+  awk -v a=$1 '$1 >= 1000000 && $1 < 500000000 && ($1 - 1000000) % 3 == a { if ($1 > best) { best = $1; x = int($2 + $4 / 2); y = int($3 + $5 / 2) } }
                END { print x, y }' $ZONAS
 }
 click_foot() { set -- $(foot $1); mv_to $1 $2; xdotool click 1; }
@@ -219,7 +245,7 @@ sleep 0.3
 xdotool key End
 xdotool type --delay 10 " ya"
 xdotool key Return
-for i in $(seq 1 300); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && [ "$(msgs)" = "6 messages" ] && break; sleep 1; done
+for i in $(seq 1 $WAIT); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && [ "$(msgs)" = "6 messages" ] && break; sleep 1; done
 sleep 0.5
 shot 9b_editado
 check "editar el pedido y rehacerlo" "$(msgs) / $($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '> Poneme Terror Rises')" \
@@ -233,7 +259,7 @@ check "borrar pedido y respuesta" "$(msgs)" "3 messages"
 if [ $HAVE_OLLAMA = 1 ]; then
   xdotool type --delay 10 "de donde son estos?"
   xdotool key Return
-  for i in $(seq 1 300); do [ "$(msgs)" = "5 messages" ] && break; sleep 1; done
+  for i in $(seq 1 $WAIT); do [ "$(msgs)" = "5 messages" ] && break; sleep 1; done
   sleep 0.5
   shot 9c_de_donde
   $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | sed -n '/de donde son estos/,$p' | sed 's/^/      /'
@@ -242,14 +268,14 @@ if [ $HAVE_OLLAMA = 1 ]; then
 
   # 9d. Fase 7: la ventana etiquetó las bandas sola (el LLM; acá no hay volcado de Discogs) mientras tanto. Ningún mp3 de la
   #     muestra dice el país: "algo argentino" solo puede salir de las etiquetas.
-  for i in $(seq 1 300); do [ "$($BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" = "0" ] && break; sleep 1; done
+  for i in $(seq 1 $WAIT); do [ "$($BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" = "0" ] && break; sleep 1; done
   $BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | sed 's/^/      /'
   check "bandas etiquetadas" "$($BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^?')" "0"
   check "Nasum es de Suecia" "$($BIN/bicho-cli bands --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '^  Nasum .*Sweden')" "1"
   : > $FAKE_AUD/lista
   xdotool type --delay 10 "poneme algo argentino"
   xdotool key Return
-  for i in $(seq 1 300); do [ "$(grep -ci 'screams' $FAKE_AUD/lista)" -ge 1 ] && break; sleep 1; done
+  for i in $(seq 1 $WAIT); do [ "$(grep -ci 'screams' $FAKE_AUD/lista)" -ge 1 ] && break; sleep 1; done
   check "algo argentino (por las etiquetas)" "$([ "$(grep -ci 'screams' $FAKE_AUD/lista)" -ge 1 ] && echo si || echo no)" "si"
   [ "$(grep -ci 'screams' $FAKE_AUD/lista)" -ge 1 ] || tail -40 $BICHO_LOG
 fi
@@ -259,8 +285,8 @@ fi
 if [ $HAVE_OLLAMA = 1 ]; then
   before=$(grep '^model =' "$INI")
   eval "$(xdotool getwindowgeometry --shell "$(xdotool search --class bicho | head -1)")"
-  mv_to 890 656; xdotool click 1
-  sleep 0.5
+  click_zone Z_MODEL_PICK
+  sleep 0.2
   shot 10_selector
   xdotool key Down Return
   sleep 0.5
@@ -278,7 +304,7 @@ if [ -n "${NVIDIA_KEY:-}" ]; then
   sleep 1.5
   xdotool type --delay 10 "dame grindcore"
   xdotool key Return
-  for i in $(seq 1 180); do
+  for i in $(seq 1 $WAIT); do
     $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q '{nvidia · nemotron3.5-lightning' && break
     sleep 1
   done

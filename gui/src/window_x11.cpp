@@ -57,6 +57,7 @@ extern char** environ;
   F(XOpenIM) \
   F(XPending) \
   F(XPutImage) \
+  F(XRefreshKeyboardMapping) \
   F(XSelectInput) \
   F(XSendEvent) \
   F(XSetClassHint) \
@@ -131,6 +132,7 @@ bool load_x11(std::string* error) {
 #define XOpenIM g_x.XOpenIM
 #define XPending g_x.XPending
 #define XPutImage g_x.XPutImage
+#define XRefreshKeyboardMapping g_x.XRefreshKeyboardMapping
 #define XSelectInput g_x.XSelectInput
 #define XSendEvent g_x.XSendEvent
 #define XSetClassHint g_x.XSetClassHint
@@ -375,6 +377,11 @@ void set_cursor_shape(int c) {
 
 void handle(XEvent& ev) {
   switch (ev.type) {
+    case MappingNotify:
+      // Cambió el teclado (otra distribución, o xdotool que mapea una tecla para escribir "ó"): sin esto,
+      // Xlib sigue con el mapa viejo y la próxima tecla sale mal o no sale.
+      XRefreshKeyboardMapping(&ev.xmapping);
+      break;
     case Expose:
       if (ev.xexpose.count == 0) g_dirty = true;
       break;

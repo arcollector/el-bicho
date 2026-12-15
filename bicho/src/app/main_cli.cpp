@@ -1931,6 +1931,18 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (!std::strcmp(argv[1], "render-mock")) return render_mock(argc, argv);
+  if (!std::strcmp(argv[1], "zones")) {
+    // Para tools/test_x11.sh: el número de las zonas donde hace clic (las de BICHO_ZONAS).
+    struct { const char* name; int id; } zs[] = {
+        {"Z_SCAN", Z_SCAN},       {"Z_SETTINGS", Z_SETTINGS},       {"Z_PLAY", Z_PLAY},
+        {"Z_PAUSE", Z_PAUSE},     {"Z_PREV", Z_PREV},               {"Z_NEXT", Z_NEXT},
+        {"Z_MODEL_PICK", Z_MODEL_PICK}, {"Z_SCAN_GO", Z_SCAN_GO},   {"Z_CONVO", Z_CONVO},
+        {"Z_PROMPT", Z_PROMPT},   {"Z_FIELD_ROOTS", Z_FIELD_ROOTS}, {"Z_CHAT_ROW", Z_CHAT_ROW},
+        {"Z_MSG_ACT", Z_MSG_ACT},
+    };
+    for (const auto& z : zs) std::printf("%s %d\n", z.name, z.id);
+    return 0;
+  }
   if (!std::strcmp(argv[1], "ping-llm")) return ping_llm(argc, argv);
   if (!std::strcmp(argv[1], "selftest")) return selftest();
   if (!std::strcmp(argv[1], "bench")) return bench();
