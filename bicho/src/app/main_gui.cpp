@@ -22,6 +22,7 @@
 #include "scan/cover.h"
 #include "scan/library.h"
 #include "scan/remote.h"
+#include "scan/subsonic.h"
 #include "scan/search.h"
 #include "play/dj.h"
 #include "play/monitor.h"
@@ -82,6 +83,7 @@ class App : public WindowHandler {
     for (auto& j : jobs_) j->cancel = true;
     for (auto& j : jobs_) j->thread.join();
     if (check_) check_->thread.join();
+    if (nd_check_) nd_check_->thread.join();
   }
 
   // demo: los chats de muestra del mock en memoria, sin tocar la base (render y pruebas).
@@ -112,7 +114,10 @@ class App : public WindowHandler {
     if (!cfg_.navidrome_url.empty()) remote_set_key(cfg_.navidrome_url, cfg_.navidrome_key);
     load_library();
     // El servidor pudo haber cambiado mientras el bicho estaba cerrado: se baja si escaneó algo nuevo.
-    if (!demo_) start_remote_sync(true);
+    if (!demo_) {
+      start_nd_check();
+      start_remote_sync(true);
+    }
     navidrome_status();
     if (!demo_) maybe_tag();  // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
     // BICHO_BANDA=nombre: arranca con el panel de esa banda abierto (para las pruebas).
@@ -187,6 +192,7 @@ class App : public WindowHandler {
           if (jobs_[i]->done) finish_brain(i);
           else ++i;
         if (check_ && check_->done) finish_llm_check();
+        if (nd_check_ && nd_check_->done) finish_nd_check();
         if (wiki_ && wiki_->done) finish_wiki();
         if (stt_ && stt_->done) finish_stt();
         if (dl_ && dl_->done) finish_download();
@@ -814,8 +820,7 @@ class App : public WindowHandler {
       start_llm_check();
     } else if (z == Z_ND_CHECK) {
       remote_error_.clear();
-      start_remote_sync(false);
-      navidrome_status();
+      start_nd_check();
     } else if (z == Z_SCAN_GO) {
       start_scan();
     } else if (z == Z_TAG_GO) {
@@ -2428,8 +2433,9 @@ class App : public WindowHandler {
         show_key();
         save_config();
         remote_set_key(url, key);
-        remote_ok_ = false;
+        nd_ok_ = false;
         remote_error_.clear();
+        start_nd_check();
         start_remote_sync(false);
         navidrome_status();
         return;
@@ -2613,40 +2619,69 @@ class App : public WindowHandler {
     scan_progress();
   }
 
-  // "1.238 discos" (los de ese servidor en el índice), "bajando el catálogo…" o el error.
+  // "✓ conectado ⟳" de navidrome: solo si contesta y acepta la clave (no baja nada).
   void navidrome_status() {
     data_.navidrome = Probe::None;
     data_.navidrome_status.clear();
     if (cfg_.navidrome_url.empty() && cfg_.navidrome_key.empty()) return;
+    data_.navidrome = Probe::Error;
     if (cfg_.navidrome_url.empty()) {
       data_.navidrome_status = t("settings.nd_need_url");
-      data_.navidrome = Probe::Error;
-      return;
-    }
-    if (cfg_.navidrome_key.empty()) {
+    } else if (cfg_.navidrome_key.empty()) {
       data_.navidrome_status = t("settings.nd_need_key");
-      data_.navidrome = Probe::Error;
-      return;
-    }
-    if (remote_syncing_) {
-      data_.navidrome_status = t("settings.nd_syncing");
+    } else if (nd_check_) {
       data_.navidrome = Probe::Checking;
-      return;
-    }
-    if (!remote_error_.empty()) {
-      data_.navidrome_status = remote_error_;
-      data_.navidrome = Probe::Error;
-      return;
-    }
-    std::string root = remote_root(cfg_.navidrome_url);
-    int64_t n = 0;
-    for (const LibAlbum& a : lib_.albums) n += a.root == root;
-    data_.navidrome_status = t("settings.nd_albums", n);
-    if (remote_ok_) {
+      data_.navidrome_status = t("settings.checking");
+    } else if (!nd_err_.empty()) {
+      data_.navidrome_status = short_error(nd_err_);
+    } else if (!remote_error_.empty()) {
+      data_.navidrome_status = short_error(remote_error_);  // contestó, pero falló al bajar el catálogo
+    } else if (nd_ok_) {
       data_.navidrome = Probe::Ok;
-      data_.navidrome_status = t("settings.connected") + " \xC2\xB7 " + data_.navidrome_status;
+      data_.navidrome_status = t("settings.connected");
+    } else {
+      data_.navidrome = Probe::None;
     }
   }
+
+  // Prueba navidrome en otro hilo (ping con la clave).
+  struct NdCheck {
+    Thread thread;
+    std::atomic<bool> done{false};
+    std::string url, key, err;
+    bool ok = false;
+  };
+  void start_nd_check() {
+    if (cfg_.navidrome_url.empty() || cfg_.navidrome_key.empty()) return navidrome_status();
+    if (nd_check_) {
+      nd_check_again_ = true;
+      return;
+    }
+    nd_check_.reset(new NdCheck);
+    NdCheck* k = nd_check_.get();
+    k->url = cfg_.navidrome_url;
+    k->key = cfg_.navidrome_key;
+    k->thread.start([k] {
+      Subsonic sub;
+      k->ok = sub.connect(k->url, k->key, &k->err);
+      k->done = true;
+      window_wake();
+    });
+    navidrome_status();
+  }
+  void finish_nd_check() {
+    nd_check_->thread.join();
+    std::unique_ptr<NdCheck> k = std::move(nd_check_);
+    nd_ok_ = k->ok;
+    nd_err_ = k->ok ? "" : k->err;
+    if (nd_check_again_) {
+      nd_check_again_ = false;
+      start_nd_check();
+    }
+    navidrome_status();
+    window_invalidate();
+  }
+
 
 
   // Llega un aviso del hilo del escáner: se copia su estado a la pantalla.
@@ -2655,7 +2690,6 @@ class App : public WindowHandler {
     if (s.phase == ScanStatus::Idle) return;
     // Terminó (o se cortó): lo leído ya se puede buscar, y las bandas nuevas se etiquetan.
     if (scan_busy_ && !s.busy()) {
-      if (remote_syncing_) remote_ok_ = s.remote_error.empty() && s.phase == ScanStatus::Done;
       remote_error_ = s.remote_error;
       remote_syncing_ = false;
       load_library();
@@ -3268,7 +3302,10 @@ class App : public WindowHandler {
   bool scan_busy_ = false;
   bool remote_syncing_ = false;   // bajando el catálogo de Navidrome (con o sin las carpetas)
   std::string remote_error_;      // lo que dijo el servidor la última vez, si falló
-  bool remote_ok_ = false;        // la última vez contestó (y aceptó la clave)
+  std::unique_ptr<NdCheck> nd_check_;
+  bool nd_check_again_ = false;
+  bool nd_ok_ = false;            // la última prueba: contestó y aceptó la clave
+  std::string nd_err_;
 
   Config cfg_;
   std::string db_path_;

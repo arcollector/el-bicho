@@ -165,7 +165,7 @@ static void demo_fields(AppData& d, const Ui& ui) {
   d.roots.set_text("C:\\Musica; D:\\Flac_Under");
   d.navidrome_url.set_text("http://192.168.1.50:4533");
   d.navidrome_key.set_text(dots);
-  d.navidrome_status = "conectado \xC2\xB7 1238 discos";
+  d.navidrome_status = "conectado";
   d.navidrome = Probe::Ok;
 
   // El selector de modelo del mock.
