@@ -290,7 +290,8 @@ class Ui {
   // El widget del escritorio, entero (w x h), con sus propias zonas. `hover`: la zona bajo el mouse.
   void draw_widget(Canvas& cv, int hover, AppData& data);
   int widget_hit(int x, int y) const { return widget_zones_.hit(x, y); }
-  static constexpr int kWidgetW = 420, kWidgetH = 60;
+  const Zone* widget_zone(int id) const { return widget_zones_.find(id); }
+  static constexpr int kWidgetW = 540, kWidgetH = 60;
 
   // Zona en (x, y) del último cuadro, o Z_NONE.
   int hit(int x, int y) const { return zones_.hit(x, y); }

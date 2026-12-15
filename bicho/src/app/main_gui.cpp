@@ -262,6 +262,10 @@ class App : public WindowHandler {
     switch (e.type) {
       case WinEvent::MouseMove: {
         if (widget_drag_) break;
+        if (widget_vol_drag_) {
+          widget_volume_at(e.x);
+          break;
+        }
         int z = ui_.widget_hit(e.x, e.y);
         popup_set_cursor(z ? CURSOR_HAND : CURSOR_ARROW);
         if (z != widget_hover_) {
@@ -279,7 +283,10 @@ class App : public WindowHandler {
       case WinEvent::MouseDown: {
         int z = ui_.widget_hit(e.x, e.y);
         widget_pressed_ = z;
-        if (z == Z_NONE) {
+        if (z == Z_VOLUME && data_.now.volume >= 0) {
+          widget_vol_drag_ = true;
+          widget_volume_at(e.x);
+        } else if (z == Z_NONE) {
           // De cualquier lado que no sea un botón, se arrastra.
           widget_drag_ = true;
           popup_begin_drag();
@@ -295,6 +302,11 @@ class App : public WindowHandler {
         break;
       }
       case WinEvent::MouseUp: {
+        if (widget_vol_drag_) {
+          widget_vol_drag_ = false;
+          widget_pressed_ = Z_NONE;
+          break;
+        }
         if (widget_drag_) {
           widget_drag_ = false;
           int x, y;
@@ -316,10 +328,21 @@ class App : public WindowHandler {
         widget_pressed_ = Z_NONE;
         break;
       }
+      case WinEvent::Wheel:
+        // La rueda, en cualquier lado del widget: el volumen.
+        if (data_.now.volume >= 0) set_volume(data_.now.volume + (e.wheel > 0 ? 5 : -5));
+        break;
       default: break;
     }
     window_invalidate();
     popup_invalidate();
+  }
+
+  void widget_volume_at(int x) {
+    const Zone* z = ui_.widget_zone(Z_VOLUME);
+    if (!z) return;
+    const int knob = 6;
+    set_volume((int)std::lround((x - (z->r.x + knob)) * 100.0 / std::max(1, z->r.w - 2 * knob)));
   }
 
   // Lo que contestó el bicho, unos segundos en el widget, si no puso música (si la puso, cambia el tema).
@@ -2982,7 +3005,7 @@ class App : public WindowHandler {
       v.cover = Image();
       shown_file_.clear();
     }
-    if (drag_ != Z_VOLUME && now_ms() >= vol_hold_until_) v.volume = np.running ? np.volume : -1;
+    if (drag_ != Z_VOLUME && !widget_vol_drag_ && now_ms() >= vol_hold_until_) v.volume = np.running ? np.volume : -1;
     if (v.volume != old.volume) window_invalidate();
     if (v.title != old.title) v.marquee_ms = 0;  // otro tema: el carrusel arranca de nuevo
     if (v.title != old.title || v.time != old.time || v.cover.rgba != old.cover.rgba) window_invalidate();
@@ -3134,7 +3157,7 @@ class App : public WindowHandler {
   WidgetWin widget_win_{this};
   Canvas widget_cv_;
   int widget_hover_ = Z_NONE, widget_pressed_ = Z_NONE;
-  bool widget_drag_ = false, widget_mic_held_ = false;
+  bool widget_drag_ = false, widget_mic_held_ = false, widget_vol_drag_ = false;
   double rec_since_ = 0;    // cuándo empezó a grabar
   double note_until_ = 0;   // hasta cuándo se ve la respuesta en el widget
   int pressed_ = Z_NONE;

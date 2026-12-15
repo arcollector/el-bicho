@@ -138,7 +138,7 @@ struct Painter : Gui {
     if (!now.time.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, now.time, th.text2);
   }
 
-  // El widget del escritorio (mockups/widget_para_windows_el_bicho.html): una tira de 420 x 60 con la
+  // El widget del escritorio (mockups/widget_para_windows_el_bicho.html): una tira de 540 x 60 con la
   // rayita del tema arriba, el CD, "Artista — Tema" con el tiempo, los botones, el micrófono y el bicho.
   // Grabando: el borde amarillo, las barritas con tu voz y los segundos. Pasando a texto o contestando:
   // el bicho bailando, los tres puntitos y la ✕.
@@ -186,6 +186,24 @@ struct Painter : Gui {
       cv.fill_rect(Rect{r - 1, (int)std::round(cy) - 10, 1, 20}, th.line);
       r -= 1 + XS;
       constexpr int bw = 4 + 15 + 4;
+      // El volumen, como en la barra: el parlante (silenciar) y la barrita con la perilla amarilla.
+      {
+        constexpr int kSlider = 64, kKnob = 6;
+        bool known = now.volume >= 0;
+        float op = known ? 1.0f : 0.5f;
+        int sx = r - kKnob - kSlider;
+        float p = known ? now.volume / 100.0f : 0;
+        int ty = (int)std::round(cy) - 1;
+        cv.fill_round_rect(Rect{sx, ty - 1, kSlider, 4}, 2, th.line, op);
+        if (p > 0) cv.fill_round_rect(Rect{sx, ty - 1, std::max(4, (int)std::round(kSlider * p)), 4}, 2, th.accent, op);
+        if (known) cv.fill_ring(sx + kSlider * p, cy, 0, (float)kKnob, th.accent);
+        ui.add_zone(Rect{sx - kKnob, (int)std::round(cy) - 16, kSlider + 2 * kKnob, 32}, Z_VOLUME);
+        Rect ir{sx - kKnob - SM - bw, (int)std::round(cy) - 16, bw, 32};
+        icon_centered(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir,
+                      st.hover == Z_VOL_ICON && known ? th.accent : th.text2, op);
+        ui.add_zone(ir, Z_VOL_ICON);
+        r = ir.x - SM;
+      }
       int play = now.playing ? Z_PAUSE : Z_PLAY;
       const std::pair<uint32_t, int> btns[3] = {{ICON_SKIP_NEXT, Z_NEXT},
                                                 {now.playing ? ICON_PAUSE : ICON_PLAY, play},
