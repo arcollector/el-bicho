@@ -1360,11 +1360,16 @@ struct Painter : Gui {
     {
       float ntop = y;
       text(ui.mono_sm, bx, y, "navidrome", th.text);
+      // "✓ conectado · 1238 discos ⟳" como el de ollama; clic = volver a bajar el catálogo.
       if (!d.navidrome_status.empty()) {
-        float nw = text_width(ui.mono_sm, d.navidrome_status);
-        float room = x + w - bx - text_width(ui.mono_sm, "navidrome") - MD;
-        std::string s = nw > room ? ellipsize(ui.mono_sm, d.navidrome_status, room) : d.navidrome_status;
-        text(ui.mono_sm, x + w - text_width(ui.mono_sm, s), y, s, d.navidrome_error ? th.error : th.text2);
+        float room = x + w - bx - text_width(ui.mono_sm, "navidrome") - MD - 2 * (12 + XS);
+        std::string s = ellipsize(ui.mono_sm, d.navidrome_status, room);
+        if (d.navidrome == Probe::Checking)
+          action(ui.mono_sm, ui.icon_12, x + w, y, s, 0, 0, 0, &th.text2);
+        else if (d.navidrome == Probe::Error)
+          action(ui.mono_sm, ui.icon_12, x + w, y, s, 0, ICON_REFRESH, Z_ND_CHECK, &th.error);
+        else
+          action(ui.mono_sm, ui.icon_12, x + w, y, s, d.navidrome == Probe::Ok ? ICON_CHECK : 0, ICON_REFRESH, Z_ND_CHECK);
       }
       y += 16 + XS;
       row(bx, t("settings.url"), Z_FIELD_NDURL);

@@ -28,6 +28,7 @@ enum ZoneId {
   Z_LINK,          // texto clickeable genérico
   Z_SCAN_STATUS,   // "escaneando… 54%" en la barra de reproducción
   Z_OLLAMA_CHECK,  // "✓ conectado ⟳" en ajustes: probar de nuevo
+  Z_ND_CHECK,      // lo mismo para navidrome (vuelve a bajar el catálogo)
   Z_MODEL_PICK,    // "qwen3 4B ⌄" al lado del prompt
   Z_MODEL_MENU,    // el menú desplegado (fondo: los clics no pasan a lo de abajo)
   Z_SETTINGS_VIEW, // el contenido de ajustes (rueda)
@@ -232,8 +233,8 @@ struct AppData {
   std::vector<std::string> google_models;
   std::vector<std::string> openai_models;
   std::vector<std::string> openrouter_models;
-  std::string navidrome_status;            // a la derecha de "navidrome": "1.238 discos" o el error
-  bool navidrome_error = false;
+  std::string navidrome_status;            // a la derecha de "navidrome": "conectado · 1238 discos" o el error
+  Probe navidrome = Probe::None;           // Checking: bajando el catálogo; Ok: contestó la última vez
   Probe ollama = Probe::None;
   ModelPicker models;
   BandPanel band;

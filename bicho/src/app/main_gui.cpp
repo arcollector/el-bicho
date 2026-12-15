@@ -812,6 +812,10 @@ class App : public WindowHandler {
     data_.models.open = false;
     if (z == Z_OLLAMA_CHECK) {
       start_llm_check();
+    } else if (z == Z_ND_CHECK) {
+      remote_error_.clear();
+      start_remote_sync(false);
+      navidrome_status();
     } else if (z == Z_SCAN_GO) {
       start_scan();
     } else if (z == Z_TAG_GO) {
@@ -2424,6 +2428,8 @@ class App : public WindowHandler {
         show_key();
         save_config();
         remote_set_key(url, key);
+        remote_ok_ = false;
+        remote_error_.clear();
         start_remote_sync(false);
         navidrome_status();
         return;
@@ -2609,28 +2615,34 @@ class App : public WindowHandler {
 
   // "1.238 discos" (los de ese servidor en el índice), "bajando el catálogo…" o el error.
   void navidrome_status() {
-    data_.navidrome_error = false;
+    data_.navidrome = Probe::None;
     data_.navidrome_status.clear();
     if (cfg_.navidrome_url.empty()) return;
     if (cfg_.navidrome_key.empty()) {
       data_.navidrome_status = t("settings.nd_need_key");
-      data_.navidrome_error = true;
+      data_.navidrome = Probe::Error;
       return;
     }
     if (remote_syncing_) {
       data_.navidrome_status = t("settings.nd_syncing");
+      data_.navidrome = Probe::Checking;
       return;
     }
     if (!remote_error_.empty()) {
       data_.navidrome_status = remote_error_;
-      data_.navidrome_error = true;
+      data_.navidrome = Probe::Error;
       return;
     }
     std::string root = remote_root(cfg_.navidrome_url);
     int64_t n = 0;
     for (const LibAlbum& a : lib_.albums) n += a.root == root;
     data_.navidrome_status = t("settings.nd_albums", n);
+    if (remote_ok_) {
+      data_.navidrome = Probe::Ok;
+      data_.navidrome_status = t("settings.connected") + " \xC2\xB7 " + data_.navidrome_status;
+    }
   }
+
 
   // Llega un aviso del hilo del escáner: se copia su estado a la pantalla.
   void scan_progress() {
@@ -2638,6 +2650,7 @@ class App : public WindowHandler {
     if (s.phase == ScanStatus::Idle) return;
     // Terminó (o se cortó): lo leído ya se puede buscar, y las bandas nuevas se etiquetan.
     if (scan_busy_ && !s.busy()) {
+      if (remote_syncing_) remote_ok_ = s.remote_error.empty() && s.phase == ScanStatus::Done;
       remote_error_ = s.remote_error;
       remote_syncing_ = false;
       load_library();
@@ -3250,6 +3263,7 @@ class App : public WindowHandler {
   bool scan_busy_ = false;
   bool remote_syncing_ = false;   // bajando el catálogo de Navidrome (con o sin las carpetas)
   std::string remote_error_;      // lo que dijo el servidor la última vez, si falló
+  bool remote_ok_ = false;        // la última vez contestó (y aceptó la clave)
 
   Config cfg_;
   std::string db_path_;
