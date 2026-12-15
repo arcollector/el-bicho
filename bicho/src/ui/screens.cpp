@@ -120,12 +120,12 @@ struct Painter : Gui {
     float full = text_width(ts, label);
     // Si no entra, mientras suena: quieto (con "…") un rato, después se corre a la izquierda hasta que
     // la copia que viene atrás llega al principio, y otra vez.
-    constexpr double kWaitMs = 2500, kPxPerMs = 0.03;
+    constexpr double kWaitMs = 2500, kPxPerMs = 0.025;
     constexpr float kGap = 48;
     double period_ms = (full + kGap) / kPxPerMs;
     double t = std::fmod(now.marquee_ms, kWaitMs + period_ms);
     if (!idle && now.playing && full > avail && avail > 0 && t >= kWaitMs) {
-      float off = (float)((t - kWaitMs) * kPxPerMs);
+      float off = (float)std::round((t - kWaitMs) * kPxPerMs);
       cv.push_clip(Rect{(int)lx, cy, (int)avail, kRow});
       text(ts, std::round(lx - off), ty, label, th.text);
       text(ts, std::round(lx - off + full + kGap), ty, label, th.text);
@@ -319,10 +319,10 @@ struct Painter : Gui {
   // corre hasta que la copia de atrás llega al principio. Devuelve cuánto va corrido, o -1 si está quieto.
   static constexpr float kMarqueeGap = 48;
   float marquee_off(float full, float avail) const {
-    constexpr double kWaitMs = 2500, kPxPerMs = 0.03;
+    constexpr double kWaitMs = 2500, kPxPerMs = 0.025;
     if (d.now.title.empty() || !d.now.playing || full <= avail || avail <= 0) return -1;
     double t = std::fmod(d.now.marquee_ms, kWaitMs + (full + kMarqueeGap) / kPxPerMs);
-    return t < kWaitMs ? -1 : (float)((t - kWaitMs) * kPxPerMs);
+    return t < kWaitMs ? -1 : (float)std::round((t - kWaitMs) * kPxPerMs);
   }
 
   // El widget parado (60 x 540, para un costado de la pantalla): lo mismo que el acostado, en columna.

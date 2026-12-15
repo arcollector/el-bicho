@@ -640,7 +640,9 @@ class App : public WindowHandler {
     if (data_.now.playing) {
       double dt = std::min(t_ms - spin_at_, 500.0);
       data_.now.angle = (float)std::fmod(data_.now.angle + dt * kSpinRadPerMs, 6.2831853);
-      data_.now.marquee_ms += dt;
+      // El carrusel avanza un cuadro fijo por tick (no el tiempo real): 1 px justo cada vez. Con el tiempo real
+      // eran 1,2 px y al redondear saltaba de a 1 o 2: se veía a los tirones.
+      data_.now.marquee_ms += kSpinMs;
       window_invalidate_rect(0, 0, canvas_.width(), Ui::bar_height());
     }
     // Pensando: el bicho baila (cada mensaje "busy" lleva su tiempo).
