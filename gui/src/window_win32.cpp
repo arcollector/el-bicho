@@ -533,6 +533,12 @@ int window_thumb_icon_size() { return GetSystemMetrics(SM_CXSMICON); }
 
 namespace {
 
+// Un clic corto del botón (menos de esto) no era para el bicho: se le devuelve al sistema (la ruedita abre
+// el link en otra pestaña, los de costado van atrás y adelante).
+constexpr DWORD kHotShortMs = 1000;
+constexpr UINT WM_HOOK_REPLAY = WM_APP + 7;
+DWORD g_hot_down_at = 0;
+
 // Hook de bajo nivel: ve el mouse de todo el sistema (desde XP). Solo avisa a la ventana y se queda con
 // el botón; lo demás pasa de largo enseguida (Windows saca los hooks que tardan).
 LRESULT CALLBACK mouse_hook(int code, WPARAM wp, LPARAM lp) {
@@ -541,13 +547,31 @@ LRESULT CALLBACK mouse_hook(int code, WPARAM wp, LPARAM lp) {
     int b = 0;
     if (wp == WM_XBUTTONDOWN || wp == WM_XBUTTONUP) b = HIWORD(m->mouseData) == XBUTTON1 ? 8 : 9;
     else if (wp == WM_MBUTTONDOWN || wp == WM_MBUTTONUP) b = 2;
-    if (b && b == g_hot_button) {
+    // El clic que devolvemos nosotros (SendInput) pasa de largo.
+    if (b && b == g_hot_button && !(m->flags & LLMHF_INJECTED)) {
       bool down = wp == WM_XBUTTONDOWN || wp == WM_MBUTTONDOWN;
       PostMessageW(g_hwnd, WM_BICHO_HOTBTN, down ? 1 : 0, 0);
+      if (down) g_hot_down_at = m->time;
+      else if (m->time - g_hot_down_at < kHotShortMs) PostThreadMessageW(g_hook_tid, WM_HOOK_REPLAY, (WPARAM)b, 0);
       return 1;
     }
   }
   return CallNextHookEx(g_mouse_hook, code, wp, lp);
+}
+
+// Devuelve el clic corto al sistema: apretar y soltar ese botón donde está el mouse.
+void replay_click(int b) {
+  INPUT in[2] = {};
+  for (int i = 0; i < 2; ++i) {
+    in[i].type = INPUT_MOUSE;
+    if (b == 2) {
+      in[i].mi.dwFlags = i == 0 ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP;
+    } else {
+      in[i].mi.dwFlags = i == 0 ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP;
+      in[i].mi.mouseData = b == 8 ? XBUTTON1 : XBUTTON2;
+    }
+  }
+  SendInput(2, in, sizeof(INPUT));
 }
 
 DWORD WINAPI hook_thread(LPVOID) {
@@ -557,6 +581,7 @@ DWORD WINAPI hook_thread(LPVOID) {
   g_mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, mouse_hook, mod, 0);
   MSG m;
   while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+    if (m.message == WM_HOOK_REPLAY) replay_click((int)m.wParam);  // fuera del hook: ahí no se manda input
   }
   if (g_mouse_hook) UnhookWindowsHookEx(g_mouse_hook);
   g_mouse_hook = nullptr;
