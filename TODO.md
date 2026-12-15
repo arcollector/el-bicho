@@ -4,8 +4,10 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 
 ## bicho: lo próximo
 
+**Orden (2026-12-15):** 1) probar en la VM de XP todo lo último (nada de lo nuevo se probó ahí: Navidrome, widget, escanear nuevo, el cuadro de carpeta); 2) Fase 8: usarlo un mes con la colección entera y Navidrome, anotando lo que moleste; 3) el resto, según lo que salga de usarlo.
+
 - [ ] **Elegir modelo por defecto:** con las muletas sacadas ([bicho/muletas.md](bicho/muletas.md)), Nemotron Ultra pasa las pruebas y Super falla a veces. Correr `bicho-cli try` con cada modelo antes de recomendar uno. Primera pasada, un solo pedido: [bicho/modelos-nvidia.md](bicho/modelos-nvidia.md) (9 de 32 sirven).
-- [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar", la ventana desde `gui.dll`, el volumen, el carrusel del título y la versión en las propiedades del .exe.
+- [ ] **Probar en la VM de XP lo nuevo** (`./build.sh test-xp`): Discogs, Wikipedia y SQL en el chat, el botón "etiquetar" con su modelo, la ventana desde `gui.dll`, el volumen, el carrusel del título, la versión en las propiedades del .exe, el widget, Navidrome (TLS no: es http), la pantalla de escanear nueva y el cuadro para elegir la carpeta en ajustes (SHBrowseForFolder).
 - [ ] **`test_x11.sh` con Ollama:** los pasos que esperan al LLM local tardan hasta 5 minutos cada uno y la prueba entera se pasa de 10. Achicar las esperas o correrlos aparte. Además, el script tiene CRLF en la copia de Windows y `sh` no lo corre tal cual. Con el look nuevo cambiaron de lugar los botones: revisar las coordenadas de los clics.
 - [ ] **Micrófono, lo que falta:** que corte solo tras 1-2 s de silencio (hoy: botón apretado o clic). Después, si sirve: que escuche siempre hasta que digas "bicho…" (gasta procesador todo el tiempo).
 - [ ] **Widget, lo que falta:** Linux (hoy solo Windows); probarlo en XP; que "al fondo" sobreviva a Win+D (mostrar escritorio lo esconde).
