@@ -254,6 +254,7 @@
     "nd_albums_one": "{{count}} disco",
     "nd_albums_other": "{{count}} discos",
     "nd_syncing": "bajando el catálogo…",
+    "nd_need_url": "falta la url",
     "nd_need_key": "falta la clave",
     "and_more_one": " y {{count}} más",
     "and_more_other": " y {{count}} más",

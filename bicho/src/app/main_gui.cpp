@@ -2617,7 +2617,12 @@ class App : public WindowHandler {
   void navidrome_status() {
     data_.navidrome = Probe::None;
     data_.navidrome_status.clear();
-    if (cfg_.navidrome_url.empty()) return;
+    if (cfg_.navidrome_url.empty() && cfg_.navidrome_key.empty()) return;
+    if (cfg_.navidrome_url.empty()) {
+      data_.navidrome_status = t("settings.nd_need_url");
+      data_.navidrome = Probe::Error;
+      return;
+    }
     if (cfg_.navidrome_key.empty()) {
       data_.navidrome_status = t("settings.nd_need_key");
       data_.navidrome = Probe::Error;

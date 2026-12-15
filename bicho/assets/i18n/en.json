@@ -254,6 +254,7 @@
     "nd_albums_one": "{{count}} album",
     "nd_albums_other": "{{count}} albums",
     "nd_syncing": "downloading the catalog…",
+    "nd_need_url": "the url is missing",
     "nd_need_key": "the key is missing",
     "and_more_one": " and {{count}} more",
     "and_more_other": " and {{count}} more",
