@@ -21,6 +21,7 @@
 #include "scan/scanner.h"
 #include "scan/cover.h"
 #include "scan/library.h"
+#include "scan/remote.h"
 #include "scan/search.h"
 #include "play/dj.h"
 #include "play/monitor.h"
@@ -108,7 +109,11 @@ class App : public WindowHandler {
     show_index_stats();
     validate_settings();
     if (!demo_) start_llm_check();
+    if (!cfg_.navidrome_url.empty()) remote_set_key(cfg_.navidrome_url, cfg_.navidrome_key);
     load_library();
+    // El servidor pudo haber cambiado mientras el bicho estaba cerrado: se baja si escaneó algo nuevo.
+    if (!demo_) start_remote_sync(true);
+    navidrome_status();
     if (!demo_) maybe_tag();  // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
     // BICHO_BANDA=nombre: arranca con el panel de esa banda abierto (para las pruebas).
     if (const char* band = std::getenv("BICHO_BANDA")) open_band(band);
@@ -429,6 +434,7 @@ class App : public WindowHandler {
     // Los campos de ajustes se guardan al salir de ellos; la clave se destapa al entrar.
     if (old != Z_PROMPT && is_field_zone(old)) commit_field(old);
     if (int ni = net_of_key_zone(z); ni >= 0) net_key_field(ni).set_text(net_key(ni));
+    if (z == Z_FIELD_NDKEY) data_.navidrome_key.set_text(cfg_.navidrome_key);
     update_suggestion();
     if (z != Z_CONVO)
       if (Conversation* c = convo()) c->anchor = c->caret;  // un solo lugar con selección a la vez
@@ -879,10 +885,6 @@ class App : public WindowHandler {
       switch (group) {
         case MG_SCAN: set_scan_mode(opt); break;
         case MG_PLAYER: set_player(opt); break;
-        case MG_SOURCE:
-          // Jellyfin / Navidrome / Plex vienen más adelante: por ahora solo carpetas.
-          if (opt == 1) data_.settings_err[SS_ROOTS] = t("settings.server_later");
-          break;
         case MG_LANG:
           if (opt >= 0 && opt < (int)i18n_languages().size()) set_language(i18n_languages()[opt].code);
           break;
@@ -1059,7 +1061,8 @@ class App : public WindowHandler {
     DjAnswer a;
     dj_fill(lib_, {tr}, a);
     std::string err;
-    if (!a.play.empty() && play_tracks(a.play, false, &err) && pos > 0) monitor_.seek_when_playing(a.play[0].path, pos);
+    if (!a.play.empty() && play_tracks(a.play, false, &err) && pos > 0)
+      monitor_.seek_when_playing(lib_.playable(a.play[0].path), pos);
   }
 
   // Windows 7+: anterior, play, pausa y siguiente en la miniatura (los de la barra de arriba) de la barra de tareas, como Winamp.
@@ -1369,7 +1372,10 @@ class App : public WindowHandler {
     {
       NowPlaying np = monitor_.now();
       if (np.state != NowPlaying::Stopped && !np.file.empty()) {
-        req.now_file = np.file;
+        // Un tema de Navidrome se guarda sin la clave: "subsonic:<url>#<id>".
+        int tr = lib_.find_path(np.file);
+        std::string k = remote_key_of_url(np.file);
+        req.now_file = tr >= 0 ? lib_.track_key(tr) : !k.empty() ? k : np.file;
         req.now_pos_s = np.pos_s;
       }
     }
@@ -1543,7 +1549,7 @@ class App : public WindowHandler {
     if (!a.play.empty() && !a.show_only) {
       std::string err;
       if (play_tracks(a.play, enqueue, &err)) {
-        if (!enqueue && a.start_s > 0) monitor_.seek_when_playing(a.play[0].path, a.start_s);
+        if (!enqueue && a.start_s > 0) monitor_.seek_when_playing(lib_.playable(a.play[0].path), a.start_s);
       }
       else b.src += " " + player_error(err);
     }
@@ -1864,7 +1870,8 @@ class App : public WindowHandler {
       if (!s.empty()) a.discogs += (g.empty() ? ": " : " \xC2\xB7 ") + s;
     }
     // La tapa.
-    a.cover = find_cover(lib_.album_dir(ai), al.tracks.empty() ? std::string() : lib_.track_path(al.tracks[0]), 96);
+    a.cover = album_cover(lib_, ai, 96);
+    a.remote = lib_.is_remote(ai);
     // Wikipedia: lo guardado, o se busca.
     if (have && info.wiki_at) {
       if (info.wiki == "-" || info.wiki.empty()) {
@@ -1896,7 +1903,7 @@ class App : public WindowHandler {
                       t("panel.album_by", {{"album", "[" + md_escape(a.title) + "](bicho:album/" + std::to_string(a.id) + ")"}, {"artist", md_escape(a.artist)}}),
                       z == Z_ALBUM_QUEUE);
     } else if (z == Z_ALBUM_FOLDER) {
-      open_url(lib_.album_dir(ai));
+      if (!lib_.is_remote(ai)) open_url(lib_.album_dir(ai));
     } else if (z == Z_ALBUM_BAND) {
       open_band(a.artist);
     } else if (z == Z_ALBUM_WIKI) {
@@ -2333,8 +2340,8 @@ class App : public WindowHandler {
     data_.language = language_index();
     ui_placeholders(data_);
     data_.roots.placeholder = t("settings.roots_hint");
-    data_.server = t("settings.later");
     data_.settings_err[SS_ROOTS].clear();
+    navidrome_status();
     if (!demo_) {
       cfg_.lang = code;
       save_config();
@@ -2355,8 +2362,7 @@ class App : public WindowHandler {
     show_models();
     data_.roots.set_text(join_roots(cfg_.roots));
     data_.roots.placeholder = t("settings.roots_hint");
-    data_.source = 0;
-    data_.server = t("settings.later");
+    data_.navidrome_url.set_text(cfg_.navidrome_url);
     data_.autostart = !demo_ && autostart_enabled() ? 1 : 0;
     refresh_models();
     refresh_voice();
@@ -2367,6 +2373,7 @@ class App : public WindowHandler {
   void show_key() {
     for (int i = 0; i < kNet; ++i)
       net_key_field(i).set_text(state_.focus == kNetKeyZone[i] ? net_key(i) : mask_key(net_key(i)));
+    data_.navidrome_key.set_text(state_.focus == Z_FIELD_NDKEY ? cfg_.navidrome_key : mask_key(cfg_.navidrome_key));
   }
 
   void save_config() {
@@ -2395,6 +2402,32 @@ class App : public WindowHandler {
       case Z_FIELD_CHAT:
         finish_rename(true);
         return;
+      case Z_FIELD_NDURL:
+      case Z_FIELD_NDKEY: {
+        std::string url = trim(data_.navidrome_url.text());
+        while (!url.empty() && url.back() == '/') url.pop_back();
+        std::string key = zone == Z_FIELD_NDKEY ? trim(data_.navidrome_key.text()) : cfg_.navidrome_key;
+        data_.navidrome_url.set_text(url);
+        bool changed = url != cfg_.navidrome_url || key != cfg_.navidrome_key;
+        if (!changed) {
+          show_key();
+          return;
+        }
+        // Otro servidor (o ninguno): los discos del anterior salen del índice.
+        if (url != cfg_.navidrome_url && !cfg_.navidrome_url.empty() && !scanner_.busy()) {
+          Db db;
+          if (db.open(db_path_)) db.remove_root(remote_root(cfg_.navidrome_url));
+          load_library();
+        }
+        cfg_.navidrome_url = url;
+        cfg_.navidrome_key = key;
+        show_key();
+        save_config();
+        remote_set_key(url, key);
+        start_remote_sync(false);
+        navidrome_status();
+        return;
+      }
       case Z_FIELD_FOLDER:
         if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
         break;
@@ -2546,7 +2579,10 @@ class App : public WindowHandler {
     cfg_.roots = plan.roots;
     data_.roots.set_text(join_roots(cfg_.roots));
     save_config();
+    if (remote_ready()) plan.remotes.push_back({cfg_.navidrome_url, cfg_.navidrome_key, false});
     if (!scanner_.start(db_path_, plan, [] { window_wake(); })) return fail(t("scan.start_failed"));
+    remote_syncing_ = remote_ready();
+    navidrome_status();
     // Las bandas nuevas se etiquetan al terminar (cuando se sabe qué discos tiene cada una). Si había
     // una pasada corriendo se corta: vuelve a arrancar al final del escaneo.
     tag_tried_ = false;
@@ -2555,13 +2591,57 @@ class App : public WindowHandler {
     scan_progress();
   }
 
+  bool remote_ready() const { return !cfg_.navidrome_url.empty() && !cfg_.navidrome_key.empty(); }
+
+  // Solo el catálogo de Navidrome, sin las carpetas (al arrancar con `if_changed`, o al cambiar la URL o
+  // la clave). Si hay un escaneo corriendo no se hace: al terminar se vuelve a probar con el siguiente.
+  void start_remote_sync(bool if_changed) {
+    if (!remote_ready() || scanner_.busy()) return;
+    RootPlan plan;
+    plan.roots = cfg_.roots;
+    plan.remotes.push_back({cfg_.navidrome_url, cfg_.navidrome_key, if_changed});
+    if (!scanner_.start(db_path_, plan, [] { window_wake(); })) return;
+    remote_syncing_ = true;
+    tag_tried_ = false;
+    if (tag_busy_) tagger_.cancel();
+    scan_progress();
+  }
+
+  // "1.238 discos" (los de ese servidor en el índice), "bajando el catálogo…" o el error.
+  void navidrome_status() {
+    data_.navidrome_error = false;
+    data_.navidrome_status.clear();
+    if (cfg_.navidrome_url.empty()) return;
+    if (cfg_.navidrome_key.empty()) {
+      data_.navidrome_status = t("settings.nd_need_key");
+      data_.navidrome_error = true;
+      return;
+    }
+    if (remote_syncing_) {
+      data_.navidrome_status = t("settings.nd_syncing");
+      return;
+    }
+    if (!remote_error_.empty()) {
+      data_.navidrome_status = remote_error_;
+      data_.navidrome_error = true;
+      return;
+    }
+    std::string root = remote_root(cfg_.navidrome_url);
+    int64_t n = 0;
+    for (const LibAlbum& a : lib_.albums) n += a.root == root;
+    data_.navidrome_status = t("settings.nd_albums", n);
+  }
+
   // Llega un aviso del hilo del escáner: se copia su estado a la pantalla.
   void scan_progress() {
     ScanStatus s = scanner_.snapshot();
     if (s.phase == ScanStatus::Idle) return;
     // Terminó (o se cortó): lo leído ya se puede buscar, y las bandas nuevas se etiquetan.
     if (scan_busy_ && !s.busy()) {
+      remote_error_ = s.remote_error;
+      remote_syncing_ = false;
       load_library();
+      navidrome_status();
       tag_tried_ = false;
       scan_busy_ = false;
       maybe_tag();
@@ -2718,7 +2798,10 @@ class App : public WindowHandler {
   // Escribe la lista y se la pasa al reproductor (reemplazar o encolar).
   bool play_tracks(const std::vector<MsgTrack>& tracks, bool enqueue, std::string* err) {
     std::vector<PlaylistItem> items;
-    for (const MsgTrack& m : tracks) items.push_back({m.path, m.title, m.duration_s});
+    for (const MsgTrack& m : tracks) {
+      std::string p = lib_.playable(m.path);
+      if (!p.empty()) items.push_back({p, m.title, m.duration_s});
+    }
     std::string m3u = join_path(path_parent(db_path_), "bicho.m3u8");
     if (!write_playlist(m3u, items)) {
       if (err) *err = t("common.write_failed", {{"path", m3u}});
@@ -3000,7 +3083,6 @@ class App : public WindowHandler {
     if (np.running && (!np.file.empty() || !np.title.empty())) {
       int t = np.file.empty() ? -1 : lib_.find_path(np.file);
       if (t >= 0) {
-        const LibAlbum& al = lib_.albums[lib_.tracks[t].album];
         // Lo que dicen los tags del archivo: artista y título del tema.
         const LibTrack& tr = lib_.tracks[t];
         std::string artist = track_artist(lib_, t);
@@ -3012,8 +3094,7 @@ class App : public WindowHandler {
         if (np.file != shown_file_) {
           auto it = covers_.find(lib_.tracks[t].album);
           if (it == covers_.end())
-            it = covers_.emplace(lib_.tracks[t].album, find_cover(lib_.album_dir(lib_.tracks[t].album),
-                                                                   lib_.track_path(al.tracks.empty() ? t : al.tracks[0]), 42)).first;
+            it = covers_.emplace(lib_.tracks[t].album, album_cover(lib_, lib_.tracks[t].album, 42)).first;
           v.cover = it->second;
         }
       } else {
@@ -3024,9 +3105,11 @@ class App : public WindowHandler {
       }
       shown_file_ = np.file;
       if (np.pos_s >= 0) v.time = format_time(np.pos_s);
-      v.length = np.len_s > 0 ? format_time(np.len_s) : "";
-      v.progress = np.len_s > 0 && np.pos_s >= 0 ? (float)np.pos_s / np.len_s : -1;
-      v.file = np.file;
+      // Por la red Winamp no sabe cuánto dura: lo dice el índice.
+      int len = np.len_s > 0 ? np.len_s : t >= 0 ? lib_.tracks[t].duration_s : 0;
+      v.length = len > 0 ? format_time(len) : "";
+      v.progress = len > 0 && np.pos_s >= 0 ? std::min(1.0f, (float)np.pos_s / len) : -1;
+      v.file = t >= 0 ? lib_.track_key(t) : np.file;  // como en las listas del chat (un tema de un servidor, sin la clave)
     } else {
       v.cover = Image();
       shown_file_.clear();
@@ -3165,6 +3248,8 @@ class App : public WindowHandler {
   std::map<int, Image> covers_;  // tapas ya leídas, por disco
   std::string shown_file_;
   bool scan_busy_ = false;
+  bool remote_syncing_ = false;   // bajando el catálogo de Navidrome (con o sin las carpetas)
+  std::string remote_error_;      // lo que dijo el servidor la última vez, si falló
 
   Config cfg_;
   std::string db_path_;

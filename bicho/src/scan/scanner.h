@@ -19,8 +19,16 @@ struct ScanTarget {
 
 // Qué raíces quedan al escanear `paths`: si una carpeta ya está adentro de una raíz, usa esa;
 // si no, pasa a ser raíz nueva; si una raíz vieja queda adentro de una nueva, se absorbe.
+// Un servidor (Navidrome) cuyo catálogo se baja después de las carpetas. `if_changed`: solo si el
+// servidor escaneó desde la última vez.
+struct RemoteSource {
+  std::string url, key;
+  bool if_changed = false;
+};
+
 struct RootPlan {
   std::vector<ScanTarget> targets;
+  std::vector<RemoteSource> remotes;
   std::vector<std::string> roots;                               // la lista nueva completa
   std::vector<std::pair<std::string, std::string>> absorbed;    // raíz vieja → raíz nueva que la contiene
 };
@@ -42,6 +50,7 @@ struct ScanStatus {
   std::vector<ScanLogLine> log; // las últimas líneas
   int log_total = 0;            // líneas agregadas desde el principio (para no repetirlas)
   std::string error;            // si phase == Failed
+  std::string remote_error;     // un servidor que no contestó o no aceptó la clave
   double seconds = 0;
   bool busy() const { return phase == Counting || phase == Reading; }
   int percent() const;

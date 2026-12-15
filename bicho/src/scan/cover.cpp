@@ -6,6 +6,9 @@
 #include <algorithm>
 
 #include "core/strutil.h"
+#include "net/https.h"
+#include "scan/library.h"
+#include "scan/remote.h"
 #include "os/fs.h"
 #include "gui/image.h"
 #ifdef _WIN32
@@ -100,4 +103,19 @@ Image find_cover(const std::string& album_dir, const std::string& first_track, i
     if (!img.empty()) return img;
   }
   return Image();
+}
+
+Image album_cover(const Library& lib, int album, int size) {
+  const LibAlbum& a = lib.albums[album];
+  if (is_remote_root(a.root)) {
+    std::string url = remote_cover_url(a.root, a.rel_path, size);
+    if (url.empty()) return Image();
+    HttpOptions o;
+    o.max_body = 8 << 20;
+    o.timeout_ms = 2000;  // se pide en el hilo de la ventana (una vez por disco): localhost contesta enseguida
+    HttpsResult r = http_request("GET", url, {}, "", o);
+    if (!r.ok || r.status != 200) return Image();
+    return square(image_decode((const unsigned char*)r.body.data(), r.body.size()), size);
+  }
+  return find_cover(lib.album_dir(album), a.tracks.empty() ? std::string() : lib.track_path(a.tracks[0]), size);
 }

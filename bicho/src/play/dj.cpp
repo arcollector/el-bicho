@@ -37,7 +37,7 @@ void dj_fill(const Library& lib, const std::vector<int>& tracks, DjAnswer& a) {
     int t = tracks[i];
     if ((int)i < kMaxListLines) a.lines.push_back(track_line(lib, t, (int)i + 1));
     MsgTrack m;
-    m.path = lib.track_path(t);
+    m.path = lib.track_key(t);  // sin la clave del servidor: esto se guarda en el chat
     m.title = artist_of(lib, t) + " - " + (lib.tracks[t].title.empty() ? lib.tracks[t].rel_path : lib.tracks[t].title);
     m.duration_s = lib.tracks[t].duration_s;
     a.play.push_back(m);

@@ -28,6 +28,7 @@ struct LibAlbum {
   int64_t id = 0;
   std::string root, rel_path;
   std::string artist, album, genre;
+  std::string format;             // albums.format: "flac", "mp3"... (en uno de un servidor, "mp3" solo si son todos)
   int year = 0;
   std::string norm_artist, norm_album;
   std::vector<int> tracks;        // índices en Library::tracks, en orden de disco y número
@@ -40,9 +41,20 @@ class Library {
   void clear();
   bool empty() const { return tracks.empty(); }
 
+  // Carpeta del disco. En uno de un servidor (scan/remote.h), la raíz "subsonic:<url>".
   std::string album_dir(int album) const;
+  // Lo que se le manda al reproductor: el archivo, o en un disco de un servidor el link para escucharlo.
   std::string track_path(int track) const;
-  // Tema de un archivo (la ruta que devuelve el reproductor). -1 si no está en el índice.
+  // Cómo se guarda un tema fuera del índice (momentos): el archivo, o "subsonic:<url>#<id>" sin la clave.
+  std::string track_key(int track) const;
+  bool is_remote(int album) const;
+  // De lo que se guarda (track_key) a lo que se le manda al reproductor: un tema de un servidor pasa a
+  // su link (vacío sin la clave); un archivo queda igual.
+  std::string playable(const std::string& key) const;
+  // Si el tema de un servidor va pasado a MP3 (Winamp no toca FLAC ni nada que no sea MP3 por la red).
+  bool remote_as_mp3(int track) const;
+  // Tema de un archivo (la ruta que devuelve el reproductor, un link de un servidor o un track_key). -1 si
+  // no está en el índice.
   int find_path(const std::string& path) const;
   // De tracks.id / albums.id de bicho.db al índice en tracks / albums. -1 si no está.
   int track_index(int64_t id) const;

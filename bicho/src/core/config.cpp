@@ -133,6 +133,8 @@ bool Config::load(const std::string& path) {
   openai_key = trim(ini_.get("openai", "key"));
   openai_models = model_list(get("openai", "models"));
   openrouter_key = trim(ini_.get("openrouter", "key"));
+  navidrome_url = trim(ini_.get("navidrome", "url"));
+  navidrome_key = trim(ini_.get("navidrome", "key"));
   openrouter_models = model_list(get("openrouter", "models"));
   llm_choice = trim(get("llm", "model"));
   bool known = false;  // "<proveedor>:<modelo>"; si no, es un modelo escrito a mano en el formato viejo
@@ -196,6 +198,10 @@ bool Config::save() const {
   if (!openrouter_key.empty() || !openrouter_models.empty() || ini_.has("openrouter", "key")) {
     ini_.set("openrouter", "key", openrouter_key);
     ini_.set("openrouter", "models", join(openrouter_models));
+  }
+  if (!navidrome_url.empty() || !navidrome_key.empty() || ini_.has("navidrome", "url")) {
+    ini_.set("navidrome", "url", navidrome_url);
+    ini_.set("navidrome", "key", navidrome_key);
   }
   ini_.set("llm", "model", llm_choice);
   for (const char* k : {"modo", "host", "key"}) ini_.remove("llm", k);  // formato de la fase 5

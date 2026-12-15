@@ -23,6 +23,7 @@
 #include "net/https.h"
 #include "os/fs.h"
 #include "scan/db.h"
+#include "scan/remote.h"
 #include "scan/cover.h"
 #include "scan/discogs.h"
 #include "scan/foldername.h"
@@ -33,7 +34,7 @@
 #include "scan/tags.h"
 #include "play/dj.h"
 #include "play/jellyfin.h"
-#include "play/subsonic.h"
+#include "scan/subsonic.h"
 #include "play/player.h"
 #include "llm/brain.h"
 #include "llm/chats.h"
@@ -56,7 +57,7 @@ int usage() {
                "  bicho-cli voice get <model> | voice <file.wav> [model [lang]]   (speech to text)\n"
                "  bicho-cli jellyfin <url> info | search <text> | play <session> <text> | cmd <session> <Pause|Unpause|NextTrack|...> | volume <session> <0-100>\n"
                "      (user and password in JELLYFIN_USER / JELLYFIN_PASS)\n"
-               "  bicho-cli navidrome <url> info | search <text> | play [--mp3] <text>   (Subsonic API key in NAVIDROME_KEY)\n"
+               "  bicho-cli navidrome <url> info | search <text> | play [--mp3] <text> | sync <bicho.db>   (Subsonic API key in NAVIDROME_KEY)\n"
                "  bicho-cli render-mock chat[0-3]|selector|voice|thinking|widget|widget-v|scan|settings out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
@@ -294,6 +295,17 @@ void selftest_scan() {
     expect(n.tracks.size() == 3 && n.tracks[1].title == "Wrath" && n.tracks[1].duration_s == 55 &&
                n.tracks[2].title == "Fear of the Future",
            "nfo tracklist", n.tracks.size() > 2 ? n.tracks[2].title : std::to_string(n.tracks.size()));
+  }
+
+  // Navidrome: el link de un tema lleva la clave; lo que se guarda, no.
+  {
+    remote_set_key("http://h:4533", "k&y");
+    std::string link = remote_stream_url(remote_root("http://h:4533"), "AbC9", true);
+    expect(link == "http://h:4533/rest/stream.view?apiKey=k%26y&v=1.16.1&c=bicho&id=AbC9&format=mp3&maxBitRate=320",
+           "navidrome stream link", link);
+    expect(remote_key_of_url(link) == "subsonic:http://h:4533#AbC9", "navidrome link to key", remote_key_of_url(link));
+    expect(remote_key_of_url("C:\\Musica\\a.flac").empty(), "a file is not a navidrome link");
+    remote_set_key("http://h:4533", "");
   }
 
   // Raíces.
@@ -1263,6 +1275,7 @@ int cmd_stats(std::vector<std::string> args) {
 Player* cli_player(std::vector<std::string>& args) {
   Config cfg;
   cfg.load(join_path(data_dir(), "bicho.ini"));
+  if (!cfg.navidrome_url.empty()) remote_set_key(cfg.navidrome_url, cfg.navidrome_key);  // los links de sus temas
   int kind = cfg.player;
   std::string exe;
   for (size_t i = 0; i + 1 < args.size();) {
@@ -1312,7 +1325,10 @@ int cmd_search(std::vector<std::string> args, bool play) {
   std::printf("(%.1f ms, score %.2f)\n", ms, r.score);
   if (!play || a.play.empty()) return a.play.empty() ? 1 : 0;
   std::vector<PlaylistItem> items;
-  for (const MsgTrack& m : a.play) items.push_back({m.path, m.title, m.duration_s});
+  for (const MsgTrack& m : a.play) {
+    std::string p = lib.playable(m.path);
+    if (!p.empty()) items.push_back({p, m.title, m.duration_s});
+  }
   std::string m3u = join_path(data_dir(), "bicho.m3u8");
   std::string err;
   if (!write_playlist(m3u, items) || !player->open(m3u, enqueue, &err)) {
@@ -1346,6 +1362,7 @@ bool take_flag(std::vector<std::string>& args, const char* name) {
 LlmConfig cli_llm(std::vector<std::string>& args) {
   Config cfg;
   cfg.load(join_path(data_dir(), "bicho.ini"));
+  if (!cfg.navidrome_url.empty()) remote_set_key(cfg.navidrome_url, cfg.navidrome_key);
   std::string host = take_opt(args, "--host"), key = take_opt(args, "--key"), model = take_opt(args, "--model");
   std::string ca = take_opt(args, "--ca");
   std::string prov = take_opt(args, "--provider");  // deepseek: su clave es sk-..., como la de OpenAI
@@ -1404,7 +1421,7 @@ int cmd_ask(std::vector<std::string> args) {
     }
     req.now_track = r.tracks[0];
     req.now_playing = now_playing_desc(lib, req.now_track);
-    req.now_file = lib.track_path(req.now_track);
+    req.now_file = lib.track_key(req.now_track);
     req.now_pos_s = at.empty() ? 0 : std::atoi(at.c_str());
     if (verbose) std::printf("playing: %s\n", req.now_playing.c_str());
   }
@@ -1760,6 +1777,7 @@ int cmd_jellyfin(const std::vector<std::string>& args) {
 //   bicho-cli navidrome <url> info                  el servidor, cuántos temas y artistas
 //   bicho-cli navidrome <url> search <texto>        temas que coinciden
 //   bicho-cli navidrome <url> play [--mp3] <texto>  esos temas, en orden de disco, a Winamp por la red
+//   bicho-cli navidrome <url> sync <bicho.db>       baja el catálogo entero a ese índice
 int cmd_navidrome(std::vector<std::string> args) {
   bool mp3 = false;
   for (size_t i = 0; i < args.size(); ++i)
@@ -1790,6 +1808,26 @@ int cmd_navidrome(std::vector<std::string> args) {
       return 1;
     }
     std::printf("%d songs, %d artists%s\n", songs, artists, scanning ? " (scanning)" : "");
+    return 0;
+  }
+  if (what == "sync") {
+    if (args.size() < 5) return usage();
+    Db db;
+    if (!db.open(args[4], &err)) {
+      std::fprintf(stderr, "%s\n", err.c_str());
+      return 1;
+    }
+    std::atomic<bool> cancel{false};
+    Subsonic::SyncResult res;
+    double t0 = now_ms();
+    bool ok = sub.sync(db, false, cancel, [](int done, int total, const std::string& line) {
+      if (done % 100 == 0 || done == total) std::printf("%d / %d  %s\n", done, total, line.c_str());
+    }, &res, &err);
+    if (!ok) {
+      std::fprintf(stderr, "sync: %s\n", err.c_str());
+      return 1;
+    }
+    std::printf("%d albums, %d tracks, %d removed (%.1f s)\n", res.albums, res.tracks, res.removed, (now_ms() - t0) / 1000);
     return 0;
   }
   std::string text;

@@ -774,7 +774,7 @@ struct Painter : Gui {
       float bw = text(ui.body_sm_bold, ax + 14 + XS, y, t("album.play"), hot ? th.text : th.accent);
       zone(Rect{(int)ax - 2, (int)y - 2, (int)(14 + XS + bw) + 4, 22}, Z_ALBUM_PLAY);
       ax += 14 + XS + bw + LG;
-      for (int k = 0; k < 2; ++k) {
+      for (int k = 0; k < (a.remote ? 1 : 2); ++k) {
         int z = k ? Z_ALBUM_FOLDER : Z_ALBUM_QUEUE;
         hot = st.hover == z;
         bw = text(ui.body_sm, ax, y, t(k ? "album.open_folder" : "album.queue"), hot ? th.text : th.text2);
@@ -1352,14 +1352,26 @@ struct Painter : Gui {
     provider("openrouter", Z_FIELD_ORKEY, d.openrouter_models, Z_OR_DEL, Z_FIELD_ORADD);
     divider();
 
-    // 3. Fuente: carpetas, o un servidor (jellyfin / navidrome / plex: todavía no).
-    header(t("settings.source"), {t("settings.folders"), "jellyfin / navidrome / plex"}, d.source, MG_SOURCE, SS_ROOTS);
+    // 3. Fuente: las carpetas y, además, un servidor Navidrome (sus discos entran al mismo índice).
+    header(t("settings.source"), {}, 0, -1, SS_ROOTS);
     y += MD;
     row(x, t("settings.roots"), Z_FIELD_ROOTS);
     y += MD;
-    float lw = text(ui.mono_sm, x, y, t("settings.server"), th.text2);
-    text(ui.mono_sm, x + lw + SM, y, ellipsize(ui.mono_sm, d.server, w - lw - SM), th.text2);
-    y += 16;
+    {
+      float ntop = y;
+      text(ui.mono_sm, bx, y, "navidrome", th.text);
+      if (!d.navidrome_status.empty()) {
+        float nw = text_width(ui.mono_sm, d.navidrome_status);
+        float room = x + w - bx - text_width(ui.mono_sm, "navidrome") - MD;
+        std::string s = nw > room ? ellipsize(ui.mono_sm, d.navidrome_status, room) : d.navidrome_status;
+        text(ui.mono_sm, x + w - text_width(ui.mono_sm, s), y, s, d.navidrome_error ? th.error : th.text2);
+      }
+      y += 16 + XS;
+      row(bx, t("settings.url"), Z_FIELD_NDURL);
+      y += 2 * XS;
+      row(bx, t("settings.key"), Z_FIELD_NDKEY);
+      vline((int)x, (int)ntop, (int)(y - ntop), th.line);
+    }
     divider();
 
     // 4. Arrancar con el sistema (registro de Windows / autostart de Linux).

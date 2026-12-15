@@ -55,6 +55,8 @@ enum ZoneId {
   Z_FIELD_OAADD,   // y para OpenAI
   Z_FIELD_ORKEY,
   Z_FIELD_ORADD,   // y para OpenRouter
+  Z_FIELD_NDURL,   // navidrome: la URL del servidor
+  Z_FIELD_NDKEY,   // y su clave de API
   Z_FIELD_CHAT,    // el nombre de un chat, mientras se lo renombra en la columna
   Z_FIELD_LAST = Z_FIELD_CHAT,
   Z_MODES = 400,         // Z_MODES + 10 * grupo + opción  (hasta 20 grupos)
@@ -200,6 +202,7 @@ struct AlbumPanel {
   int64_t id = 0;
   std::string title, artist, facts;  // facts: "2003 · Metal · Warner · FLAC · 12 temas · 48 min"
   std::string discogs;               // "Rock · Nu Metal, Alternative Rock" del lanzamiento en Discogs
+  bool remote = false;               // de un servidor (Navidrome): sin "abrir carpeta"
   Image cover;
   BandPanel::Wiki wiki = BandPanel::WikiNone;
   std::string wiki_title, wiki_text, wiki_error;
@@ -216,7 +219,7 @@ struct AppData {
   std::vector<ChatData> chats;
   TextEdit prompt, folder, player_path, ollama_url, roots, chat_title;
   TextEdit nvidia_key, nvidia_add, deepseek_key, deepseek_add, google_key, google_add, openai_key, openai_add,
-      openrouter_key, openrouter_add;
+      openrouter_key, openrouter_add, navidrome_url, navidrome_key;
   int renaming = -1;        // el chat que se está renombrando en la columna (-1: ninguno)
   int confirm_delete = -1;  // el chat que pide "¿borrar? sí / no"
   int chat_menu = -1;       // el chat con el menú ⋮ abierto (fijar / renombrar / borrar)
@@ -229,7 +232,8 @@ struct AppData {
   std::vector<std::string> google_models;
   std::vector<std::string> openai_models;
   std::vector<std::string> openrouter_models;
-  std::string server;                      // "server:" de la fuente (jellyfin...: todavía no)
+  std::string navidrome_status;            // a la derecha de "navidrome": "1.238 discos" o el error
+  bool navidrome_error = false;
   Probe ollama = Probe::None;
   ModelPicker models;
   BandPanel band;

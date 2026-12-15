@@ -186,8 +186,10 @@ add_library(bicho_scan STATIC
   src/scan/library.cpp
   src/scan/search.cpp
   src/scan/cover.cpp
+  src/scan/remote.cpp
+  src/scan/subsonic.cpp
 )
-target_link_libraries(bicho_scan PUBLIC bicho_core sqlite3 taglib_bicho zlib_inflate)
+target_link_libraries(bicho_scan PUBLIC bicho_core bicho_net sqlite3 taglib_bicho zlib_inflate)
 
 # --- Reproductor (Winamp / Audacious) y búsqueda directa ------------------------
 add_library(bicho_play STATIC
@@ -196,7 +198,6 @@ add_library(bicho_play STATIC
   src/play/monitor.cpp
   src/play/dj.cpp
   src/play/jellyfin.cpp
-  src/play/subsonic.cpp
 )
 if(WIN32)
   target_sources(bicho_play PRIVATE src/play/winamp_win32.cpp)

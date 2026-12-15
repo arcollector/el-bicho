@@ -1,4 +1,5 @@
 #include "scan/scanner.h"
+#include "scan/subsonic.h"
 
 #include <algorithm>
 #include <chrono>
@@ -445,5 +446,40 @@ void Scanner::run() {
   }
   db.commit();
   db.remove_orphan_artists();
+
+  // --- Los servidores: se baja el catálogo entero ---
+  for (const RemoteSource& r : plan_.remotes) {
+    if (cancel_) break;
+    {
+      Lock l(mu_);
+      st_.current = r.url;
+    }
+    changed(true);
+    Subsonic sub;
+    Subsonic::SyncResult res;
+    bool counted = false;
+    auto on_album = [&](int, int total, const std::string& line) {
+      {
+        Lock l(mu_);
+        if (!counted) st_.folders_total += total;
+        counted = true;
+        ++st_.folders_done;
+        ++st_.read;
+        log(true, line);
+      }
+      changed();
+    };
+    bool ok = sub.connect(r.url, r.key, &err) && sub.sync(db, r.if_changed, cancel_, on_album, &res, &err);
+    Lock l(mu_);
+    if (ok) {
+      st_.tracks += res.tracks;
+      st_.removed += res.removed;
+      if (res.skipped) log(true, ::t("scan.remote_same", {{"server", r.url}}));
+    } else if (!cancel_) {
+      ++st_.errors;
+      st_.remote_error = err;
+      log(false, r.url + kDash + err);
+    }
+  }
   finish(cancel_ ? ScanStatus::Cancelled : ScanStatus::Done, "");
 }

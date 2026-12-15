@@ -27,7 +27,7 @@ constexpr float kSureScore = 0.85f;    // sin LLM, la búsqueda directa solo val
 // Lo que el LLM puede hacer. Las descripciones van en inglés y sin ejemplos: el LLM decide qué usar
 // y contesta en el idioma del usuario.
 const char* kTools = R"J([
-{"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre [the file tag], rel_path); albums(id, artist, album, year, genre [the file tag], label, source, format, nfo_text [the .nfo text that came with the files], track_count, rel_path [the folder]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about the band, may be empty. artists.genres is the genre of the collection: the band was labeled with it, or the user set it. The genre tags of songs and albums come with the files and are often generic (Death Metal on a grindcore band), so for a genre go by artists.genres first]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]; moments(id, path, pos_s, title, note, created) [moments of songs the user saved: the file, the second, what was playing, what the user said; created is a unix time]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
+{"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre [the file tag], rel_path); albums(id, artist, album, year, genre [the file tag], label, source, format, nfo_text [the .nfo text that came with the files], track_count, root [where the album is: a folder on disk, or 'subsonic:<url>' for the user's Navidrome server], rel_path [the folder under root; on a server, the server's album id]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about the band, may be empty. artists.genres is the genre of the collection: the band was labeled with it, or the user set it. The genre tags of songs and albums come with the files and are often generic (Death Metal on a grindcore band), so for a genre go by artists.genres first]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]; moments(id, path, pos_s, title, note, created) [moments of songs the user saved: the file, the second, what was playing, what the user said; created is a unix time]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
 {"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id>, album:<albums.id> (the whole album) or moment:<moments.id> (a saved moment: its song starts at that second)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
 {"type":"function","function":{"name":"show","description":"Show a list of songs on screen without playing it: the user plays it or queues it from there. For when the user asks to find, search or list songs instead of asking to hear them. Same items or query as play.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id>"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are listed in that order"}}}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
@@ -41,6 +41,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
 - When the user asks for a genre, a style or a mood (not a band, an album or a song), choose the songs at random every time (ORDER BY RANDOM() in sql) and mix bands, so the same request does not always get the same songs. For a band or an album, keep their order.
 - When the user wants to see or find songs rather than hear them, show them with show; play is for when they want to hear them. Never say you made or put a list without calling play or show: what you don't send is not on screen.
+- The same album (or band) can be both in the user's folders and on their Navidrome server (albums.root). If what they ask for is in both, ask once which one they want, then stick to that choice for the rest of the chat.
 - When the user says yes to something you offered, the ids are in your earlier tool results: play them right away, without searching again.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
@@ -427,6 +428,19 @@ struct Tools {
     if (start_s >= 0) out += ". The first one starts at " + format_time(start_s);
     if (!bad.empty()) out += ". Not found: " + bad[0];
     if (left_out) out += ". A list holds at most " + std::to_string(kMaxPlay) + " songs: " + std::to_string(left_out) + " were left out, nothing is queued";
+    if (!only_show) {
+      size_t as_mp3 = 0;
+      std::string fmt;
+      for (int t : tracks)
+        if (lib.remote_as_mp3(t)) {
+          ++as_mp3;
+          if (fmt.empty()) fmt = lib.albums[lib.tracks[t].album].format;
+        }
+      if (as_mp3)
+        out += ". Note: " + std::to_string(as_mp3) + " of them come from the user's Navidrome server as " + fmt +
+               ", which Winamp can't play over the network, so the server sends them as MP3 at 320 kbps. Tell the "
+               "user in a few words (the files on the server are untouched)";
+    }
     return out + ".";
   }
 

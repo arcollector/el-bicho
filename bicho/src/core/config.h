@@ -23,6 +23,7 @@ enum PlayerKind { PLAYER_WINAMP = 0, PLAYER_AUDACIOUS = 1 };
 //   [general] scan = all | folder, folder = ..., language = es | en (vacío = el del sistema)
 //   [player] use = winamp | audacious, winamp = ruta, audacious = ruta
 //   [library] roots = C:\Musica; D:\Flac
+//   [navidrome] url = http://localhost:4533, key = ... (la clave de API de OpenSubsonic)
 //   [network] ca_file = cacert.pem (opcional: otra lista de CA raíz)
 // Los bicho.ini viejos (claves en español, o [llm] modo / host / key) se leen y se pasan al formato nuevo al guardar.
 struct Config {
@@ -44,6 +45,8 @@ struct Config {
   std::vector<std::string> openrouter_models;
   std::string llm_choice;       // "ollama:<modelo>" | "nvidia:<modelo>" | "deepseek:<modelo>" | "google:<modelo>" | "openai:<modelo>" | "openrouter:<modelo>" | ""
   std::vector<std::string> roots;
+  std::string navidrome_url;    // un servidor Subsonic / OpenSubsonic: sus discos entran al índice
+  std::string navidrome_key;
   std::string ca_file;          // [network] ca_file: otra lista de CA raíz para HTTPS (vacío = la de adentro)
   std::string voice_model;      // [voice] model: el modelo de voz a texto que se usa ("small"; vacío = ninguno)
   std::string voice_lang;       // [voice] language: en qué idioma se habla ("es", "en"; vacío = automático)

@@ -138,6 +138,9 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   field(d.openrouter_key, ui.mono_sm, "");
   d.openrouter_key.placeholder = "sk-or-...";
   field(d.openrouter_add, ui.mono_sm, "");
+  field(d.navidrome_url, ui.mono_sm, "");
+  d.navidrome_url.placeholder = "http://localhost:4533";
+  field(d.navidrome_key, ui.mono_sm, "");
   field(d.chat_title, ui.body_sm, "");
   ui_placeholders(d);
 }
@@ -160,7 +163,9 @@ static void demo_fields(AppData& d, const Ui& ui) {
   d.nvidia_key.set_text("nvapi-" + dots);
   d.nvidia_models = {"qwen/qwen2.5-32b-instruct", "meta/llama-3.3-70b-instruct"};
   d.roots.set_text("C:\\Musica; D:\\Flac_Under");
-  d.server = "http://192.168.1.50:8096 \xC2\xB7 api_key";
+  d.navidrome_url.set_text("http://192.168.1.50:4533");
+  d.navidrome_key.set_text(dots);
+  d.navidrome_status = "1238 discos";
 
   // El selector de modelo del mock.
   ModelPicker& mp = d.models;

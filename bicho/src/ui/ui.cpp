@@ -84,6 +84,8 @@ TextEdit* AppData::field(int zone) {
     case Z_FIELD_OAADD: return &openai_add;
     case Z_FIELD_ORKEY: return &openrouter_key;
     case Z_FIELD_ORADD: return &openrouter_add;
+    case Z_FIELD_NDURL: return &navidrome_url;
+    case Z_FIELD_NDKEY: return &navidrome_key;
     case Z_FIELD_CHAT: return &chat_title;
   }
   return nullptr;
