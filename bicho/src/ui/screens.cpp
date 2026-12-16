@@ -1091,7 +1091,6 @@ struct Painter : Gui {
       mp.follow = false;
     }
     mp.scroll = std::clamp(mp.scroll, 0.0f, std::max(0.0f, ch + 2 - hgt));
-    cv.fill_round_rect(Rect{box.x - 2, box.y + 2, box.w + 4, box.h + 6}, 18, 0x000000, 0.35f);  // sombra
     cv.fill_round_rect(box, 16, th.sidebar);
     cv.stroke_round_rect(box, 16, th.line);
     ui.add_zone(box, Z_MODEL_MENU);
