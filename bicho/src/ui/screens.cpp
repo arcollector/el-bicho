@@ -1046,6 +1046,16 @@ struct Painter : Gui {
       // La zona de la conversación va abajo de las de los modos que dibuja.
       ui.add_zone(view, Z_CONVO);
       c.draw(cv, ui, th, view, st.hover, Z_TRACK_MODES, Z_MSG_ACT);
+      // Chat vacío con bandas sin etiquetar: el aviso de que etiquetadas contesta mejor, con el link a escanear.
+      if (c.msgs.empty() && d.untagged_bands > 0) {
+        float ty = (float)view.y + MD;
+        ty += para(t("chats.untagged", (int64_t)d.untagged_bands), ui.body_sm, InkRole::Text2, x, ty, w);
+        ty += XS;
+        std::string go = t("chats.untagged_go");
+        float gw = text_width(ui.body_sm, go);
+        text(ui.body_sm, x, ty, go, st.hover == Z_SCAN_STATUS ? th.text : th.accent);
+        ui.add_zone(Rect{(int)x - 2, (int)ty - 2, (int)gw + 4, 22}, Z_SCAN_STATUS);
+      }
     }
     if (mp.open && !mp.for_tag) model_menu(x + w, (float)box.y, (float)kBarH + MD);
   }

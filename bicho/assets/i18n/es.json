@@ -103,6 +103,9 @@
     "settings": "ajustes"
   },
   "chats": {
+    "untagged_one": "Tenés {{count}} banda sin etiquetar. Etiquetada (género, país, años) te encuentro mucho mejor lo que me pidas.",
+    "untagged_other": "Tenés {{count}} bandas sin etiquetar. Etiquetadas (género, país, años) te encuentro mucho mejor lo que me pidas.",
+    "untagged_go": "etiquetarlas en escanear →",
     "new": "nuevo chat",
     "untitled": "chat nuevo",
     "header": "CHATS",

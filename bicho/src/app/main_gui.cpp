@@ -2939,6 +2939,7 @@ class App : public WindowHandler {
     v.band_current = tag_error_;
     v.band_error = !tag_error_.empty();
     v.band_pending = tagged < total;
+    data_.untagged_bands = total - tagged;
     if (scanner_.busy() && tagged < total) {
       v.band_current = t("scan.bands_after");
       v.band_error = false;

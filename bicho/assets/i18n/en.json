@@ -103,6 +103,9 @@
     "settings": "settings"
   },
   "chats": {
+    "untagged_one": "You have {{count}} band without tags. Tagged (genre, country, years), I find what you ask for much better.",
+    "untagged_other": "You have {{count}} bands without tags. Tagged (genre, country, years), I find what you ask for much better.",
+    "untagged_go": "tag them in scan →",
     "new": "new chat",
     "untitled": "new chat",
     "header": "CHATS",
