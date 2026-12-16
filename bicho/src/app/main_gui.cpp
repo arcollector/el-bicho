@@ -2463,6 +2463,15 @@ class App : public WindowHandler {
       case Z_FIELD_NDKEY: {
         std::string url = trim(data_.navidrome_url.text());
         while (!url.empty() && url.back() == '/') url.pop_back();
+        // "192.168.0.10" o "localhost": sin http:// se agrega, y sin puerto, el de Navidrome (4533).
+        if (!url.empty() && url.find("://") == std::string::npos) {
+          size_t slash = url.find('/');
+          std::string host = url.substr(0, slash);
+          bool port = host.find(':') != std::string::npos && host.front() != '[';
+          if (!port && host.front() == '[') port = host.find("]:") != std::string::npos;
+          if (!port) url.insert(host.size(), ":4533");
+          url = "http://" + url;
+        }
         std::string key = zone == Z_FIELD_NDKEY ? trim(data_.navidrome_key.text()) : cfg_.navidrome_key;
         data_.navidrome_url.set_text(url);
         bool changed = url != cfg_.navidrome_url || key != cfg_.navidrome_key;
