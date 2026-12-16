@@ -75,4 +75,6 @@ std::string brain_clean_links(const std::string& markup, const Library& lib, con
 
 // URL de un artista para los links (espacios y paréntesis van como %XX) y la vuelta.
 std::string artist_url(const std::string& name);
+// La búsqueda directa (sin LLM): artistas, discos y temas que empiezan con lo que se escribió.
+DjAnswer dj_browse(const Library& lib, const std::string& query);
 std::string url_unescape(const std::string& s);

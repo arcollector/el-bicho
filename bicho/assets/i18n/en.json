@@ -161,6 +161,11 @@
     "player_error": "{error|Couldn't open {{player}}: {{error}}.} Check the path in [settings](bicho:ajustes)."
   },
   "dj": {
+    "browse": "For `{{query}}` I found:",
+    "browse_artists": "**Artists:**",
+    "browse_albums": "**Albums:**",
+    "browse_tracks_one": "**Tracks:** {{count}} (click ▶ on the one you want).",
+    "browse_tracks_other": "**Tracks:** {{count}} (click ▶ on the one you want).",
     "no_library": "I haven't read your music yet. Go to [scan](bicho:scan) and then ask me again.",
     "not_found": "I found nothing like `{{query}}` in your collection. Try \"artist track\" or \"artist album\". Or look it up on {{links}}.",
     "track": "**{{track}}** by {{artist}}, from the album `{{album}}`{{year}}.",

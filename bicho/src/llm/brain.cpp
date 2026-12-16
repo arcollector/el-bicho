@@ -599,12 +599,104 @@ std::string wiki_parse(const std::string& json, size_t max_chars) {
   return out;
 }
 
+namespace {
+
+// Las palabras de un nombre ya normalizado.
+std::vector<std::string> name_words(const std::string& norm) {
+  std::vector<std::string> w;
+  for (const std::string& s : split(norm, ' '))
+    if (!s.empty()) w.push_back(s);
+  return w;
+}
+
+// Cada palabra del pedido es el principio de alguna palabra del nombre ("axel" → Axel Rudi Pell).
+bool prefixes_all(const std::vector<std::string>& q, const std::vector<std::string>& words) {
+  for (const std::string& p : q) {
+    bool hit = false;
+    for (const std::string& w : words) hit = hit || w.compare(0, p.size(), p) == 0;
+    if (!hit) return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+// La búsqueda directa elegida a propósito: como un buscador, todo lo que coincide (artistas, discos y
+// temas), en pantalla y sin poner nada a sonar.
+DjAnswer dj_browse(const Library& lib, const std::string& query) {
+  DjAnswer a;
+  std::vector<std::string> q = name_words(norm_name(query));
+  if (lib.empty() || q.empty()) return dj_answer(lib, SearchResult(), query, "");
+  constexpr size_t kMaxArtists = 20, kMaxAlbums = 30;
+  std::vector<int> artists, albums, tracks;
+  std::vector<int> band_albums(lib.bands.size(), 0);
+  for (const LibAlbum& al : lib.albums)
+    if (al.band >= 0 && al.band < (int)band_albums.size()) ++band_albums[al.band];
+  for (const LibTrack& tr : lib.tracks)  // las que están solo en compilados también
+    if (tr.band >= 0 && tr.band < (int)band_albums.size() && band_albums[tr.band] == 0) band_albums[tr.band] = -1;
+  for (size_t b = 0; b < lib.bands.size(); ++b)
+    if (band_albums[b] != 0 && prefixes_all(q, name_words(norm_name(lib.bands[b].name)))) artists.push_back((int)b);
+  for (size_t i = 0; i < lib.albums.size(); ++i) {
+    const LibAlbum& al = lib.albums[i];
+    std::vector<std::string> w = name_words(al.norm_artist + " " + al.norm_album);
+    if (prefixes_all(q, w)) albums.push_back((int)i);
+  }
+  // Los temas: primero los de los discos que coinciden ("nasum shift"), después los que coinciden solos.
+  std::vector<bool> taken(lib.tracks.size(), false);
+  for (int al : albums)
+    for (int t : lib.albums[al].tracks)
+      if (t >= 0 && t < (int)taken.size() && !taken[t]) {
+        taken[t] = true;
+        tracks.push_back(t);
+      }
+  for (size_t t = 0; t < lib.tracks.size(); ++t) {
+    if (taken[t]) continue;
+    const LibTrack& tr = lib.tracks[t];
+    bool has_album = tr.album >= 0 && tr.album < (int)lib.albums.size();
+    std::string artist = !tr.norm_artist.empty() || !has_album ? tr.norm_artist : lib.albums[tr.album].norm_artist;
+    if (prefixes_all(q, name_words(artist + " " + tr.norm_title))) tracks.push_back((int)t);
+  }
+  if (artists.empty() && albums.empty() && tracks.empty()) return dj_answer(lib, SearchResult(), query, "");
+  std::sort(artists.begin(), artists.end(), [&](int x, int y) { return lib.bands[x].name < lib.bands[y].name; });
+  std::string text = t("dj.browse", {{"query", md_escape(query)}});
+  if (!artists.empty()) {
+    std::string list;
+    for (size_t i = 0; i < artists.size() && i < kMaxArtists; ++i)
+      list += (i ? " \xC2\xB7 " : "") + std::string("[") + md_escape(lib.bands[artists[i]].name) + "](" +
+              artist_url(lib.bands[artists[i]].name) + ")";
+    if (artists.size() > kMaxArtists) list += " " + t("dj.more", (int64_t)(artists.size() - kMaxArtists));
+    text += "\n\n" + t("dj.browse_artists") + " " + list;
+  }
+  if (!albums.empty()) {
+    std::string list;
+    for (size_t i = 0; i < albums.size() && i < kMaxAlbums; ++i) {
+      const LibAlbum& al = lib.albums[albums[i]];
+      list += (i ? " \xC2\xB7 " : "") + std::string("[") + md_escape(al.album) + "](bicho:album/" + std::to_string(al.id) +
+              ") \xE2\x80\x94 " + md_escape(al.artist) + (al.year ? " (" + std::to_string(al.year) + ")" : "");
+    }
+    if (albums.size() > kMaxAlbums) list += " " + t("dj.more", (int64_t)(albums.size() - kMaxAlbums));
+    text += "\n\n" + t("dj.browse_albums") + " " + list;
+  }
+  if (!tracks.empty()) {
+    dj_fill(lib, tracks, a);
+    a.show_only = true;
+    text += "\n\n" + t("dj.browse_tracks", (int64_t)tracks.size());
+  }
+  a.text = text;
+  return a;
+}
+
 BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se, const BrainRequest& req,
                          const std::atomic<bool>* cancel) {
   BrainResult res;
   auto direct = [&](const std::string& why) {
     res.mode = "search";
     res.llm_error = why;
+    // Elegida a propósito (o sin ningún LLM): todo lo que coincide, como un buscador.
+    if (why.empty()) {
+      res.answer = dj_browse(lib, req.text);
+      return;
+    }
     SearchResult r = se.search(req.text);
     // Sin LLM que entienda el pedido solo vale lo que la búsqueda encuentra seguro: "sos una basura" no
     // es un pedido del tema "basura".

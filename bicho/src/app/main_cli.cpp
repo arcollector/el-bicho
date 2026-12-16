@@ -1295,6 +1295,27 @@ Player* cli_player(std::vector<std::string>& args) {
 }
 
 // search / play: el resto de los argumentos es el pedido.
+// browse <texto>: la búsqueda directa del chat (sin LLM): artistas, discos y temas que coinciden.
+int cmd_browse(std::vector<std::string> args) {
+  std::string db_path = arg_db(args);
+  std::string query;
+  for (size_t i = 2; i < args.size(); ++i) query += (query.empty() ? "" : " ") + args[i];
+  if (query.empty()) return usage();
+  Db db;
+  if (!db.open(db_path)) {
+    std::fprintf(stderr, "can't open %s\n", db_path.c_str());
+    return 1;
+  }
+  Library lib;
+  lib.load(db);
+  double t0 = now_ms();
+  DjAnswer a = dj_browse(lib, query);
+  std::printf("%s\n", a.text.c_str());
+  for (const std::string& l : a.lines) std::printf("  %s\n", l.c_str());
+  std::printf("(%.1f ms)\n", now_ms() - t0);
+  return 0;
+}
+
 int cmd_search(std::vector<std::string> args, bool play) {
   bool enqueue = false;
   for (size_t i = 0; i < args.size(); ++i)
@@ -2019,6 +2040,7 @@ int main(int argc, char** argv) {
   if (args[1] == "stats") return cmd_stats(args);
   if (args[1] == "gen-sample") return cmd_gen_sample(args);
   if (args[1] == "search") return cmd_search(args, false);
+  if (args[1] == "browse") return cmd_browse(args);
   if (args[1] == "play") return cmd_search(args, true);
   if (args[1] == "now") return cmd_now(args);
   if (args[1] == "cover") return cmd_cover(args);
