@@ -1,7 +1,8 @@
 #!/bin/sh
-# ./build.sh [xp|linux|linux32|linux64|dist-linux|voice|all|assets|xp-exports|shell]   (por defecto: all)
+# ./build.sh [xp|dist-xp|linux|linux32|linux64|dist-linux|voice|all|assets|xp-exports|shell]   (por defecto: all)
 # Compila el monorepo (gui/ y bicho/) dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux (desarrollo);
-# dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz.
+# dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz;
+# dist-xp, out/dist/bicho-xp.zip (sin el ini, el db ni los modelos de voz de out/xp, que son tuyos).
 set -e
 cd "$(dirname "$0")"
 TARGET="${1:-all}"
@@ -47,6 +48,10 @@ linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32
 
 case "$TARGET" in
   xp)     run "$XP" ;;
+  dist-xp)
+    run "$XP && rm -rf /tmp/p && mkdir -p /tmp/p/bicho-xp out/dist &&
+      cp out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho-xp/ &&
+      cp -r out/xp/lang /tmp/p/bicho-xp/ && rm -f out/dist/bicho-xp.zip && cd /tmp/p && python3 -m zipfile -c /src/out/dist/bicho-xp.zip bicho-xp && echo out/dist/bicho-xp.zip" ;;
   linux)  run "$LINUX" ;;
   linux64) linux_old x86_64 64 ;;
   linux32) linux_old i686 32 ;;
@@ -67,5 +72,5 @@ case "$TARGET" in
   test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File bicho/tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
   shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
-  *) echo "uso: $0 [xp|linux|linux32|linux64|dist-linux|voice|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
+  *) echo "uso: $0 [xp|dist-xp|linux|linux32|linux64|dist-linux|voice|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
 esac
