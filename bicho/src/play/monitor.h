@@ -22,7 +22,7 @@ class PlayerMonitor {
   void poke() { poke_ = true; }
 
   // Las acciones van directo al reproductor (desde el hilo de la ventana).
-  bool open(const std::string& playlist, bool enqueue, std::string* err);
+  bool open(const std::string& playlist, bool enqueue, std::string* err, int start = 0);
   bool command(PlayerCmd c);
   // El volumen va desde el hilo del monitor: al arrastrar llegan muchos y solo se manda el último.
   void set_volume(int pct) {

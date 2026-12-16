@@ -871,14 +871,13 @@ class App : public WindowHandler {
       PlayerCmd cmd = z == Z_PLAY ? PlayerCmd::Play : z == Z_PAUSE ? PlayerCmd::Pause : z == Z_PREV ? PlayerCmd::Prev : PlayerCmd::Next;
       monitor_.command(cmd);
     } else if (z >= Z_TRACK_PLAY) {
-      // El ▶ de un tema de una lista del chat: suena la lista desde ahí.
+      // El ▶ de un tema de una lista del chat: va la lista entera y suena desde ese tema (los de antes
+      // quedan arriba en el reproductor, para volver).
       int msg = (z - Z_TRACK_PLAY) / 10000, i = (z - Z_TRACK_PLAY) % 10000;
       Conversation* c = convo();
       if (c && msg < (int)c->msgs.size() && i < (int)c->msgs[msg].play.size()) {
-        const std::vector<MsgTrack>& all = c->msgs[msg].play;
-        std::vector<MsgTrack> from(all.begin() + i, all.end());
         std::string err;
-        if (!play_tracks(from, false, &err)) {
+        if (!play_tracks(c->msgs[msg].play, false, &err, i)) {
           Message b;
           b.kind = Message::Bicho;
           b.src = player_error(err);
@@ -2967,10 +2966,14 @@ class App : public WindowHandler {
   }
 
   // Escribe la lista y se la pasa al reproductor (reemplazar o encolar).
-  bool play_tracks(const std::vector<MsgTrack>& tracks, bool enqueue, std::string* err) {
+  // `start`: el tema de `tracks` desde el que suena (los que no se pueden tocar no cuentan).
+  bool play_tracks(const std::vector<MsgTrack>& tracks, bool enqueue, std::string* err, int start = 0) {
     std::vector<PlaylistItem> items;
-    for (const MsgTrack& m : tracks) {
+    int from = 0;
+    for (size_t k = 0; k < tracks.size(); ++k) {
+      const MsgTrack& m = tracks[k];
       std::string p = lib_.playable(m.path);
+      if ((int)k == start) from = (int)items.size();
       if (!p.empty()) items.push_back({p, m.title, m.duration_s});
     }
     std::string m3u = join_path(path_parent(db_path_), "bicho.m3u8");
@@ -2978,7 +2981,7 @@ class App : public WindowHandler {
       if (err) *err = t("common.write_failed", {{"path", m3u}});
       return false;
     }
-    return monitor_.open(m3u, enqueue, err);
+    return monitor_.open(m3u, enqueue, err, from < (int)items.size() ? from : 0);
   }
 
   // --- Voz a texto -------------------------------------------------------------

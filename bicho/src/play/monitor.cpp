@@ -27,13 +27,13 @@ NowPlaying PlayerMonitor::now() {
   return now_;
 }
 
-bool PlayerMonitor::open(const std::string& playlist, bool enqueue, std::string* err) {
+bool PlayerMonitor::open(const std::string& playlist, bool enqueue, std::string* err, int start) {
   std::shared_ptr<Player> p;
   {
     Lock l(mu_);
     p = player_;
   }
-  bool ok = p && p->open(playlist, enqueue, err);
+  bool ok = p && p->open(playlist, enqueue, err, start);
   poke_ = true;
   return ok;
 }

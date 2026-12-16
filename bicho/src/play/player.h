@@ -34,8 +34,8 @@ class Player {
  public:
   virtual ~Player() = default;
   virtual const char* name() const = 0;   // "Winamp", "Audacious"
-  // Reemplaza la lista y la reproduce, o la agrega al final (encolar).
-  virtual bool open(const std::string& playlist, bool enqueue, std::string* err) = 0;
+  // Reemplaza la lista y la reproduce desde el tema `start` (0 = el primero), o la agrega al final (encolar).
+  virtual bool open(const std::string& playlist, bool enqueue, std::string* err, int start = 0) = 0;
   virtual bool command(PlayerCmd c) = 0;
   virtual NowPlaying status() = 0;
   virtual bool set_volume(int pct) { (void)pct; return false; }  // 0..100
