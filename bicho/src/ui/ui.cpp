@@ -1,5 +1,6 @@
 #include "ui/ui.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "assets/assets.h"
@@ -44,6 +45,21 @@ bool Ui::init() {
   icon_14_bold = {&icons_700, 14, 14};
 
   cover42 = image_placeholder_cover(42);
+  if (const Asset* a = asset_find("no-cover.jpg")) {
+    Image nc = image_decode(a->data, a->size);
+    // En el CD (42 px, con el agujero en el medio) se ve solo el centro, agrandado: si no, no se distingue.
+    Image mid;
+    int side = nc.w * 42 / 100, x0 = nc.w / 2 - side / 2, y0 = nc.h / 2 - side / 2;
+    if (side > 0 && x0 >= 0 && y0 >= 0 && x0 + side <= nc.w && y0 + side <= nc.h) {
+      mid.w = mid.h = side;
+      mid.rgba.resize((size_t)side * side * 4);
+      for (int y = 0; y < side; ++y)
+        std::copy_n(&nc.rgba[((size_t)(y0 + y) * nc.w + x0) * 4], (size_t)side * 4, &mid.rgba[(size_t)y * side * 4]);
+    }
+    no_cover42 = image_scale(mid.empty() ? nc : mid, 42, 42);
+    no_cover96 = image_scale(nc, 96, 96);
+  }
+  if (no_cover42.empty()) no_cover42 = cover42;
   if (const Asset* a = asset_find("bicho-64.png")) avatar = image_scale(image_decode(a->data, a->size), 32, 32);
   // Una tira de cuadros de 48 en filas de 12 (prep_assets.py baila); los vacíos del final no van.
   if (const Asset* a = asset_find("bicho-baila.png")) {

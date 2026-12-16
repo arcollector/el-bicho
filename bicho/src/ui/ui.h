@@ -324,7 +324,8 @@ class Ui {
       icon_14, icon_12, icon_15,
       icon_15_semibold,  // botones de la barra (text-title-md: peso 600)
       icon_14_bold;      // "+" de "nuevo chat" (font-bold)
-  Image cover42;  // tapa de mentira (demo y discos sin tapa)
+  Image cover42;  // tapa de mentira (demo, y la barra sin nada sonando)
+  Image no_cover42, no_cover96;  // la de un disco sin tapa (assets/gen/no-cover.jpg, de mockups/not cover.png)
   Image avatar;   // la carita del bicho al lado de las respuestas (32 px)
   std::vector<Image> dance;  // el bicho bailando mientras piensa (32 px; kDanceFps cuadros por segundo)
   static constexpr int kDanceFps = 24;  // los del video

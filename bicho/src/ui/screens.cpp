@@ -107,7 +107,7 @@ struct Painter : Gui {
     // "Artista — Tema" (los tags del archivo; si es largo, carrusel) y el tiempo, separados por 16.
     constexpr int kDisc = 44;
     float dcx = x + kDisc / 2.0f, dcy = y0 + (kBarH - 1) / 2.0f;
-    const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
+    const Image& cover = !now.cover.empty() ? now.cover : now.title.empty() ? ui.cover42 : ui.no_cover42;
     cv.draw_disc(cover, dcx, dcy, now.angle);
     cv.fill_ring(dcx, dcy, 0, 5, th.bar_bg);
     cv.fill_ring(dcx, dcy, 4, 5, th.line);
@@ -235,7 +235,7 @@ struct Painter : Gui {
       const Image& f = ui.dance[(size_t)(d.think_ms * Ui::kDanceFps / 1000) % ui.dance.size()];
       cv.draw_image(f, (int)std::round(dcx - f.w / 2.0f), (int)std::round(cy - f.h / 2.0f));
     } else {
-      const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
+      const Image& cover = !now.cover.empty() ? now.cover : now.title.empty() ? ui.cover42 : ui.no_cover42;
       cv.draw_disc(cover, dcx, cy, now.angle);
       cv.fill_ring(dcx, cy, 0, 5, th.sidebar);
       cv.fill_ring(dcx, cy, 4, 5, th.line);
@@ -434,7 +434,7 @@ struct Painter : Gui {
       const Image& f = ui.dance[(size_t)(d.think_ms * Ui::kDanceFps / 1000) % ui.dance.size()];
       cv.draw_image(f, (int)std::round(cx - f.w / 2.0f), (int)std::round(dcy - f.h / 2.0f));
     } else {
-      const Image& cover = now.cover.empty() ? ui.cover42 : now.cover;
+      const Image& cover = !now.cover.empty() ? now.cover : now.title.empty() ? ui.cover42 : ui.no_cover42;
       cv.draw_disc(cover, cx, dcy, now.angle);
       cv.fill_ring(cx, dcy, 0, 5, th.sidebar);
       cv.fill_ring(cx, dcy, 4, 5, th.line);
@@ -747,12 +747,13 @@ struct Painter : Gui {
       return tw;
     };
 
-    // Tapa a la izquierda (si hay) y, al lado, título, artista y datos.
+    // Tapa a la izquierda (sin tapa, la de "no hay tapa") y, al lado, título, artista y datos.
     constexpr int kCover = 96;
     float tx = x, tw = w - 24;  // lugar para la ×
     float head_top = y;
-    if (!a.cover.empty()) {
-      cv.draw_image(a.cover, (int)x, (int)y, 4);
+    const Image& cover = !a.cover.empty() ? a.cover : ui.no_cover96;
+    if (!cover.empty()) {
+      cv.draw_image(cover, (int)x, (int)y, 4);
       tx = x + kCover + MD;
       tw = w - kCover - MD - 24;
     }
@@ -762,8 +763,8 @@ struct Painter : Gui {
       link(tx, y, ellipsize(ui.body_sm, a.artist, tw), Z_ALBUM_BAND, false);
       y += 18 + XS;
     }
-    y += para(a.facts, ui.mono_sm, InkRole::Text2, tx, y, a.cover.empty() ? w : w - kCover - MD);
-    if (!a.cover.empty()) y = std::max(y, head_top + kCover);
+    y += para(a.facts, ui.mono_sm, InkRole::Text2, tx, y, cover.empty() ? w : w - kCover - MD);
+    if (!cover.empty()) y = std::max(y, head_top + kCover);
 
     // "▶ poner disco   encolar   abrir carpeta"
     y += MD;
