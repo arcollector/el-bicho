@@ -1,6 +1,6 @@
 # El Bicho Musical: todo lo que hace
 
-Un DJ con el que charlás, adentro de tu reproductor. Le pedís música como a un amigo ("dame grindcore!!!", "algo argentino", "¿de dónde son estos?") y él busca en tu colección, la pone en Winamp o Audacious y te contesta.
+Un DJ con el que charlás (escribiendo o hablando), adentro de tu reproductor. Le pedís música como a un amigo ("dame grindcore!!!", "algo argentino", "¿de dónde son estos?") y él busca en tu colección, la pone en Winamp o Audacious y te contesta.
 
 Anda en **Windows XP en adelante** y en **Linux** (32 y 64 bits). Es un solo programa, sin instalar nada aparte.
 
@@ -21,6 +21,18 @@ Anda en **Windows XP en adelante** y en **Linux** (32 y 64 bits). Es un solo pro
 - **Solo hace música:** si le pedís otra cosa (código, la tarea), te lo dice con onda y vuelve a la música.
 - **Varios chats pensando a la vez**, cada uno con su pedido.
 - **Lo que escribís se usa tal cual:** el título del chat es tu pedido sin tocar, y al modelo le llega tu texto como lo escribiste.
+- **"Mostrame" en vez de "poneme":** te arma la lista en el chat sin que suene, y vos elegís si ponerla.
+- **Si tenés bandas sin etiquetar,** el chat vacío te avisa cuántas son y te lleva a etiquetarlas (etiquetadas, te encuentra mucho mejor lo que pedís).
+
+## Hablarle (voz a texto)
+
+- **Micrófono al lado del campo del chat:** lo mantenés apretado mientras hablás (o clic para empezar y otro para cortar) y lo que dijiste pasa a texto.
+- **Un botón del mouse para hablar** (el de atrás, el de adelante o la ruedita): lo apretás aunque el bicho esté atrás de otras ventanas, y al soltarlo se manda solo. Un clic corto sigue haciendo lo de siempre.
+- **Mientras hablás, la música baja** y después vuelve a como estaba.
+- **Dos formas de pasarlo a texto:**
+  - **whisper, en tu compu** y sin internet: los modelos se bajan desde Ajustes (small es el recomendado).
+  - **Google (Gemini), en la nube:** rápido (2 a 4 s) y entiende mejor en compus sin placa de video. Le pasa los nombres de tus bandas para que los escriba bien. Usa la misma clave de Google de los cerebros; sin clave aparece en gris.
+- **Mientras transcribe** se ven tres puntitos, y con la ✕ o Esc lo cancelás.
 
 ## Momentos: "esta parte está buenísima"
 
@@ -33,6 +45,14 @@ Anda en **Windows XP en adelante** y en **Linux** (32 y 64 bits). Es un solo pro
 
 - **"Esta banda es power metal"** o **"son de Rosario"**: lo guarda tal cual lo decís, sin discutir, y no se vuelve a pisar.
 - Con el panel de una banda abierto, "esta banda" es esa.
+
+## Navidrome (tu música por la red)
+
+- Si tenés tu música en un **servidor Navidrome** (o cualquier Subsonic), ponés la dirección y la clave en Ajustes y el bicho baja el catálogo entero en un segundo.
+- La dirección se puede escribir corta: `192.168.0.10` o `localhost` (el bicho agrega `http://` y el puerto 4533).
+- Lo pedís igual que lo de tu disco y suena en Winamp por la red, incluido el FLAC (Navidrome lo pasa a MP3).
+- Si el mismo disco está en tu disco rígido y en Navidrome, te pregunta cuál.
+- Con la **×** lo desconectás: saca la dirección, la clave y sus discos del índice.
 
 ## Panel de la banda
 
@@ -74,11 +94,21 @@ Clic en un disco y aparecen:
 - Los títulos largos pasan en **carrusel**.
 - **Anterior, play, pausa, siguiente** y **volumen**.
 - **La pausa no te hace perder el lugar:** en Winamp, apretar play estando en pausa sigue desde donde estaba, en vez de arrancar el tema de cero.
+- **Sin tapa** (o sin nada sonando), el CD muestra la imagen del bicho.
+- En **Windows 7 en adelante**, anterior, play, pausa y siguiente aparecen también en la miniatura de la barra de tareas, como en Winamp.
 - Funciona con **Winamp** (XP y Windows) y **Audacious** (Linux).
+
+## El widget del escritorio (Windows)
+
+- Una tira chiquita sin marco con lo que suena: el CD, artista — tema, el tiempo, anterior / play-pausa / siguiente, el volumen y el micrófono.
+- **Le hablás desde ahí** sin abrir la ventana grande: si te contesta sin poner música, la respuesta queda unos segundos abajo del tema.
+- Acostado o parado, al fondo o arriba de todo. Se arrastra de cualquier lado y recuerda dónde quedó. La rueda del mouse sube y baja el volumen.
+- El bicho del widget abre la ventana grande.
 
 ## Listas en el chat
 
 - Cada respuesta con música muestra la lista de temas.
+- **Cada tema tiene su ▶:** va la lista entera al reproductor y suena desde ese tema.
 - Debajo de cada lista elegís **reemplazar** lo que suena o **encolar**.
 
 ## Cerebros (LLM) para elegir
@@ -100,20 +130,25 @@ Se configuran en Ajustes, y en el chat se cambia de modelo con un menú:
 - **Debajo de cada respuesta:** modelo, hora, cuánto tardó, tokens por segundo y tokens leídos → escritos ("15.240 → 824 tokens").
 - **Avisos claros:** "no tenés saldo", "revisá la clave", "el reloj de la PC está mal".
 - **Si el LLM falla de entrada,** busca directo en tu colección. Si se corta a mitad de camino, lo reintenta una vez.
-- **Sin ningún LLM** también anda: busca "artista tema" o "artista disco" a lo bruto.
+- **"Búsqueda directa", sin LLM:** se elige en el mismo menú de modelos. Funciona como un buscador: escribís "axel" y te muestra los artistas, los discos y los temas que empiezan así ("black sab" → Black Sabbath), sin poner nada a sonar. Es instantáneo.
 
 ## Ajustes
 
 - **Reproductor:** Winamp o Audacious, con la ruta del programa.
 - **Cerebro:** la URL de Ollama, y la clave y los modelos de cada proveedor.
-- **Fuente:** las carpetas de tu música.
+- **Música:**
+  - **local:** la carpeta de tu música (solo discos de la compu: un CD, una unidad de red o un pendrive no se aceptan);
+  - **navidrome:** la dirección y la clave, con "✓ conectado" y la × para desconectarlo.
+- **Voz a texto:** whisper (acá) o Google (en la nube), los modelos de whisper, el idioma, el botón del mouse y si se manda solo.
+- **Widget:** no / al fondo / arriba de todo, acostado o parado.
 - **Arrancar al prender la compu:** sí o no.
 - **Idioma:** español o inglés. La primera vez, el del sistema. Los textos están en `lang/es.json` y `lang/en.json`, al lado del programa: se pueden editar, y un `.json` nuevo es un idioma más.
 
 ## La ventana
 
 - **Un solo look oscuro** con acento amarillo: letra Nunito y los datos en IBM Plex Mono. La barra de título de Windows queda oscura. Tu mensaje va en un globo a la derecha; las respuestas, con la cara del bicho; el tema que suena se resalta en amarillo en la lista.
-- **Chats en la columna izquierda:** el más nuevo arriba. Con el botón ⋮ de cada chat, **pinnear** (alfiler), **renombrar** o **borrar**.
+- **Chats en la columna izquierda:** el más nuevo arriba. Con el mouse encima de un chat, **fijar** (alfiler), **renombrar** o **borrar**.
+- **Debajo de cada respuesta:** copiar, editar el pedido o borrarlo. **Debajo de tu pedido:** copiar y volver a mandar (⟳).
 - **Scroll con la rueda y barras finas** en el chat, la columna de chats y Ajustes.
 - **Texto como en un editor de verdad:**
   - seleccionar con el mouse, también a lo largo de varios mensajes;
@@ -129,4 +164,5 @@ Se configuran en Ajustes, y en el chat se cambia de modelo con un menú:
 - **Escrito en C++**, compilado con Docker para XP (32 bits) y Linux (32 y 64). En Linux solo pide la libc y libX11, y anda desde 2014 en adelante.
 - **HTTPS adentro del programa** (mbedTLS): XP habla directo con las APIs de internet, sin máquina puente.
 - **Todo en un solo archivo `bicho.db`** (SQLite): la colección, las bandas, los chats y los momentos. Es portable: si puede escribir al lado del `.exe`, guarda todo ahí.
-- **`bicho-cli`** para la consola: escanear, preguntarle al bicho, probar modelos, etiquetar, corregir bandas y manejar el reproductor.
+- **`bicho-cli`** para la consola: escanear, preguntarle al bicho, buscar, probar modelos, etiquetar, corregir bandas, pasar audio a texto y manejar el reproductor.
+- **Listo para repartir:** un `.zip` para XP (unos 10 MB) y paquetes para Linux de 32 y 64 bits.
