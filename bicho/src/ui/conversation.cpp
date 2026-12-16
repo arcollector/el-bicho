@@ -23,7 +23,8 @@ int64_t local_midnight(int64_t t) {
 
 
 // Íconos del pie de cada respuesta (Material Symbols, assets/gen/icons.ttf).
-constexpr uint32_t kFootIcons[FOOT_ACTIONS] = {0xE14D /* content_copy */, 0xF097 /* edit */, 0xE92E /* delete */};
+constexpr uint32_t kFootIcons[FOOT_ACTIONS] = {0xE14D /* content_copy */, 0xF097 /* edit */, 0xE92E /* delete */,
+                                               0xE5D5 /* refresh */};
 constexpr uint32_t ICON_SPEED = 0xE9E4, ICON_TOLL = 0xE8E0, ICON_TIMER = 0xE425;
 constexpr int kFootIcon = 16, kFootIconGap = 8, kFootGap = 16, kFootStatGap = 12;
 constexpr int kFootLine2 = 2;  // entre las dos líneas del pie
@@ -240,6 +241,11 @@ void Conversation::layout(const Ui& ui, float width) {
       m.h = m.foot_y + 16;
       // Segunda línea: cuánto tardó, tok/s y tokens.
       if (m.total_ms > 0 || !tok_rate(m.tokens, m.gen_ms).empty()) m.h += kFootLine2 + 16;
+    }
+    // Debajo de cada pedido (contra la derecha, como el globo): copiar y volver a mandar.
+    if (m.kind == Message::User && !m.busy) {
+      m.foot_y = m.h + XS;
+      m.h = m.foot_y + 16;
     }
     if (m.avatar) m.h = std::max(m.h, kAvatar);
     if (i > 0) y += gap_between(msgs[i - 1], m);
@@ -507,7 +513,23 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
         }
       }
     }
-    if (m.foot_y >= 0) {
+    if (m.foot_y >= 0 && m.kind == Message::User) {
+      // Copiar · volver a mandar, alineados con el borde derecho del globo.
+      const int acts[] = {FOOT_COPY, FOOT_RESEND};
+      float fy = top + m.foot_y;
+      float fx = x + width_ - 2 * kFootIcon - kFootIconGap;
+      for (int a : acts) {
+        int zone = act_base + FOOT_ACTIONS * k + a;
+        Rect box{(int)std::round(fx), (int)std::round(fy), kFootIcon, kFootIcon};
+        const Glyph& g = ui.icon_14.font->glyph(kFootIcons[a], ui.icon_14.size, 0);
+        if (!g.bmp.empty())
+          cv.blend_mask(box.x + (box.w - g.w + 1) / 2, box.y + (box.h - g.h + 1) / 2, g.bmp.data(), g.w, g.h, g.w,
+                        hover_zone == zone ? th.text : th.text2, 1.0f);
+        Rect hit = Rect{box.x - 2, box.y - 2, box.w + 4, box.h + 4}.intersect(view);
+        if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, zone);
+        fx += kFootIcon + kFootIconGap;
+      }
+    } else if (m.foot_y >= 0) {
       // Copiar · editar el pedido · borrar, después "ollama · qwen3 4B · hace un instante"; abajo, alineado
       // con el modelo, "⏱ 15 s en responder  ⏲ 48 tok/s  ◎ 824 tokens". Líneas de 16, en gris (los íconos
       // se oscurecen con el mouse).
@@ -519,7 +541,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       const Glyph& digit = ui.mono_sm.font->glyph('0', ui.mono_sm.size, 0);
       float mid = digit.y0 / 2.0f;  // del medio de un "0" a la línea base (negativo: arriba)
       auto icon_y = [&](float baseline, const Glyph& g) { return (int)std::round(baseline + mid - g.h / 2.0f); };
-      for (int a = 0; a < FOOT_ACTIONS; ++a) {
+      for (int a = FOOT_COPY; a <= FOOT_DELETE; ++a) {
         int zone = act_base + FOOT_ACTIONS * k + a;
         Rect box{(int)std::round(fx), (int)std::round(fy), kFootIcon, kFootIcon};
         const Glyph& g = ui.icon_14.font->glyph(kFootIcons[a], ui.icon_14.size, 0);

@@ -56,7 +56,8 @@ std::string tok_count(int in, int out);
 std::string answer_time(double total_ms);
 
 // Los íconos del pie de cada respuesta: copiar la respuesta, editar el pedido y rehacerlo, borrar los dos.
-enum FootAction { FOOT_COPY, FOOT_EDIT, FOOT_DELETE, FOOT_ACTIONS };
+// Copiar / editar / borrar van debajo de cada respuesta; copiar / volver a mandar, debajo de cada pedido.
+enum FootAction { FOOT_COPY, FOOT_EDIT, FOOT_DELETE, FOOT_RESEND, FOOT_ACTIONS };
 
 // Posición de texto en la conversación: mensaje + carácter.
 struct ConvoPos {

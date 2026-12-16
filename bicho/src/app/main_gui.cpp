@@ -1328,11 +1328,24 @@ class App : public WindowHandler {
     Conversation* c = convo();
     if (!c || k < 0 || k >= (int)c->msgs.size()) return;
     if (action == FOOT_COPY) {
-      clipboard_set(c->answer_text(k));
+      clipboard_set(c->msgs[k].kind == Message::User ? c->msgs[k].src : c->answer_text(k));
       return;
     }
     if (active_job()) return;  // pensando: no se toca la conversación hasta que conteste
     ChatData& chat = data_.chats[state_.active_chat];
+    if (action == FOOT_RESEND) {
+      // Volver a mandar el mismo pedido: como editarlo sin cambiar nada (se borra desde ahí y se rehace).
+      // Lo que estaba escrito en el campo queda.
+      if (c->msgs[k].kind != Message::User) return;
+      std::string typed = data_.prompt.text();
+      edit_chat_uid_ = chat.uid;
+      edit_from_ = k;
+      data_.prompt.set_text(c->msgs[k].src);
+      send_prompt();
+      data_.prompt.set_text(typed);
+      window_invalidate();
+      return;
+    }
     int req = c->request_of(k);
     if (action == FOOT_EDIT) {
       if (req < 0) return;
