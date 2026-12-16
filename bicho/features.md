@@ -17,7 +17,7 @@ Anda en **Windows XP en adelante** y en **Linux** (32 y 64 bits). Es un solo pro
 - **Contesta sobre tus bandas** con lo que dice tu colección: tags, nombres de carpeta, el texto de los `.nfo`. Lo que no sabe, lo busca en **Wikipedia** antes de decir "ni idea".
 - **Habla como vos:** en rioplatense si escribís así, corto (una a tres oraciones), con **negritas**.
 - **Linkea bandas y discos:** cada banda o disco que nombra es un link que abre su panel.
-- **Si no lo tenés**, te lo dice y te da links para buscarlo en **YouTube Music · Spotify · YouTube**.
+- **Si no lo tenés**, te lo dice y te da un link para buscarlo en **YouTube**.
 - **Solo hace música:** si le pedís otra cosa (código, la tarea), te lo dice con onda y vuelve a la música.
 - **Varios chats pensando a la vez**, cada uno con su pedido.
 - **Lo que escribís se usa tal cual:** el título del chat es tu pedido sin tocar, y al modelo le llega tu texto como lo escribiste.

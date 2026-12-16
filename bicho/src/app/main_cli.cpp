@@ -803,11 +803,11 @@ void selftest_scan() {
     expect(cl == "[Uno](" + disco + ") y Otro y Raro", "LLM links: only albums in the index", cl);
     cl = brain_clean_links("[1:04:02](bicho:moment/7) y [1:13:55](bicho:moment/x)", lib, se);
     expect(cl == "[1:04:02](bicho:moment/7) y 1:13:55", "LLM links: saved moments", cl);
-    // Lo que no está: links de búsqueda en YouTube Music, Spotify y YouTube, con el pedido tal cual.
-    cl = brain_clean_links("[YT](bicho:web/youtube/Daft Punk) [S](bicho:web/spotify/Ti%C3%ABsto) [N](bicho:web/napster/x)", lib, se);
-    expect(cl == "[YT](bicho:web/youtube/Daft%20Punk) [S](bicho:web/spotify/Ti\xC3\xABsto) N", "LLM links: web searches", cl);
-    std::string wu = web_search_url("ytmusic", "Ti\xC3\xABsto & Friends!!!");
-    expect(wu == "https://music.youtube.com/search?q=Ti%C3%ABsto%20%26%20Friends%21%21%21", "YouTube Music search URL", wu);
+    // Lo que no está: link de búsqueda en YouTube (nada más), con el pedido tal cual.
+    cl = brain_clean_links("[YT](bicho:web/youtube/Ti%C3%ABsto) [S](bicho:web/spotify/x) [N](bicho:web/ytmusic/x)", lib, se);
+    expect(cl == "[YT](bicho:web/youtube/Ti\xC3\xABsto) S N", "LLM links: web searches", cl);
+    std::string wu = web_search_url("youtube", "Ti\xC3\xABsto & Friends!!!");
+    expect(wu == "https://www.youtube.com/results?search_query=Ti%C3%ABsto%20%26%20Friends%21%21%21", "YouTube search URL", wu);
     LlmConfig none;
     BrainRequest breq;
     breq.text = "nasum shift";

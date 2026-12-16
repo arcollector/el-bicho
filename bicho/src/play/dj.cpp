@@ -131,8 +131,6 @@ std::string pct(const std::string& s, bool keep_unreserved) {
 
 std::string web_search_url(const std::string& service, const std::string& query) {
   std::string q = pct(query, true);
-  if (service == "ytmusic") return "https://music.youtube.com/search?q=" + q;
-  if (service == "spotify") return "https://open.spotify.com/search/" + q;
   if (service == "youtube") return "https://www.youtube.com/results?search_query=" + q;
   return "";
 }
@@ -142,6 +140,5 @@ std::string web_link(const std::string& service, const std::string& query) {
 }
 
 std::string web_links(const std::string& query) {
-  return "[YouTube Music](" + web_link("ytmusic", query) + ") \xC2\xB7 [Spotify](" + web_link("spotify", query) +
-         ") \xC2\xB7 [YouTube](" + web_link("youtube", query) + ")";
+  return "[YouTube](" + web_link("youtube", query) + ")";
 }
