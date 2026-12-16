@@ -122,6 +122,7 @@
   },
   "models": {
     "none": "configurá un modelo en ajustes",
+    "direct_group": "sin llm",
     "local": "local",
     "api": "api",
     "ollama_empty": "no tiene modelos",

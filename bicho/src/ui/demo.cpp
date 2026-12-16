@@ -174,7 +174,8 @@ static void demo_fields(AppData& d, const Ui& ui) {
   mp.groups = {{"ollama", {{"ollama:qwen3:4b", "qwen3", "4B"}, {"ollama:gemma3:9b", "gemma3", "9B"},
                            {"ollama:llama3.1:8b", "llama3.1", "8B"}}},
                {"nvidia", {{"nvidia:qwen/qwen2.5-32b-instruct", "qwen2.5", "32B"},
-                           {"nvidia:meta/llama-3.3-70b-instruct", "llama3.3", "70B"}}}};
+                           {"nvidia:meta/llama-3.3-70b-instruct", "llama3.3", "70B"}}},
+               {t("models.direct_group"), {{"none", t("foot.direct_search"), ""}}}};
   mp.choice = "ollama:qwen3:4b";
   mp.label = "qwen3 4B";
 

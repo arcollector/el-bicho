@@ -121,6 +121,7 @@
     "editing": "editing the request · esc cancels"
   },
   "models": {
+    "direct_group": "no llm",
     "none": "set up a model in settings",
     "local": "local",
     "api": "api",

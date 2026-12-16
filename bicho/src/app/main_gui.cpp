@@ -2134,9 +2134,9 @@ class App : public WindowHandler {
   }
   // El de etiquetar las bandas: el suyo ([tagging] model), o el del chat si no se eligió.
   LlmConfig tag_llm() {
-    if (cfg_.tag_choice.empty()) return current_llm();
+    if (cfg_.tag_choice.empty() && cfg_.llm_choice != "none") return current_llm();
     Config c = cfg_;
-    c.llm_choice = cfg_.tag_choice;
+    c.llm_choice = cfg_.tag_choice;  // el chat en búsqueda directa: para etiquetar, el automático
     LlmConfig l = llm_config(c);
     if (l.kind == LlmKind::Ollama && l.model.empty()) l.model = ollama_auto_;
     return l;
@@ -2184,11 +2184,16 @@ class App : public WindowHandler {
       if (g.items.empty()) g.items.push_back({"", t("models.add_in_settings"), ""});
       mp.groups.push_back(g);
     }
+    // Sin LLM: la búsqueda directa en la colección (solo para el chat; etiquetar necesita un LLM).
+    if (!mp.for_tag) mp.groups.push_back(ModelGroup{t("models.direct_group"), {{"none", t("foot.direct_search"), ""}}});
     LlmConfig c = current_llm();
     mp.choice.clear();
     mp.label.clear();
     mp.warn.clear();
-    if (c.kind != LlmKind::None && !c.model.empty()) {
+    if (cfg_.llm_choice == "none") {
+      mp.choice = "none";
+      mp.label = t("foot.direct_search");
+    } else if (c.kind != LlmKind::None && !c.model.empty()) {
       mp.choice = std::string(llm_kind_id(c.kind)) + ":" + c.model;
       model_display(c.model, c.kind == LlmKind::Ollama ? ollama_size(c.model) : "", name, size);
       mp.label = name + (size.empty() ? "" : " " + size);
@@ -2210,6 +2215,7 @@ class App : public WindowHandler {
     if (data_.ollama == Probe::Error) start_llm_check();  // quizás ya lo prendieron
     mp.open = true;
     mp.for_tag = tag;
+    refresh_models();  // la búsqueda directa va solo en el del chat
     mp.scroll = 0;
     mp.hot = -1;
     for (int i = 0; i < mp.count(); ++i)

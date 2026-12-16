@@ -184,6 +184,7 @@ LlmConfig llm_make(LlmKind kind, const std::string& where, const std::string& mo
 
 LlmConfig llm_config(const Config& cfg, const std::string& choice_in) {
   std::string choice = choice_in.empty() ? cfg.llm_choice : choice_in;
+  if (choice == "none") return LlmConfig();  // "búsqueda directa": sin LLM, a propósito
   if (starts_with(choice, "ollama:")) return llm_make(LlmKind::Ollama, cfg.ollama_url, choice.substr(7));
   // Los de internet: "<id>:<modelo>"; sin modelo, el primero de su lista. En automático, el local
   // primero y después el primero que tenga clave, en este orden.

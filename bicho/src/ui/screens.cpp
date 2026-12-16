@@ -1115,7 +1115,8 @@ struct Painter : Gui {
       }
       // Título del grupo: mayúsculas con tracking-wider; a la derecha, "local" o "api".
       tracked(ui.mono_sm, lx, y + 4, gr.title, 0.05f * 12, th.text2);
-      std::string where = t(lower_ascii(gr.title) == "ollama" ? "models.local" : "models.api");
+      bool local = lower_ascii(gr.title) == "ollama" || (!gr.items.empty() && gr.items[0].choice == "none");
+      std::string where = t(local ? "models.local" : "models.api");
       text(ui.mono_sm, rx - text_width(ui.mono_sm, where), y + 4, where, th.text2, 0.75f);
       y += kHead;
       for (const ModelItem& it : gr.items) {
