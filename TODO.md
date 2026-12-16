@@ -116,6 +116,46 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
   - [ ] Cada banda se etiqueta una sola vez para todos.
   - [ ] Actualizarla con los volcados nuevos.
 
+- [ ] **Fase 11 — Mac** (para vender; los de Mac pagan: Roon, Audirvana, Swinsian, Doppler siguen sacando versiones). Todo lo que hace falta:
+  - [ ] **Cuentas y máquinas:**
+    - [ ] Una Mac para compilar y probar: propia (mejor una con chip M), alquilada en la nube (MacStadium, AWS EC2 Mac) o las de GitHub Actions (macos-14) para compilar solo. Desde Docker en Windows no se puede: el SDK de Apple solo se puede usar en hardware de Apple.
+    - [ ] Apple Developer Program: 99 USD por año. Da el certificado "Developer ID Application" para firmar y deja notarizar. Sin eso, la Mac dice "no se puede abrir porque es de un desarrollador no identificado".
+    - [ ] Probar en una Mac vieja con chip Intel y en el macOS más viejo que se soporte (decidir: macOS 11 o 12).
+  - [ ] **Compilar:**
+    - [ ] CMake con clang de Xcode; binario universal (arm64 + x86_64, con `lipo` o `CMAKE_OSX_ARCHITECTURES`).
+    - [ ] `bicho-whisper` para Mac con Metal (la placa de video del chip M: mucho más rápido que en una PC sin placa).
+    - [ ] Las dependencias (sqlite, zlib, TLS, monocypher) compiladas para las dos arquitecturas.
+  - [ ] **gui: la ventana para Mac** (`window_cocoa.mm`, Objective-C++), como window_win32 y window_x11:
+    - [ ] NSWindow con una vista que dibuja el lienzo (CGImage); pantallas Retina (backingScaleFactor: el doble de píxeles).
+    - [ ] Teclado: con los acentos y la ñ por el sistema de Mac (NSTextInputClient); atajos con Cmd en vez de Ctrl (Cmd+C, Cmd+V, Cmd+Q, Cmd+,).
+    - [ ] Mouse, rueda y trackpad (scroll suave, con inercia), cursores (mano en los links).
+    - [ ] Portapapeles (NSPasteboard), abrir links (NSWorkspace), elegir carpeta (NSOpenPanel).
+    - [ ] Timer y despertar el hilo de la ventana (CFRunLoop).
+    - [ ] La barra de menú de arriba de todo (en Mac es obligatoria): bicho → Acerca de, Ajustes, Salir; Edición → Copiar, Pegar.
+    - [ ] El ícono en el Dock (.icns) y, si sirve, uno en la barra de arriba (NSStatusItem).
+    - [ ] El widget: NSPanel sin borde, en el escritorio o arriba de todo.
+    - [ ] Botón del mouse para hablar desde cualquier programa: CGEventTap; pide permiso de "Accesibilidad" y "Monitoreo de entrada" (hay que explicarle al usuario dónde se da).
+    - [ ] Las letras: Nunito y Plex Mono van adentro; la del sistema (para los emoji y otros idiomas) por CoreText.
+  - [ ] **os: lo de Mac** (casi todo lo de posix sirve):
+    - [ ] Datos en `~/Library/Application Support/bicho` (el ini, el db, los modelos de whisper).
+    - [ ] Micrófono con CoreAudio (AudioQueue); el permiso lo pide macOS la primera vez (NSMicrophoneUsageDescription en el Info.plist).
+    - [ ] Arrancar al prender la compu: SMAppService (macOS 13+) o un LaunchAgent (.plist en ~/Library/LaunchAgents).
+  - [ ] **El reproductor** (decidir):
+    - [ ] Apple Music (la app Música) por AppleScript: play, pausa, siguiente, volumen, qué suena. Contra: para tocar un archivo lo agrega a la biblioteca del usuario. Pide permiso de "Automatización" (NSAppleEventsUsageDescription).
+    - [ ] O VLC / IINA, si están instalados.
+    - [ ] O que el bicho toque solo (AVFoundation): sin depender de nadie, pero hay que hacer el reproductor (cola, barra, volumen; FLAC lo lee macOS).
+  - [ ] **La colección:** leer la biblioteca de Apple Music (framework iTunesLibrary) para que el usuario de Mac no tenga que elegir carpeta; las carpetas y Navidrome, igual que en Windows.
+  - [ ] **Simplificar para el de Mac** (no configura nada): un LLM que ande sin pegar claves (¿uno nuestro, incluido en el precio?), y el primer arranque que lo deje todo listo.
+  - [ ] **Armar el .app:**
+    - [ ] `bicho.app/Contents/` con Info.plist (nombre, versión, ícono, los textos de los permisos), `MacOS/` (bicho y bicho-whisper), `Resources/` (letras, idiomas, imágenes).
+    - [ ] Firmar todo con el Developer ID, de adentro hacia afuera (primero bicho-whisper, después el .app), con "hardened runtime" y los permisos (entitlements): micrófono y Automatización.
+    - [ ] Notarizar: subirlo a Apple con `xcrun notarytool` (tarda minutos) y "abrochar" el resultado con `xcrun stapler`, para que abra sin internet.
+    - [ ] Un .dmg (con la flechita para arrastrar a Aplicaciones), también firmado y notarizado.
+  - [ ] **Venta y actualizaciones:**
+    - [ ] Afuera de la App Store: adentro, el "sandbox" no deja leer cualquier carpeta ni manejar otros programas, y Apple se queda con el 15-30 %. Se cobra igual que en Windows (fase 9: Paddle / Lemon Squeezy, que cobran el IVA de cada país).
+    - [ ] Actualizaciones con Sparkle (el estándar en Mac afuera de la App Store; firmadas con EdDSA).
+    - [ ] Una página con capturas en Mac (el de Mac compra por cómo se ve).
+
 ## gui
 
 - [ ] **Widgets para un IDE:** barra de menú, barras de scroll, divisores entre paneles, lista con selección, editor de código.
