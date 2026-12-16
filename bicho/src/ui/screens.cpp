@@ -107,7 +107,7 @@ struct Painter : Gui {
     // "Artista — Tema" (los tags del archivo; si es largo, carrusel) y el tiempo, separados por 16.
     constexpr int kDisc = 44;
     float dcx = x + kDisc / 2.0f, dcy = y0 + (kBarH - 1) / 2.0f;
-    const Image& cover = !now.cover.empty() ? now.cover : now.title.empty() ? ui.cover42 : ui.no_cover42;
+    const Image& cover = now.cover.empty() ? ui.no_cover42 : now.cover;
     cv.draw_disc(cover, dcx, dcy, now.angle);
     cv.fill_ring(dcx, dcy, 0, 5, th.bar_bg);
     cv.fill_ring(dcx, dcy, 4, 5, th.line);
@@ -235,7 +235,7 @@ struct Painter : Gui {
       const Image& f = ui.dance[(size_t)(d.think_ms * Ui::kDanceFps / 1000) % ui.dance.size()];
       cv.draw_image(f, (int)std::round(dcx - f.w / 2.0f), (int)std::round(cy - f.h / 2.0f));
     } else {
-      const Image& cover = !now.cover.empty() ? now.cover : now.title.empty() ? ui.cover42 : ui.no_cover42;
+      const Image& cover = now.cover.empty() ? ui.no_cover42 : now.cover;
       cv.draw_disc(cover, dcx, cy, now.angle);
       cv.fill_ring(dcx, cy, 0, 5, th.sidebar);
       cv.fill_ring(dcx, cy, 4, 5, th.line);
@@ -434,7 +434,7 @@ struct Painter : Gui {
       const Image& f = ui.dance[(size_t)(d.think_ms * Ui::kDanceFps / 1000) % ui.dance.size()];
       cv.draw_image(f, (int)std::round(cx - f.w / 2.0f), (int)std::round(dcy - f.h / 2.0f));
     } else {
-      const Image& cover = !now.cover.empty() ? now.cover : now.title.empty() ? ui.cover42 : ui.no_cover42;
+      const Image& cover = now.cover.empty() ? ui.no_cover42 : now.cover;
       cv.draw_disc(cover, cx, dcy, now.angle);
       cv.fill_ring(cx, dcy, 0, 5, th.sidebar);
       cv.fill_ring(cx, dcy, 4, 5, th.line);
