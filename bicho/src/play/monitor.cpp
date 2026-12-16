@@ -27,13 +27,21 @@ NowPlaying PlayerMonitor::now() {
   return now_;
 }
 
-bool PlayerMonitor::open(const std::string& playlist, bool enqueue, std::string* err, int start) {
+bool PlayerMonitor::open(const std::string& playlist, bool enqueue, std::string* err, int start,
+                         const std::string& start_file) {
   std::shared_ptr<Player> p;
   {
     Lock l(mu_);
     p = player_;
+    jump_index_ = -1;
   }
-  bool ok = p && p->open(playlist, enqueue, err, start);
+  bool ok = p && p->open(playlist, enqueue, err);
+  if (ok && !enqueue && start > 0) {
+    Lock l(mu_);
+    jump_file_ = start_file;
+    jump_index_ = start;
+    jump_tries_ = jump_ok_ = 0;
+  }
   poke_ = true;
   return ok;
 }
@@ -101,6 +109,28 @@ void PlayerMonitor::run() {
       }
       np = p->status();
     }
+    // La lista recién mandada: hasta que suene el tema pedido (y siga sonando un rato: Winamp, al
+    // terminar de cargar, a veces vuelve al primero).
+    int ji = -1;
+    std::string jf;
+    {
+      Lock l(mu_);
+      if (jump_index_ >= 0 && ++jump_tries_ > 40) jump_index_ = -1;
+      ji = jump_index_;
+      jf = jump_file_;
+    }
+    if (p && ji >= 0) {
+      if (np.running && path_key(np.file) == path_key(jf)) {
+        Lock l(mu_);
+        if (++jump_ok_ >= 4) jump_index_ = -1;
+      } else if (np.running) {
+        {
+          Lock l(mu_);
+          jump_ok_ = 0;
+        }
+        if (p->jump(ji)) np = p->status();
+      }
+    }
     bool changed = false;
     {
       Lock l(mu_);
@@ -112,7 +142,7 @@ void PlayerMonitor::run() {
     if (changed && on_change_) on_change_();
     // Un segundo, de a pedacitos para salir rápido o reaccionar a un poke.
     // Esperando para saltar a un momento: más seguido, que no se escuche el principio.
-    int waits = ss >= 0 ? 5 : 20;
+    int waits = ss >= 0 || ji >= 0 ? 5 : 20;
     for (int i = 0; i < waits && !quit_ && !poke_; ++i) sleep_ms(50);
     if (poke_) {
       poke_ = false;

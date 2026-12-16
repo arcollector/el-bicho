@@ -22,7 +22,10 @@ class PlayerMonitor {
   void poke() { poke_ = true; }
 
   // Las acciones van directo al reproductor (desde el hilo de la ventana).
-  bool open(const std::string& playlist, bool enqueue, std::string* err, int start = 0);
+  // `start` > 0: después, que suene el tema `start` (`start_file`). El reproductor carga la lista a su
+  // ritmo y arranca del primero: el monitor salta hasta que suene ese (hasta 10 s).
+  bool open(const std::string& playlist, bool enqueue, std::string* err, int start = 0,
+            const std::string& start_file = "");
   bool command(PlayerCmd c);
   // El volumen va desde el hilo del monitor: al arrastrar llegan muchos y solo se manda el último.
   void set_volume(int pct) {
@@ -47,4 +50,6 @@ class PlayerMonitor {
   std::atomic<int> want_volume_{-1};
   std::string seek_file_;  // con mu_
   int seek_sec_ = -1, seek_tries_ = 0;
+  std::string jump_file_;  // con mu_
+  int jump_index_ = -1, jump_tries_ = 0, jump_ok_ = 0;
 };

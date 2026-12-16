@@ -5,7 +5,6 @@
 #include "core/strutil.h"
 #include "os/fs.h"
 #include "os/process.h"
-#include "os/thread.h"
 #include "os/win32/utf16.h"
 #include "play/player.h"
 
@@ -36,12 +35,12 @@ class Winamp : public Player {
   explicit Winamp(const std::string& exe) : exe_(exe) {}
   const char* name() const override { return "Winamp"; }
 
-  bool open(const std::string& playlist, bool enqueue, std::string* err, int start) override {
+  bool open(const std::string& playlist, bool enqueue, std::string* err) override {
     // Abierto: la lista va por mensajes. Lanzar otro winamp.exe para que se la pase al primero
     // le roba el foco al bicho y queda colgado si Winamp tiene un cartel abierto.
     // Si no contesta, otro winamp.exe tampoco le llegaría: se apilan procesos colgados.
     if (HWND h = window()) {
-      if (send_playlist(h, playlist, enqueue, start)) return true;
+      if (send_playlist(h, playlist, enqueue)) return true;
       if (err) *err = t("player.winamp_stuck");
       return false;
     }
@@ -53,17 +52,6 @@ class Winamp : public Player {
       if (err) *err = t("player.not_found", {{"path", exe_}, {"error", e}});
       return false;
     }
-    // Recién abierto arranca del primero: cuando ya tiene la lista, se salta al pedido (hasta 3 s).
-    if (!enqueue && start > 0)
-      for (int i = 0; i < 30; ++i) {
-        sleep_ms(100);
-        HWND h = window();
-        if (h && ipc(h, 0, IPC_GETLISTLENGTH) > start) {
-          ipc(h, start, IPC_SETPLAYLISTPOS);
-          ipc(h, 0, IPC_STARTPLAY);
-          break;
-        }
-      }
     return true;
   }
 
@@ -110,6 +98,15 @@ class Winamp : public Player {
     return ipc(h, (WPARAM)((pct * 255 + 50) / 100), IPC_SETVOLUME) >= 0;
   }
 
+  bool jump(int index) override {
+    HWND h = window();
+    if (!h || index < 0 || ipc(h, 0, IPC_GETLISTLENGTH) <= index) return false;
+    ipc(h, (WPARAM)index, IPC_SETPLAYLISTPOS);
+    // El botón play, no IPC_STARTPLAY: ese vuelve al primero de la lista.
+    DWORD_PTR r = 0;
+    return SendMessageTimeoutW(h, WM_COMMAND, WINAMP_PLAY, 0, SMTO_ABORTIFHUNG, 300, &r) != 0;
+  }
+
   bool seek(int sec) override {
     HWND h = window();
     if (!h || sec < 0) return false;
@@ -120,7 +117,7 @@ class Winamp : public Player {
   HWND window() const { return FindWindowW(L"Winamp v1.x", nullptr); }
 
   // Reemplazar: vaciar, agregar la .m3u8 (Winamp la expande) y arrancar del primero.
-  bool send_playlist(HWND h, const std::string& playlist, bool enqueue, int start) {
+  bool send_playlist(HWND h, const std::string& playlist, bool enqueue) {
     LRESULT ver = ipc(h, 0, IPC_GETVERSION);
     if (ver < 0) return false;
     if (!enqueue && ipc(h, 0, IPC_DELETE) < 0) return false;
@@ -152,7 +149,7 @@ class Winamp : public Player {
       if (!add_each(h, playlist)) return false;
     }
     if (!enqueue) {
-      ipc(h, start < ipc(h, 0, IPC_GETLISTLENGTH) ? start : 0, IPC_SETPLAYLISTPOS);
+      ipc(h, 0, IPC_SETPLAYLISTPOS);
       ipc(h, 0, IPC_STARTPLAY);
     }
     return true;

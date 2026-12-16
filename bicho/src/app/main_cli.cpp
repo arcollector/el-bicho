@@ -36,6 +36,7 @@
 #include "play/jellyfin.h"
 #include "scan/subsonic.h"
 #include "play/player.h"
+#include "play/monitor.h"
 #include "llm/brain.h"
 #include "llm/chats.h"
 #include "llm/client.h"
@@ -1781,6 +1782,40 @@ int cmd_jellyfin(const std::vector<std::string>& args) {
 //   bicho-cli navidrome <url> sync <bicho.db>       baja el catálogo entero a ese índice
 // stt <archivo.wav> [idioma]: voz a texto con Gemini (la clave: GOOGLE_KEY o [google] key del ini).
 // El WAV, mono de 16 kHz y 16 bits, como lo graba el micrófono.
+// play-at <lista.m3u8> <n>: la manda al reproductor y hace sonar el tema n (desde 0), como el ▶ de un
+// tema en el chat; muestra qué suena durante 12 s.
+int cmd_play_at(std::vector<std::string> args) {
+  if (args.size() < 4) return usage();
+  Config cfg;
+  cfg.load(join_path(data_dir(), "bicho.ini"));
+  std::string text;
+  if (!read_file(args[2], text)) return 1;
+  std::vector<std::string> files;
+  for (const std::string& l : split(text, '\n'))
+    if (!trim(l).empty() && trim(l)[0] != '#') files.push_back(trim(l));
+  int n = std::atoi(args[3].c_str());
+  if (n < 0 || n >= (int)files.size()) return 1;
+  PlayerMonitor mon;
+  mon.set_player(cfg.player, cfg.player_path[cfg.player]);
+  mon.start([] {});
+  std::string err;
+  if (!mon.open(args[2], false, &err, n, files[n])) {
+    std::fprintf(stderr, "%s\n", err.c_str());
+    mon.stop();
+    return 1;
+  }
+  for (int i = 0; i < 24; ++i) {
+    sleep_ms(500);
+    NowPlaying np = mon.now();
+    std::string f = np.file;
+    size_t k = f.find_last_of("\\/");
+    std::printf("%4.1f s: %s %s\n", (i + 1) / 2.0, f == files[n] ? "OK " : "-- ", k == std::string::npos ? f.c_str() : f.c_str() + k + 1);
+    std::fflush(stdout);
+  }
+  mon.stop();
+  return 0;
+}
+
 int cmd_stt(const std::vector<std::string>& args) {
   if (args.size() < 3) return usage();
   Config cfg;
@@ -2000,5 +2035,6 @@ int main(int argc, char** argv) {
   if (args[1] == "jellyfin") return cmd_jellyfin(args);
   if (args[1] == "navidrome") return cmd_navidrome(args);
   if (args[1] == "stt") return cmd_stt(args);
+  if (args[1] == "play-at") return cmd_play_at(args);
   return usage();
 }

@@ -5,7 +5,6 @@
 #include "core/strutil.h"
 #include "os/fs.h"
 #include "os/process.h"
-#include "os/thread.h"
 #include "play/player.h"
 
 namespace {
@@ -19,7 +18,7 @@ class Audacious : public Player {
   }
   const char* name() const override { return "Audacious"; }
 
-  bool open(const std::string& playlist, bool enqueue, std::string* err, int start) override {
+  bool open(const std::string& playlist, bool enqueue, std::string* err) override {
     std::vector<std::string> args;
     if (enqueue) args.push_back("-e");  // encolar; sin -e reemplaza la lista y reproduce
     args.push_back(playlist);
@@ -28,18 +27,15 @@ class Audacious : public Player {
       if (err) *err = t("player.not_found", {{"path", exe_}, {"error", e}});
       return false;
     }
-    // Arranca del primero: cuando ya tiene la lista, se salta al pedido (hasta 3 s; audtool cuenta desde 1).
-    if (!enqueue && start > 0)
-      for (int i = 0; i < 30; ++i) {
-        sleep_ms(100);
-        std::string out;
-        if (run_capture(audtool_, {"playlist-length"}, out, 1000) && std::atoi(trim(out).c_str()) > start) {
-          run_capture(audtool_, {"playlist-jump", std::to_string(start + 1)}, out, 1000);
-          run_capture(audtool_, {"playback-play"}, out, 1000);
-          break;
-        }
-      }
     return true;
+  }
+
+  bool jump(int index) override {
+    std::string out;
+    if (!run_capture(audtool_, {"playlist-length"}, out, 2000) || std::atoi(trim(out).c_str()) <= index) return false;
+    // audtool cuenta desde 1.
+    return run_capture(audtool_, {"playlist-jump", std::to_string(index + 1)}, out, 2000) &&
+           run_capture(audtool_, {"playback-play"}, out, 2000);
   }
 
   bool command(PlayerCmd c) override {
@@ -102,7 +98,7 @@ class Audacious : public Player {
 class NoWinamp : public Player {
  public:
   const char* name() const override { return "Winamp"; }
-  bool open(const std::string&, bool, std::string* err, int) override {
+  bool open(const std::string&, bool, std::string* err) override {
     if (err) *err = t("player.winamp_linux");
     return false;
   }

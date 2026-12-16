@@ -2981,7 +2981,8 @@ class App : public WindowHandler {
       if (err) *err = t("common.write_failed", {{"path", m3u}});
       return false;
     }
-    return monitor_.open(m3u, enqueue, err, from < (int)items.size() ? from : 0);
+    if (from >= (int)items.size()) from = 0;
+    return monitor_.open(m3u, enqueue, err, from, from > 0 ? items[from].path : "");
   }
 
   // --- Voz a texto -------------------------------------------------------------
