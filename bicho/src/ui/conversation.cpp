@@ -521,7 +521,8 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       for (int a : acts) {
         int zone = act_base + FOOT_ACTIONS * k + a;
         Rect box{(int)std::round(fx), (int)std::round(fy), kFootIcon, kFootIcon};
-        const Glyph& g = ui.icon_14.font->glyph(kFootIcons[a], ui.icon_14.size, 0);
+        // La flechita de refresh es más chica que la de copiar en la misma letra: va más grande.
+        const Glyph& g = ui.icon_14.font->glyph(kFootIcons[a], a == FOOT_RESEND ? 17.0f : ui.icon_14.size, 0);
         if (!g.bmp.empty())
           cv.blend_mask(box.x + (box.w - g.w + 1) / 2, box.y + (box.h - g.h + 1) / 2, g.bmp.data(), g.w, g.h, g.w,
                         hover_zone == zone ? th.text : th.text2, 1.0f);
