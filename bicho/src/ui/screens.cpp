@@ -23,7 +23,7 @@ constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, I
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
-constexpr int kMainMax = 672, kChatRow = 34;
+constexpr int kMainMax = 672, kChatRow = 30;
 
 // `b` con esa opacidad sobre `a`, ya mezclado (las cajas translúcidas del mock).
 Color over(Color a, Color b, float k) {
@@ -588,8 +588,8 @@ struct Painter : Gui {
     cv.stroke_round_rect(Rect{0, 0, W, H}, 16, rec ? th.accent : th.line);
   }
 
-  // Un chat de la columna (mockups: py-2, pl-2.5). El activo: fondo, raya amarilla a la izquierda y
-  // semibold. Fijado: alfiler amarillo antes del título. A la derecha, ⋮ abre el menú (fijar, renombrar,
+  // Un chat de la columna (mockups: py-1.5, px-2.5). El activo: en amarillo, como el tema que suena, con la raya
+  // a la izquierda y semibold. Fijado: alfiler amarillo antes del título. A la derecha, ⋮ abre el menú (fijar, renombrar,
   // borrar). Renombrando: el campo. Borrando: "¿borrar? sí  no".
   void chat_row(int i, int x, float y, int w) {
     constexpr int kH = kChatRow, kPadL = 10, kDots = 21;
@@ -599,10 +599,10 @@ struct Painter : Gui {
     bool hot = st.hover == Z_CHAT_ROW + i || (st.hover >= act && st.hover < act + CHAT_ACTIONS);
     Rect row{x, (int)y, w, kH};
     if (active) {
-      cv.fill_round_rect(row, 0, 8, 8, 0, th.hover);
+      cv.fill_round_rect(row, 0, 8, 8, 0, th.accent_bg);
       cv.fill_rect(Rect{x, (int)y, 2, kH}, th.accent);
     } else if (hot || d.chat_menu == i) {
-      cv.fill_round_rect(row, 0, 8, 8, 0, th.hover, 0.5f);
+      cv.fill_round_rect(row, 8, th.hover);
     }
     ui.add_zone(row, Z_CHAT_ROW + i);
     const TextStyle& s = active ? ui.body_sm_medium : ui.body_sm;
@@ -632,7 +632,7 @@ struct Painter : Gui {
     bool dots_on = st.hover == zd || d.chat_menu == i;
     if (hot || d.chat_menu == i) icon_centered(ICON_MORE_VERT, ui.icon_14, dots, dots_on ? th.accent : th.text2);
     float tw = dots.x - SM - tx;
-    text(s, tx, ty, ellipsize(s, c.title, tw), (active || hot) ? th.text : th.text2);
+    text(s, tx, ty, ellipsize(s, c.title, tw), active ? th.accent_fg : hot ? th.text : th.text2);
     ui.add_zone(dots, zd);
   }
 
@@ -1024,43 +1024,42 @@ struct Painter : Gui {
     }
   }
 
-  // La pestaña de los chats: "+ nuevo chat" y la lista (con la rueda, los que no entran).
-  void chats_tab(int x, int top, int w, int bottom) {
-    float y = (float)top;
-    {
-      constexpr int kH = 34;
-      Rect nb{x, (int)y, w, kH};
-      bool hot = st.hover == Z_NEW_CHAT;
-      cv.fill_round_rect(nb, 12, th.accent, hot ? 0.9f : 1.0f);
-      float cw = 14 + XS + text_width(ui.body_sm_bold, t("chats.new"));
-      float cx = std::round(x + (w - cw) / 2);
-      icon(ICON_ADD, ui.icon_14_bold, cx, y + (kH - 14) / 2.0f, th.on_accent);
-      text(ui.body_sm_bold, cx + 14 + XS, y + (kH - 18) / 2.0f, t("chats.new"), th.on_accent);
-      ui.add_zone(nb, Z_NEW_CHAT);
-      y += kH + (compact() ? MD : LG);
-    }
+  // La pestaña de los chats (mock sidebar_pesta_a_chats.html): una tarjeta como la de la lista, con "todos tus
+  // chats" y "+ nuevo chat" en un renglón, y los chats (con la rueda, los que no entran).
+  void chats_tab(int cx, int top, int cw, int bottom) {
+    constexpr int kPad = 12, kHead = 26, kRow = kChatRow + 2;
+    int content = d.chats.empty() ? 0 : (int)d.chats.size() * kRow - 2;
+    int vh = std::clamp(content, 0, std::max(0, bottom - top - 2 * kPad - kHead - SM));
+    cv.fill_round_rect(Rect{cx, top, cw, 2 * kPad + kHead + (vh > 0 ? SM + vh : 0)}, 16, over(th.sidebar, th.raised, 0.5f));
+    int x = cx + kPad, w = cw - 2 * kPad, y = top + kPad;
 
-    // "TODOS TUS CHATS" (mayúsculas, tracking-wider, pb-1 y raya abajo, mb-1) + la lista.
-    tracked(ui.mono_sm, (float)x, y, t("chats.header"), 0.05f * 12, th.text2);
-    y += 16 + XS;
-    hline(x, (int)y, w, th.line);
-    y += 1 + XS + XS;
-    Rect lr{x, (int)y, w + MD, std::max(0, bottom - (int)y)};
-    constexpr float kRow = kChatRow + XS;
-    float content = d.chats.empty() ? 0 : d.chats.size() * kRow - XS;
+    const std::string head = t("chats.header"), add = t("chats.new");
+    int bw = 1 + 10 + 14 + XS + (int)std::ceil(text_width(ui.mono_sm, add)) + 10 + 1;
+    Rect nb{x + w - bw, y, bw, kHead};
+    cv.fill_round_rect(nb, 8, th.bg);
+    if (st.hover == Z_NEW_CHAT) cv.stroke_round_rect(nb, 8, th.accent, 1.0f, 0.6f);
+    else cv.stroke_round_rect(nb, 8, th.line, 1.0f, 0.5f);
+    icon(ICON_ADD, ui.icon_14, nb.x + 11.0f, y + (kHead - 14) / 2.0f, th.accent);
+    text(ui.mono_sm, nb.x + 11.0f + 14 + XS, y + (kHead - 16) / 2.0f, add, th.accent);
+    ui.add_zone(nb, Z_NEW_CHAT);
+    // Con la columna angosta no entran los dos: queda el botón.
+    if (XS + text_width(ui.mono_sm, head) + SM <= w - bw) text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f, head, th.text2);
+    y += kHead + SM;
+
+    Rect lr{x, y, w, vh};
     if (d.chats_reveal >= 0) {  // un chat nuevo: que quede a la vista
-      float rt = d.chats_reveal * kRow;
+      float rt = (float)d.chats_reveal * kRow;
       if (rt < d.chats_scroll) d.chats_scroll = rt;
       if (rt + kChatRow > d.chats_scroll + lr.h) d.chats_scroll = rt + kChatRow - lr.h;
       d.chats_reveal = -1;
     }
-    d.chats_scroll = std::clamp(d.chats_scroll, 0.0f, std::max(0.0f, content - lr.h));
+    d.chats_scroll = std::clamp(d.chats_scroll, 0.0f, (float)std::max(0, content - lr.h));
     ui.add_zone(lr, Z_CHAT_LIST);
     size_t first_zone = ui.zones_.size();
     cv.push_clip(lr);
     float menu_y = -1;
     for (int i = 0; i < (int)d.chats.size(); ++i) {
-      float ry = lr.y + i * kRow - d.chats_scroll;
+      float ry = lr.y + i * (float)kRow - d.chats_scroll;
       if (ry + kChatRow <= lr.y) continue;
       if (ry >= lr.y + lr.h) break;
       chat_row(i, x, std::round(ry), w);
@@ -1068,7 +1067,7 @@ struct Painter : Gui {
     }
     cv.pop_clip();
     ui.zones_.clip(first_zone, lr);
-    scrollbar(Rect{x + w + 6, lr.y, 3, lr.h}, content, (float)lr.h, d.chats_scroll);
+    scrollbar(Rect{x + w + 5, lr.y, 3, lr.h}, (float)content, (float)lr.h, d.chats_scroll);
 
     // El menú ⋮ abierto, encima de todo lo de la columna.
     if (d.chat_menu >= 0 && d.chat_menu < (int)d.chats.size() && menu_y >= 0) chat_menu(d.chat_menu, x + w, menu_y, kChatRow);

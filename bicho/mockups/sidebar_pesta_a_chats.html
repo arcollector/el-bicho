@@ -1,0 +1,224 @@
+<!DOCTYPE html><html lang="es" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>El Bicho — Sidebar Pestaña Chats</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#FFE600',
+        'success': '#4ADE80',
+        'warning': '#FACC15',
+        'light-primary': '#6A5F00',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FFE600',
+        'light-on-primary-container': '#141002',
+        'light-secondary': '#676000',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEE372',
+        'light-on-secondary-container': '#141002',
+        'light-tertiary': '#006A6A',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#ADFFFF',
+        'light-on-tertiary-container': '#003737',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F5',
+        'light-on-background': '#211A16',
+        'light-surface': '#FFF8F5',
+        'light-surface-dim': '#E4D8D1',
+        'light-surface-bright': '#FFF8F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FFF1EA',
+        'light-surface-container': '#F9EBE4',
+        'light-surface-container-high': '#F3E6DE',
+        'light-surface-container-highest': '#EDE0D9',
+        'light-on-surface': '#211A16',
+        'light-surface-variant': '#EAE3C5',
+        'light-on-surface-variant': '#4B4731',
+        'light-outline': '#7C775F',
+        'light-outline-variant': '#CDC7AA',
+        'light-inverse-surface': '#362F2A',
+        'light-inverse-on-surface': '#FCEEE7',
+        'light-inverse-primary': '#DEC800',
+        'dark-primary': '#FFE600',
+        'dark-on-primary': '#141002',
+        'dark-primary-container': '#2D2507',
+        'dark-on-primary-container': '#FFF380',
+        'dark-secondary': '#FFF380',
+        'dark-on-secondary': '#141002',
+        'dark-secondary-container': '#3A320A',
+        'dark-on-secondary-container': '#FFF380',
+        'dark-tertiary': '#93D0DE',
+        'dark-on-tertiary': '#00363E',
+        'dark-tertiary-container': '#195E6A',
+        'dark-on-tertiary-container': '#97D5E3',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690004',
+        'dark-error-container': '#930009',
+        'dark-on-error-container': '#FFDAD5',
+        'dark-background': '#120E0B',
+        'dark-on-background': '#F7EFE6',
+        'dark-surface': '#120E0B',
+        'dark-surface-dim': '#120E0B',
+        'dark-surface-bright': '#31251E',
+        'dark-surface-container-lowest': '#0D0A08',
+        'dark-surface-container-low': '#1B1511',
+        'dark-surface-container': '#211915',
+        'dark-surface-container-high': '#261D17',
+        'dark-surface-container-highest': '#31251E',
+        'dark-on-surface': '#F7EFE6',
+        'dark-surface-variant': '#3C2E24',
+        'dark-on-surface-variant': '#B29B88',
+        'dark-outline': '#8C7767',
+        'dark-outline-variant': '#3C2E24',
+        'dark-inverse-surface': '#F7EFE6',
+        'dark-inverse-on-surface': '#1B1511',
+        'dark-inverse-primary': '#6A5F00',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Nunito"', 'sans-serif'],
+        'headline': ['"Nunito"', 'sans-serif'],
+        'title': ['"Nunito"', 'sans-serif'],
+        'body': ['"Nunito"', 'sans-serif'],
+        'label': ['"Nunito"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '800' }],
+        'headline-lg': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '800' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '800' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '800' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '800' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '800' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '800' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .deck-grain {
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+      background-size: 130px 130px;
+      opacity: 0.14;
+      mix-blend-mode: soft-light;
+    }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased m-0 p-0">
+  <aside class="relative w-[340px] h-[640px] rounded-2xl border border-dark-outline-variant/35 bg-dark-surface-container-low/95 backdrop-blur-md flex flex-col justify-between overflow-hidden">
+    <div class="absolute inset-0 pointer-events-none deck-grain" aria-hidden="true"></div>
+
+    <div class="relative z-10 flex flex-col flex-1 min-h-0">
+      <!-- Sidebar 2-Tab Header -->
+      <div class="p-gutter-md border-b border-dark-outline-variant/25">
+        <div role="tablist" aria-label="Secciones de la barra lateral" class="grid grid-cols-2 gap-1 bg-dark-surface border border-dark-outline-variant/35 rounded-xl p-1">
+          <button type="button" role="tab" aria-selected="false" class="inline-flex items-center justify-center py-1.5 px-2 rounded-lg font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-on-surface transition-colors duration-state-change cursor-pointer">
+            <span>sonando</span>
+          </button>
+          <button type="button" role="tab" aria-selected="true" class="inline-flex items-center justify-center py-1.5 px-2 rounded-lg font-mono text-mono-sm font-medium bg-dark-primary text-dark-on-primary transition-colors duration-state-change cursor-pointer">
+            <span>chats</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- SIDEBAR TAB 2: TODOS TUS CHATS -->
+      <div role="tabpanel" class="p-gutter-md flex flex-col gap-gutter-md flex-1 overflow-y-auto">
+        <section aria-label="Todos tus chats" class="flex flex-col gap-gutter-sm bg-dark-surface-container-high/50 rounded-2xl p-3">
+          <div class="flex items-center justify-between gap-2 px-1">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">todos tus chats</span>
+            <a href="../screens/bicho-dj-chat/BichoDjChat.html" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-dark-surface border border-dark-outline-variant/35 font-mono text-mono-sm text-dark-primary hover:border-dark-primary/60 transition-colors duration-state-change shrink-0">
+              <span class="material-symbols-outlined text-body-sm" aria-hidden="true">add</span>
+              <span>nuevo chat</span>
+            </a>
+          </div>
+
+          <nav aria-label="Chats" class="flex flex-col gap-0.5">
+            <a href="#" class="flex items-center gap-1.5 px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/70 rounded-lg truncate transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-body-sm text-dark-primary shrink-0" aria-hidden="true">push_pin</span>
+              <span class="truncate">as i lay dying / paredes</span>
+            </a>
+            <a href="#" aria-current="page" class="flex items-center gap-1.5 bg-dark-primary-container border-l-2 border-dark-primary rounded-r-md px-2.5 py-1.5 font-body text-body-sm text-dark-on-primary-container font-semibold truncate">
+              <span class="truncate">que tengo de los backstreet boys?</span>
+            </a>
+            <a href="#" class="px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/70 rounded-lg truncate transition-colors duration-state-change">
+              día de lluvia / katatonia
+            </a>
+            <a href="#" class="px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/70 rounded-lg truncate transition-colors duration-state-change">
+              icon of evil — origen
+            </a>
+            <a href="#" class="px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/70 rounded-lg truncate transition-colors duration-state-change">
+              grind sueco 2006
+            </a>
+            <a href="#" class="px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/70 rounded-lg truncate transition-colors duration-state-change">
+              que tengo de avril lavigne
+            </a>
+          </nav>
+        </section>
+      </div>
+    </div>
+
+    <!-- Bottom Utility Links -->
+    <div class="relative z-10 p-gutter-md border-t border-dark-outline-variant/35 flex flex-col gap-gutter-xs">
+      <a href="../screens/leyendo-hdd/LeyendoHdd.html" class="py-1.5 px-2.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface">
+        scan hdd
+      </a>
+      <a href="../screens/ajustes/Ajustes.html" class="py-1.5 px-2.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface">
+        ajustes
+      </a>
+    </div>
+  </aside>
+
+
+</body></html>
