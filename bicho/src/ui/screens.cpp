@@ -175,18 +175,19 @@ struct Painter : Gui {
     int prev = chat->other_list(msg, -1), next = chat->other_list(msg, 1);
     text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f, list_meta(m), th.text2);
     {
-      Rect nav{x + w - 56, y, 56, kHead};
+      constexpr int kArrow = 22, kGap = 4, kIn = 2;
+      Rect nav{x + w - (2 * kArrow + kGap + 2 * kIn), y + (kHead - kArrow) / 2 - kIn, 2 * kArrow + kGap + 2 * kIn, kArrow + 2 * kIn};
       cv.fill_round_rect(nav, 8, th.bg);
       cv.stroke_round_rect(nav, 8, th.line, 1.0f, 0.5f);
       // Amarilla si hay otra lista para ese lado; si no, negra.
       auto arrow = [&](int ax, uint32_t ic, int z, bool can) {
-        Rect b{ax, nav.y + 3, 24, 24};
+        Rect b{ax, nav.y + kIn, kArrow, kArrow};
         if (can) cv.fill_round_rect(b, 6, th.accent, st.hover == z ? 0.9f : 1.0f);
         icon_centered(ic, ui.icon_14, b, can ? th.on_accent : th.text2, can ? 1.0f : 0.35f);
         if (can) ui.add_zone(b, z);
       };
-      arrow(nav.x + 3, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0);
-      arrow(nav.x + 29, ICON_CHEVRON_RIGHT, Z_LIST_NEXT, next >= 0);
+      arrow(nav.x + kIn, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0);
+      arrow(nav.x + kIn + kArrow + kGap, ICON_CHEVRON_RIGHT, Z_LIST_NEXT, next >= 0);
     }
     y += kHead + SM;
 
