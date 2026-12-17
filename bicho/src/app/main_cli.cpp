@@ -1014,13 +1014,13 @@ int selftest() {
     UiState sst;
     d.side_tab = 0;
     ui.draw(scv, sst, d);
-    expect(ui.zone(Z_PLAY) && ui.zone(Z_VOLUME) && ui.zone(Z_SEEK) && ui.zone(Z_TRACK_PLAY + 20000) && ui.zone(Z_TRACK_MODES + 4) &&
+    expect((ui.zone(Z_PLAY) || ui.zone(Z_PAUSE)) && ui.zone(Z_VOLUME) && ui.zone(Z_SEEK) && ui.zone(Z_TRACK_PLAY + 20000) && ui.zone(Z_TRACK_MODES + 4) &&
                ui.zone(Z_LIST_SHOW + 2) && !ui.zone(Z_NEW_CHAT), "side column: now playing");
     const Zone *lv = ui.zone(Z_LIST_VIEW), *nav = ui.zone(Z_SCAN);
     expect(lv && nav && lv->r.h >= 46 && lv->r.bottom() < nav->r.y, "side column: the list fits");
     d.side_tab = 1;
     ui.draw(scv, sst, d);
-    expect(ui.zone(Z_NEW_CHAT) && ui.zone(Z_CHAT_ROW) && ui.zone(Z_SCAN) && !ui.zone(Z_PLAY), "side column: chats");
+    expect(ui.zone(Z_NEW_CHAT) && ui.zone(Z_CHAT_ROW) && ui.zone(Z_SCAN) && !ui.zone(Z_PLAY) && !ui.zone(Z_PAUSE), "side column: chats");
     d.side_tab = 0;
   }
   Conversation& c1 = d.chats[1].convo;

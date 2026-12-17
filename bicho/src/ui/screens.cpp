@@ -115,11 +115,11 @@ struct Painter : Gui {
     text(ui.mono_sm, x + w - text_width(ui.mono_sm, now.length), y + 8.0f, now.length, th.text2);
     y += 24 + gap;
 
-    // Anterior, play, pausa, siguiente (p-1, gap-xs). Lo que se puede hacer ahora va en amarillo.
+    // Anterior, play / pausa (uno solo, como en el widget), siguiente (p-1, gap-xs).
     const int kRow = small ? 28 : 32, bw = 4 + 15 + 4;
     int primary = now.playing ? Z_PAUSE : Z_PLAY, bx = x;
-    const std::pair<uint32_t, int> btns[4] = {
-        {ICON_SKIP_PREV, Z_PREV}, {ICON_PLAY, Z_PLAY}, {ICON_PAUSE, Z_PAUSE}, {ICON_SKIP_NEXT, Z_NEXT}};
+    const std::pair<uint32_t, int> btns[3] = {
+        {ICON_SKIP_PREV, Z_PREV}, {now.playing ? ICON_PAUSE : ICON_PLAY, primary}, {ICON_SKIP_NEXT, Z_NEXT}};
     for (const auto& b : btns) {
       Rect br{bx, y, bw, kRow};
       bool over_it = st.hover == b.second;
@@ -174,19 +174,19 @@ struct Painter : Gui {
     int x = card.x + kPad, w = card.w - 2 * kPad, y = card.y + kPad;
     int prev = chat->other_list(msg, -1), next = chat->other_list(msg, 1);
     text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f, list_meta(m), th.text2);
-    if (prev >= 0 || next >= 0) {
+    {
       Rect nav{x + w - 56, y, 56, kHead};
       cv.fill_round_rect(nav, 8, th.bg);
       cv.stroke_round_rect(nav, 8, th.line, 1.0f, 0.5f);
-      // Amarillo lleno si hay una lista más nueva para ese lado, como en el mock.
-      auto arrow = [&](int ax, uint32_t ic, int z, bool can, bool fill) {
+      // Amarilla si hay otra lista para ese lado; si no, negra.
+      auto arrow = [&](int ax, uint32_t ic, int z, bool can) {
         Rect b{ax, nav.y + 3, 24, 24};
-        if (can && fill) cv.fill_round_rect(b, 6, th.accent, st.hover == z ? 0.9f : 1.0f);
-        icon_centered(ic, ui.icon_14, b, can && fill ? th.on_accent : can && st.hover == z ? th.text : th.text2, can ? 1.0f : 0.35f);
+        if (can) cv.fill_round_rect(b, 6, th.accent, st.hover == z ? 0.9f : 1.0f);
+        icon_centered(ic, ui.icon_14, b, can ? th.on_accent : th.text2, can ? 1.0f : 0.35f);
         if (can) ui.add_zone(b, z);
       };
-      arrow(nav.x + 3, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0, false);
-      arrow(nav.x + 29, ICON_CHEVRON_RIGHT, Z_LIST_NEXT, next >= 0, true);
+      arrow(nav.x + 3, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0);
+      arrow(nav.x + 29, ICON_CHEVRON_RIGHT, Z_LIST_NEXT, next >= 0);
     }
     y += kHead + SM;
 
