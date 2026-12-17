@@ -19,6 +19,7 @@ struct BrainRequest {
   std::vector<LlmMsg> history;          // lo anterior del chat, del más viejo al más nuevo: cada pedido ("user"), sus pasos (BrainResult::steps) y la respuesta ("assistant")
   std::string now_playing;              // "Icon of Evil — Locust Worship (2011): Locust", o vacío
   int now_track = -1;                   // el tema que suena en la biblioteca (-1: nada o no está)
+  std::vector<int> playlist;            // la lista que el usuario va armando en este chat (temas de la biblioteca, en orden)
   std::string looking_at;               // el panel abierto: "the band Avril Lavigne", "the album Meteora (album:20) by Linkin Park"
   std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda
   std::string now_file;                 // el archivo que suena y en qué segundo va (save_moment); vacío o -1 si nada
@@ -33,6 +34,9 @@ std::string nfo_for_llm(const std::string& nfo, size_t max_bytes = 1200);
 
 struct BrainResult {
   DjAnswer answer;            // text (markup) y la lista de temas
+  bool own_changed = false;   // la lista del usuario cambió, o pidió verla: va en `own`
+  bool own_play = false;      // y que suene
+  DjAnswer own;               // solo lines y play (vacíos: la vació)
   std::string mode;           // las herramientas que usó ("search+play"), "chat" sin ninguna, o "search" sin LLM
   bool used_llm = false;
   std::string llm_error;      // el LLM falló: de entrada (se contestó con la búsqueda directa) o a mitad de camino (llm_cut)

@@ -21,6 +21,7 @@ struct Message {
   std::string src;                  // User: texto plano. Bicho: markup (ver markup.h)
   std::vector<std::string> tracks;  // Tracks: una línea por tema
   int mode = 0;                     // Tracks: 0 = reemplazar lista, 1 = encolar
+  bool own = false;                 // Tracks: la lista que arma el usuario en este chat; vale la última (puede estar vacía)
   std::vector<MsgTrack> play;       // Tracks: los archivos (puede haber más que líneas mostradas)
   int64_t db_id = 0;                // fila en messages (0 = no guardado)
   // Debajo de la última parte de cada respuesta: "ollama · qwen3 4B · hace 3 minutos".
@@ -48,7 +49,7 @@ struct Message {
   bool avatar = false;     // primera parte de una respuesta: lleva la carita del bicho a la izquierda
 };
 
-// "5 temas · 18:24" de una lista (sin el tiempo si no se sabe).
+// "5 temas · 18:24" de una lista (sin el tiempo si no se sabe); la del usuario, "tu lista · 5 temas · 18:24".
 std::string list_meta(const Message& m);
 // "hace 5 segundos", "hace 12 minutos", "hace 3 horas", "ayer 23:41", "hace 3 días", "12 nov", "12 nov 2025".
 // Los textos están todos acá, para traducirlos de una vez.

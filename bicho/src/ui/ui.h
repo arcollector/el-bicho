@@ -200,6 +200,7 @@ struct ChatData {
   // La que se muestra ahora (-1: este chat no tiene ninguna), y la anterior (dir -1) o siguiente (1) a `from`.
   int shown_list() const;
   int other_list(int from, int dir) const;
+  int own_list() const;  // la lista que arma el usuario: la última versión (-1: no armó ninguna)
 };
 
 // El panel de una banda, desde la derecha (clic en el link de una banda).

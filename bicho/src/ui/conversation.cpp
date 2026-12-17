@@ -73,7 +73,9 @@ static std::string list_text(const Message& m) {
 std::string list_meta(const Message& m) {
   int total = 0;
   for (const MsgTrack& tr : m.play) total += std::max(0, tr.duration_s);
-  std::string s = t("common.tracks", (int64_t)(m.play.empty() ? m.tracks.size() : m.play.size()));
+  std::string own = m.own ? t("list.own") + " \xC2\xB7 " : "";
+  if (m.own && m.play.empty()) return own + t("list.own_empty");
+  std::string s = own + t("common.tracks", (int64_t)(m.play.empty() ? m.tracks.size() : m.play.size()));
   return total > 0 ? s + " \xC2\xB7 " + format_time(total) : s;
 }
 

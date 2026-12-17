@@ -370,9 +370,9 @@ class App : public WindowHandler {
   }
 
   // Lo que contestó el bicho, unos segundos en el widget, si no puso música (si la puso, cambia el tema).
-  void widget_note(const DjAnswer& a) {
+  void widget_note(const DjAnswer& a, bool own_plays) {
     data_.thinking = false;
-    if (!popup_is_open() || (!a.play.empty() && !a.show_only)) return;
+    if (!popup_is_open() || own_plays || (!a.play.empty() && !a.show_only)) return;
     RichText plain;
     markup_append(plain, a.text, MarkupStyles{ui_.body_sm, ui_.body_sm_bold, ui_.mono_sm});
     std::string s = plain.text;
@@ -1512,6 +1512,9 @@ class App : public WindowHandler {
     req.now_playing = now_desc_;
     req.now_track = now_track_;
     req.db_path = db_path_;
+    if (int own = chat.own_list(); own >= 0)
+      for (const MsgTrack& m : c->msgs[own].play)
+        if (int tr = lib_.find_path(m.path); tr >= 0) req.playlist.push_back(tr);
     {
       NowPlaying np = monitor_.now();
       if (np.state != NowPlaying::Stopped && !np.file.empty()) {
@@ -1620,8 +1623,8 @@ class App : public WindowHandler {
         }
         if (r.has_control) monitor_.command(r.control);
         deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps), now_ms() - j->started_ms, false,
-                r.tokens_in);
-        widget_note(r.answer);
+                r.tokens_in, r.own_changed ? &r.own : nullptr, r.own_play);
+        widget_note(r.answer, r.own_play);
       }
       c.scroll_to_bottom();
     }
@@ -1682,9 +1685,11 @@ class App : public WindowHandler {
   }
 
   // La respuesta y su lista en el chat (guardadas), y a sonar. La última parte lleva el modelo y la hora.
+  // `own`: la lista que arma el usuario, si cambió; va antes de la otra, en su propia pastilla.
   // `tokens` / `gen_ms`: lo que generó el LLM (para "48 tok/s · 824 tokens"); `tokens_in`, lo que leyó.
   void deliver(ChatData& chat, const DjAnswer& a, const std::string& meta, int tokens = 0, double gen_ms = 0,
-               const std::string& steps = "", double total_ms = 0, bool enqueue = false, int tokens_in = 0) {
+               const std::string& steps = "", double total_ms = 0, bool enqueue = false, int tokens_in = 0,
+               const DjAnswer* own = nullptr, bool own_play = false) {
     int64_t now = (int64_t)std::time(nullptr);
     Message b;
     b.kind = Message::Bicho;
@@ -1696,9 +1701,14 @@ class App : public WindowHandler {
       }
       else b.src += " " + player_error(err);
     }
+    if (own) {
+      std::string err;
+      std::vector<MsgTrack> more = own_play ? own->play : added_to_playing(chat, own->play);
+      if (!more.empty() && !play_tracks(more, !own_play, &err)) b.src += " " + player_error(err);
+    }
     b.time = now;
     if (steps != "[]") b.steps = steps;
-    if (a.lines.empty()) {
+    if (a.lines.empty() && !own) {
       b.meta = meta;
       b.tokens = tokens;
       b.tokens_in = tokens_in;
@@ -1707,6 +1717,24 @@ class App : public WindowHandler {
     }
     save_message(chat, b);
     chat.convo.add(b);
+    if (own) {
+      Message om;
+      om.kind = Message::Tracks;
+      om.own = true;
+      om.tracks = own->lines;
+      om.play = own->play;
+      om.time = now;
+      if (a.lines.empty()) {
+        om.meta = meta;
+        om.tokens = tokens;
+        om.tokens_in = tokens_in;
+        om.gen_ms = gen_ms;
+        om.total_ms = total_ms;
+      }
+      save_message(chat, om);
+      chat.convo.add(om);
+      show_new_list(chat);
+    }
     if (!a.lines.empty()) {
       Message tm;
       tm.kind = Message::Tracks;
@@ -1723,6 +1751,21 @@ class App : public WindowHandler {
       chat.convo.add(tm);
       show_new_list(chat);
     }
+  }
+
+  // Si lo que suena es la lista del usuario y le sumó temas al final, esos temas (van a la cola, sin cortar).
+  std::vector<MsgTrack> added_to_playing(const ChatData& chat, const std::vector<MsgTrack>& now_list) {
+    int k = chat.own_list();
+    if (k < 0) return {};
+    const std::vector<MsgTrack>& before = chat.convo.msgs[k].play;
+    if (before.empty() || now_list.size() <= before.size() || sent_.size() != before.size()) return {};
+    for (size_t i = 0; i < before.size(); ++i)
+      if (sent_[i] != before[i].path || now_list[i].path != before[i].path) return {};
+    NowPlaying np = monitor_.now();
+    if (!np.running || np.state == NowPlaying::Stopped) return {};
+    int tr = lib_.find_path(np.file);
+    if (tr < 0 || std::find(sent_.begin(), sent_.end(), lib_.track_key(tr)) == sent_.end()) return {};
+    return std::vector<MsgTrack>(now_list.begin() + (std::ptrdiff_t)before.size(), now_list.end());
   }
 
   // Clic en [Artista](bicho:artist/...): suena todo lo de ese artista, sin LLM.
@@ -3115,7 +3158,10 @@ class App : public WindowHandler {
       return false;
     }
     if (from >= (int)items.size()) from = 0;
-    return monitor_.open(m3u, enqueue, err, from, from > 0 ? items[from].path : "");
+    if (!monitor_.open(m3u, enqueue, err, from, from > 0 ? items[from].path : "")) return false;
+    if (!enqueue) sent_.clear();
+    for (const MsgTrack& m : tracks) sent_.push_back(m.path);
+    return true;
   }
 
   // --- Voz a texto -------------------------------------------------------------
@@ -3648,6 +3694,7 @@ class App : public WindowHandler {
   double spin_at_ = 0;          // último tick del giro del CD
   double last_click_t_ = 0;
   int last_click_x_ = 0, last_click_y_ = 0, last_click_z_ = 0, clicks_ = 0;
+  std::vector<std::string> sent_;     // lo último que se le mandó al reproductor (added_to_playing)
   std::vector<std::string> history_;
   int hist_pos_ = -1;
   std::string draft_;

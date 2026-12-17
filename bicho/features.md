@@ -107,6 +107,14 @@ Clic en un disco y aparecen:
 - Acostado o parado, al fondo o arriba de todo. Se arrastra de cualquier lado y recuerda dónde quedó. La rueda del mouse sube y baja el volumen.
 - El bicho del widget abre la ventana grande.
 
+## Tu lista, armada hablando
+
+- En un chat vas armando **tu lista** de a poco: "dejá solo estos tres", "sumale Chateau", "sacale el segundo", "vaciala". Entiende los nombres mal escritos.
+- **Queda fija:** podés preguntar qué tenés de otras bandas en el medio y la lista no se toca.
+- Se guarda con el chat: al volver a abrir el bicho, sigue ahí.
+- No suena hasta que lo pidas ("ponela"). Si ya está sonando y le sumás un tema, va a la cola sin cortar.
+- En la columna se llama "tu lista", en amarillo. Necesita un LLM (con la búsqueda directa no se puede).
+
 ## Listas en el chat
 
 - Cada respuesta con música lleva un botoncito ("5 temas · 18:24") que abre su lista en la columna. Una lista nueva se abre sola.

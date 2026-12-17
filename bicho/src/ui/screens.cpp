@@ -182,7 +182,8 @@ struct Painter : Gui {
 
     int x = card.x + kPad, w = card.w - 2 * kPad, y = card.y + kPad;
     int prev = chat->other_list(msg, -1), next = chat->other_list(msg, 1);
-    text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f, list_meta(m), th.text2);
+    text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f, ellipsize(ui.mono_sm, list_meta(m), w - XS - 2 * 24.0f - 2 - SM),
+         m.own ? th.accent : th.text2);
     {
       // Dos botoncitos negros, como "+ nuevo chat": la flecha, amarilla si hay otra lista para ese lado.
       constexpr int kArrow = 24;

@@ -778,7 +778,7 @@ void selftest_scan() {
     }
     std::string tt = chat_title_from("dame grindcore!!!!!!!!!!!!!!!!!!!!");
     expect(tt == "dame grindcore!!!!!!!!!!!!!!!!!!!!", "chat title: the request as typed", tt);
-    expect(brain_tool_count() == 7, "the LLM tools parse (valid JSON)", std::to_string(brain_tool_count()));
+    expect(brain_tool_count() == 8, "the LLM tools parse (valid JSON)", std::to_string(brain_tool_count()));
 #ifndef _WIN32
     {
       // Arrancar con el sistema: el .desktop aparece y se va (en una carpeta de prueba, no la del usuario).
@@ -823,6 +823,7 @@ void selftest_scan() {
     mu.kind = Message::User;
     mu.src = "nasum shift";
     ml.kind = Message::Tracks;
+    ml.own = true;
     ml.tracks = br.answer.lines;
     ml.play = br.answer.play;
     ml.meta = "ollama \xC2\xB7 qwen3 4B";
@@ -832,7 +833,7 @@ void selftest_scan() {
     expect(chat && st.add(chat, mu) && st.add(chat, ml) && ml.db_id && st.set_mode(ml.db_id, 1), "save messages");
     std::vector<Message> back_msgs = st.load(chat);
     expect(back_msgs.size() == 2 && back_msgs[0].src == "nasum shift" && back_msgs[1].kind == Message::Tracks &&
-               back_msgs[1].play.size() == br.answer.play.size() && back_msgs[1].play[0].path == br.answer.play[0].path && back_msgs[1].mode == 1,
+               back_msgs[1].play.size() == br.answer.play.size() && back_msgs[1].play[0].path == br.answer.play[0].path && back_msgs[1].mode == 1 && back_msgs[1].own,
            "read messages");
     expect(back_msgs.size() == 2 && back_msgs[1].tokens == 824 && back_msgs[1].gen_ms == 17250 && back_msgs[0].tokens == 0 &&
                back_msgs[1].tokens_in == 15240,
@@ -1005,6 +1006,15 @@ int selftest() {
     ch.list_msg = 1;  // no es una lista (se borró algo): la última
     expect(ch.shown_list() == last, "stale list index");
     ch.list_msg = -1;
+    // La lista del usuario: con las flechas, solo la última versión, y si no quedó vacía.
+    expect(ch.own_list() == -1, "no playlist yet");
+    c.msgs[2].own = c.msgs[last].own = true;
+    expect(ch.own_list() == last && ch.shown_list() == last && ch.other_list(last, -1) == -1, "playlist: only its last version");
+    c.msgs[last].play.clear();
+    c.msgs[last].tracks.clear();
+    expect(ch.own_list() == last && ch.shown_list() == -1 && !list_meta(c.msgs[last]).empty(), "playlist: emptied");
+    c.msgs[2].own = false;
+    expect(ch.shown_list() == 2, "playlist emptied: the other list shows");
     c.remove(last);
   }
   // La columna: cada pestaña deja sus zonas, también en una ventana baja.
@@ -1522,12 +1532,14 @@ int cmd_try(std::vector<std::string> args) {
   Searcher se;
   se.build(lib);
   std::vector<LlmMsg> hist;
+  std::vector<int> own;  // la lista que va armando el usuario
   int convo = 0;
   bool fresh = true;
   for (std::string line : split(txt, '\n')) {
     line = trim(line);
     if (line.empty()) {
       hist.clear();
+      own.clear();
       fresh = true;
       continue;
     }
@@ -1538,10 +1550,17 @@ int cmd_try(std::vector<std::string> args) {
     req.text = line;
     req.db_path = db_path;
     req.history = hist;
+    req.playlist = own;
     double t0 = now_ms();
     BrainResult r = brain_answer(c, lib, se, req);
     std::printf("\n>>> %s\n%s---\n%s\n", line.c_str(), r.log.c_str(), r.answer.text.c_str());
     for (const std::string& l : r.answer.lines) std::printf("  %s\n", l.c_str());
+    if (r.own_changed) {
+      std::printf("  [playlist%s: %d]\n", r.own_play ? ", playing" : "", (int)r.own.play.size());
+      for (const std::string& l : r.own.lines) std::printf("  * %s\n", l.c_str());
+      own.clear();
+      for (const MsgTrack& m : r.own.play) own.push_back(lib.find_path(m.path));
+    }
     if (!r.llm_error.empty()) std::printf(r.llm_cut ? "(cut halfway: %s)\n" : "(no LLM: %s)\n", r.llm_error.c_str());
     std::printf("(%.1f s)\n", (now_ms() - t0) / 1000);
     std::fflush(stdout);

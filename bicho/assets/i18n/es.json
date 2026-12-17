@@ -70,6 +70,9 @@
     "not_masters": "el archivo no es un volcado de masters de Discogs"
   },
   "brain": {
+    "own_list_one": "Tu lista quedó con {{count}} tema.",
+    "own_list_other": "Tu lista quedó con {{count}} temas.",
+    "own_list_empty": "Tu lista quedó vacía.",
     "play": "Dale.",
     "pause": "Pausa.",
     "next": "Va el que sigue.",
@@ -134,6 +137,8 @@
     "chats": "chats"
   },
   "list": {
+    "own": "tu lista",
+    "own_empty": "vacía",
     "empty": "Cuando el bicho te arme una lista en este chat, aparece acá.",
     "replace": "reemplazar lista",
     "queue": "encolar"

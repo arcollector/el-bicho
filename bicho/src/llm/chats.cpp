@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS messages(
   chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
   role TEXT NOT NULL,            -- 'user' | 'bicho' | 'lista'
   text TEXT,
-  tracks_json TEXT,              -- 'lista': {"lines":[...],"play":[{"p":..,"t":..,"d":..}],"mode":0}
+  tracks_json TEXT,              -- 'lista': {"lines":[...],"play":[{"p":..,"t":..,"d":..}],"mode":0,"own":true}
   created_at INTEGER NOT NULL,
   meta TEXT,                     -- con qué se contestó: "ollama · qwen3 4B", "búsqueda directa"
   tokens INTEGER,                -- tokens que generó el LLM para esta respuesta (sumando todos los pasos)
@@ -69,6 +69,7 @@ std::string tracks_to_json(const Message& m) {
   j.set("lines", lines);
   j.set("play", play);
   j.set("mode", m.mode);
+  if (m.own) j.set("own", true);
   return j.dump();
 }
 
@@ -81,6 +82,7 @@ void tracks_from_json(const std::string& s, Message& m) {
     m.play.push_back({o["p"].str(), o["t"].str(), o["d"].integer()});
   }
   m.mode = j["mode"].integer();
+  m.own = j["own"].boolean();
 }
 
 }  // namespace

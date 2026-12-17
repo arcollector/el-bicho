@@ -70,6 +70,9 @@
     "not_masters": "the file isn't a Discogs masters dump"
   },
   "brain": {
+    "own_list_one": "Your list has {{count}} track now.",
+    "own_list_other": "Your list has {{count}} tracks now.",
+    "own_list_empty": "Your list is empty now.",
     "play": "Sure.",
     "pause": "Paused.",
     "next": "Next one.",
@@ -134,6 +137,8 @@
     "chats": "chats"
   },
   "list": {
+    "own": "your list",
+    "own_empty": "empty",
     "empty": "When the bicho makes you a list in this chat, it shows up here.",
     "replace": "replace list",
     "queue": "enqueue"

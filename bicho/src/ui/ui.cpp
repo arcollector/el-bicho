@@ -85,9 +85,19 @@ bool Ui::init() {
   return true;
 }
 
+int ChatData::own_list() const {
+  for (int i = (int)convo.msgs.size() - 1; i >= 0; --i)
+    if (convo.msgs[i].kind == Message::Tracks && convo.msgs[i].own) return i;
+  return -1;
+}
+
 int ChatData::other_list(int from, int dir) const {
-  for (int i = from + dir; i >= 0 && i < (int)convo.msgs.size(); i += dir)
-    if (convo.msgs[i].kind == Message::Tracks) return i;
+  // De la lista del usuario, solo la última versión, y si no quedó vacía.
+  const int own = own_list();
+  for (int i = from + dir; i >= 0 && i < (int)convo.msgs.size(); i += dir) {
+    const Message& m = convo.msgs[i];
+    if (m.kind == Message::Tracks && (!m.own || (i == own && !m.play.empty()))) return i;
+  }
   return -1;
 }
 

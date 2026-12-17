@@ -22,14 +22,16 @@ namespace {
 const char* kDash = " \xE2\x80\x94 ";  // " — "
 constexpr int kMaxRounds = 8;          // idas y vueltas con el LLM en un pedido
 constexpr size_t kMaxPlay = 100;       // temas en una lista
+constexpr size_t kMaxOwn = 300;        // en la lista que arma el usuario
 constexpr float kSureScore = 0.85f;    // sin LLM, la búsqueda directa solo vale si encontró justo eso
 
 // Lo que el LLM puede hacer. Las descripciones van en inglés y sin ejemplos: el LLM decide qué usar
 // y contesta en el idioma del usuario.
 const char* kTools = R"J([
 {"type":"function","function":{"name":"sql","description":"Run one read-only SQLite SELECT on the user's music database and get the rows. Tables: tracks(id, album_id, title, artist [the song's artist; on compilations it differs from the album's], artist_id, disc, tracknum, duration_s, genre [the file tag], rel_path); albums(id, artist, album, year, genre [the file tag], label, source, format, nfo_text [the .nfo text that came with the files], track_count, root [where the album is: a folder on disk, or 'subsonic:<url>' for the user's Navidrome server], rel_path [the folder under root; on a server, the server's album id]); artists(id, name, genres, country, notes) [the band of each song is tracks.artist_id; genres/country/notes: what is known about the band, may be empty. artists.genres is the genre of the collection: the band was labeled with it, or the user set it. The genre tags of songs and albums come with the files and are often generic (Death Metal on a grindcore band), so for a genre go by artists.genres first]; discogs(artist_id, dname, year, title, genres, styles) [Discogs releases by artists with that name]; moments(id, path, pos_s, title, note, created) [moments of songs the user saved: the file, the second, what was playing, what the user said; created is a unix time]. Names come from the file tags. LIKE ignores case only for ASCII. Cells longer than 2000 characters are cut.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
-{"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id>, album:<albums.id> (the whole album) or moment:<moments.id> (a saved moment: its song starts at that second)"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
-{"type":"function","function":{"name":"show","description":"Show a list of songs on screen without playing it: the user plays it or queues it from there. For when the user asks to find, search or list songs instead of asking to hear them. Same items or query as play.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> or album:<albums.id>"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are listed in that order"}}}}},
+{"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> <its title>, album:<albums.id> <its title> (the whole album) or moment:<moments.id> (a saved moment: its song starts at that second). The title is checked against the id"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
+{"type":"function","function":{"name":"show","description":"Show a list of songs on screen without playing it: the user plays it or queues it from there. For when the user asks to find, search or list songs instead of asking to hear them. Same items or query as play.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> <its title> or album:<albums.id> <its title>"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are listed in that order"}}}}},
+{"type":"function","function":{"name":"playlist","description":"The playlist the user is building with you in this chat. It stays as it is from one request to the next until the user changes it: searching, showing or playing other songs does not touch it. After each call it is shown on screen. set: it becomes exactly the given songs, in that order (to start it, keep only some, reorder, or empty it by giving none); add: the given songs go at the end; remove: the given songs are taken out; show: put it on screen again, unchanged; play: play it from the start. set, add, remove and show make no sound.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["set","add","remove","show","play"]},"items":{"type":"array","items":{"type":"string"},"description":"For set, add and remove: song:<tracks.id> <its title> or album:<albums.id> <its title>. The title is checked against the id"},"query":{"type":"string","description":"Instead of items: an SQLite SELECT whose first column is tracks.id"}},"required":["action"]}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
 {"type":"function","function":{"name":"save_moment","description":"Save the moment of what is playing now: the song and the second it is at. For when the user says this part is great, or wants to remember it.","parameters":{"type":"object","properties":{"note":{"type":"string","description":"What the user said about it, as they said it"}},"required":["note"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
@@ -41,6 +43,8 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
 - When the user asks for a genre, a style or a mood (not a band, an album or a song), choose the songs at random every time (ORDER BY RANDOM() in sql) and mix bands, so the same request does not always get the same songs. For a band or an album, keep their order.
 - When the user wants to see or find songs rather than hear them, show them with show; play is for when they want to hear them. Never say you made or put a list without calling play or show: what you don't send is not on screen.
+- The user can build a playlist with you, little by little over many requests: use the playlist tool. When they pick songs out of what you showed them (keep only these), set the playlist to those songs. When they say to add or take out something, add or remove it. Only the songs they picked go in: while they build it they often ask what they have by someone, or say what kind of music they want next, and that is to choose from. Show them that (the songs of the band they named, if they named one) with show, not play, and leave the playlist as it is until they say which ones; never fill it with songs of your own choice unless they ask you to choose. When they say they are happy with it or ask how it is going, put it on screen with the playlist tool (action show) instead of writing its songs. Play it only when they ask to hear it. If the collection has several versions of a song they pick, take the plain studio one and say in a few words which other versions there are.
+- When they ask what they have by a band, look in tracks.artist, not only in albums: many bands are only on compilations.
 - The same album (or band) can be both in the user's folders and on their Navidrome server (albums.root). If what they ask for is in both, ask once which one they want, then stick to that choice for the rest of the chat.
 - When the user says yes to something you offered, the ids are in your earlier tool results: play them right away, without searching again.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
@@ -70,6 +74,8 @@ std::string clean_answer(std::string s) {
     if (nl != std::string::npos && end > nl) s = trim(s.substr(nl + 1, end - nl - 1));
   }
   if (s.size() >= 2 && s.front() == '"' && s.back() == '"') s = trim(s.substr(1, s.size() - 2));
+  // Gemini a veces manda la respuesta dos veces, pegada.
+  if (size_t h = s.size() / 2; h > 10 && s.size() % 2 == 0 && s.compare(0, h, s, h, h) == 0) s.resize(h);
   if (s.size() > 900) {
     size_t cut = s.rfind(". ", 900);
     s = s.substr(0, cut == std::string::npos ? 900 : cut + 1);
@@ -128,6 +134,7 @@ struct Tools {
   int start_s = -1;               // el primero de `playing` arranca en ese segundo (un momento guardado)
   bool played = false;
   bool show_only = false;          // lo último fue show: la lista no suena
+  std::vector<int> own;            // la lista del usuario, como va quedando
   std::vector<std::string> used;  // herramientas usadas, en orden (para el modo)
   const std::atomic<bool>* cancel = nullptr;
 
@@ -136,6 +143,7 @@ struct Tools {
     if (name == "sql") return sql(args["query"].str());
     if (name == "play") return play(args["items"], args["query"].str());
     if (name == "show") return play(args["items"], args["query"].str(), true);
+    if (name == "playlist") return playlist(args["action"].str(), args["items"], args["query"].str());
     if (name == "player") return player(args["command"].str());
     if (name == "save_moment") return save_moment(args["note"].str());
     if (name == "wikipedia") return wikipedia(args["query"].str(), args["lang"].str());
@@ -190,16 +198,38 @@ struct Tools {
     return "Saved moment:" + std::to_string(id) + ": " + title + " at " + format_time(req.now_pos_s) + ".";
   }
 
-  // "album:35" → 35; -1 si no.
-  static int64_t id_of(const std::string& s, const char* prefix) {
-    std::string t = lower_ascii(trim(s));
+  // "album:35" → 35, "song:12 Traffic" → 12 (y el título en `title`); -1 si no.
+  static int64_t id_of(const std::string& s, const char* prefix, std::string* title = nullptr) {
+    std::string t = trim(s);
     size_t pl = std::strlen(prefix);
-    if (t.compare(0, pl, prefix) != 0) return -1;
+    if (lower_ascii(t.substr(0, pl)) != prefix) return -1;
     t = t.substr(pl);
+    size_t sp = t.find(' ');
+    if (sp != std::string::npos) {
+      if (title) *title = trim(t.substr(sp + 1));
+      t = t.substr(0, sp);
+    }
     if (t.empty() || t.size() > 9) return -1;
     for (char c : t)
       if (c < '0' || c > '9') return -1;
     return std::stoll(t);
+  }
+
+  // Al copiar de una lista larga, los modelos a veces agarran el id del renglón de al lado: el título que
+  // mandan con cada id tiene que ser el de ese tema (o disco). Devuelve el error para el LLM, o "".
+  std::string wrong_titles(const Json& items) const {
+    std::string out;
+    for (size_t i = 0; i < items.size(); ++i) {
+      std::string said, real, it = items[i].str();
+      int64_t n;
+      if ((n = id_of(it, "song:", &said)) >= 0 && lib.track_index(n) >= 0) real = lib.tracks[lib.track_index(n)].title;
+      else if ((n = id_of(it, "album:", &said)) >= 0 && lib.album_index(n) >= 0) real = lib.albums[lib.album_index(n)].album;
+      std::string a = norm_name(said), b = norm_name(real);
+      // Alcanza con que uno contenga al otro: "Traffic", "Traffic (Original Mix)", "Tiesto — Traffic".
+      if (a.empty() || b.empty() || a.find(b) != std::string::npos || b.find(a) != std::string::npos) continue;
+      out += (out.empty() ? "" : "; ") + it.substr(0, it.find(' ')) + " is \"" + real + "\", not \"" + said + "\"";
+    }
+    return out.empty() ? "" : out + ". Look up the right ids and call again with all the items.";
   }
 
   // Dónde empieza el LIMIT final de una consulta (fuera de paréntesis, comillas y comentarios), o npos.
@@ -358,6 +388,7 @@ struct Tools {
 
   // `only_show`: la lista va a la pantalla sin sonar (la herramienta show).
   std::string play(const Json& items, const std::string& query, bool only_show = false) {
+    if (std::string wrong = wrong_titles(items); !wrong.empty()) return "Nothing was played: " + wrong;
     std::vector<int> tracks;
     std::set<int> seen_t;
     std::set<std::string> seen_k;  // el mismo tema en dos carpetas (flac y mp3) suena una vez
@@ -419,12 +450,7 @@ struct Tools {
     show_only = only_show;
     start_s = moment_t >= 0 && tracks[0] == moment_t ? moment_s : -1;
     std::string out = (only_show ? "Shown on screen, not playing: " : "Now playing ") + std::to_string(tracks.size()) +
-                      (tracks.size() == 1 ? " song" : " songs") + ":";
-    for (size_t i = 0; i < tracks.size() && i < 5; ++i) {
-      const LibTrack& tr = lib.tracks[tracks[i]];
-      out += (i ? "; " : " ") + track_artist(lib, tracks[i]) + kDash + (tr.title.empty() ? tr.rel_path : tr.title);
-    }
-    if (tracks.size() > 5) out += "; and " + std::to_string(tracks.size() - 5) + " more";
+                      (tracks.size() == 1 ? " song" : " songs");
     if (start_s >= 0) out += ". The first one starts at " + format_time(start_s);
     if (!bad.empty()) out += ". Not found: " + bad[0];
     if (left_out) out += ". A list holds at most " + std::to_string(kMaxPlay) + " songs: " + std::to_string(left_out) + " were left out, nothing is queued";
@@ -441,7 +467,78 @@ struct Tools {
                ", which Winamp can't play over the network, so the server sends them as MP3 at 320 kbps. Tell the "
                "user in a few words (the files on the server are untouched)";
     }
-    return out + ".";
+    return out + "." + song_list(lib, tracks);
+  }
+
+  // Un renglón por tema, "song:12 Suburban Train — Tiesto" (en un solo renglón confunden los ids): con los ids, para que el próximo pedido ("dejá solo esos") no
+  // tenga que buscarlos de nuevo.
+  static std::string song_list(const Library& lib, const std::vector<int>& tracks) {
+    std::string out;
+    for (size_t i = 0; i < tracks.size(); ++i) {
+      const LibTrack& tr = lib.tracks[tracks[i]];
+      out += "\nsong:" + std::to_string(tr.id) + " " + (tr.title.empty() ? tr.rel_path : tr.title) + kDash + track_artist(lib, tracks[i]);
+    }
+    return out;
+  }
+
+  // La lista que el usuario arma de a poco: dura todo el chat (la ventana la guarda y la manda en cada pedido).
+  std::string playlist(const std::string& action_in, const Json& items, const std::string& query) {
+    std::string action = lower_ascii(trim(action_in));
+    const bool show = action == "show", play_it = action == "play";
+    if (show || play_it) {
+      if (own.empty()) return "The playlist is empty: nothing to " + action + ".";
+      res.own_changed = true;
+      if (play_it) res.own_play = true;
+      return "Playlist " + std::string(play_it ? "now playing" : "shown on screen, not playing") + ": " + std::to_string(own.size()) +
+             (own.size() == 1 ? " song." : " songs.");
+    }
+    if (action != "set" && action != "add" && action != "remove")
+      return "Unknown action \"" + action_in + "\": use set, add, remove, show or play.";
+    if (std::string wrong = wrong_titles(items); !wrong.empty()) return "Not changed: " + wrong;
+    std::vector<int> picked;
+    std::set<int> seen;
+    std::string notes;
+    auto pick = [&](int t) {
+      if (t >= 0 && seen.insert(t).second) picked.push_back(t);
+    };
+    if (!trim(query).empty()) {
+      std::vector<int64_t> ids;
+      std::string err = query_ids(query, ids);
+      if (!err.empty()) return "Not changed: " + err;
+      for (int64_t id : ids) pick(lib.track_index(id));
+      if (picked.empty()) return "Not changed: the query gave no songs (its first column has to be tracks.id).";
+    }
+    for (size_t i = 0; i < items.size(); ++i) {
+      std::string it = items[i].str();
+      int64_t n;
+      if ((n = id_of(it, "album:")) >= 0 && lib.album_index(n) >= 0) {
+        for (int t : lib.albums[lib.album_index(n)].tracks) pick(t);
+      } else if ((n = id_of(it, "song:")) >= 0 && lib.track_index(n) >= 0) {
+        pick(lib.track_index(n));
+      } else {
+        notes += (notes.empty() ? " Not found: " : ", ") + it;
+      }
+    }
+    // Nada reconocido no es "vaciala": solo set sin ningún tema la vacía.
+    if (picked.empty() && (action != "set" || !notes.empty())) return "Not changed: no songs given." + notes;
+    if (action == "set") own.clear();
+    size_t same = 0, left_out = 0;
+    if (action == "remove") {
+      size_t before = own.size();
+      own.erase(std::remove_if(own.begin(), own.end(), [&](int t) { return seen.count(t) > 0; }), own.end());
+      if (own.size() == before) return "Not changed: those songs are not in the playlist." + notes;
+    } else {
+      for (int t : picked) {
+        if (std::find(own.begin(), own.end(), t) != own.end()) ++same;
+        else if (own.size() >= kMaxOwn) ++left_out;
+        else own.push_back(t);
+      }
+    }
+    if (same) notes += " Already in it: " + std::to_string(same) + ".";
+    if (left_out) notes += " A playlist holds at most " + std::to_string(kMaxOwn) + " songs: " + std::to_string(left_out) + " were left out.";
+    res.own_changed = true;
+    if (own.empty()) return "Playlist is empty now." + notes;
+    return "Playlist has " + std::to_string(own.size()) + (own.size() == 1 ? " song now." : " songs now.") + notes + song_list(lib, own);
   }
 
   std::string player(const std::string& cmd) {
@@ -719,6 +816,9 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
                 std::to_string(lib.albums[lib.tracks[req.now_track].album].id) + ")";
     system += "\n";
   }
+  if (!req.playlist.empty())
+    system += "The playlist the user is building in this chat, as it is now (" + std::to_string(req.playlist.size()) +
+              (req.playlist.size() == 1 ? " song" : " songs, in order") + "):" + Tools::song_list(lib, req.playlist) + "\n";
   msgs.push_back({"system", system});
   // Lo anterior del chat, como fue: los pedidos, las herramientas que usó con lo que devolvieron y
   // las respuestas. Los ids de las llamadas se renumeran: dos pedidos pueden haber usado el mismo.
@@ -746,7 +846,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   else
     msgs.push_back({"user", req.text});
 
-  Tools run{lib, se, req, res, {}, -1, false, false, {}, cancel};
+  Tools run{lib, se, req, res, {}, -1, false, false, req.playlist, {}, cancel};
   LlmOptions o;
   o.tools = &tools;
   o.max_tokens = 6000;  // los que razonan gastan buena parte en eso
@@ -830,6 +930,9 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       bool clean = (((c.name == "play" && out.compare(0, 12, "Now playing ") == 0) ||
                      (c.name == "show" && out.compare(0, 6, "Shown ") == 0)) &&
                     out.find(". Not found: ") == std::string::npos && out.find(" were left out") == std::string::npos) ||
+                   (c.name == "playlist" && out.compare(0, 9, "Playlist ") == 0 &&
+                    out.find(". Not found: ") == std::string::npos && out.find(". Already in it: ") == std::string::npos &&
+                    out.find(" were left out") == std::string::npos) ||
                    (c.name == "player" && out.compare(0, 7, "Unknown") != 0);
       if (!clean) final_now = false;
     }
@@ -845,6 +948,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     res.answer.start_s = run.start_s;
     res.answer.show_only = run.show_only;
   }
+  if (res.own_changed) dj_fill(lib, run.own, res.own);
   res.mode = run.used.empty() ? "chat" : "";
   for (size_t i = 0; i < run.used.size(); ++i) res.mode += (i ? "+" : "") + run.used[i];
   text = strip_ids(clean_answer(text));
@@ -859,6 +963,9 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       text = run.playing.size() == 1 && !lib.tracks[run.playing[0]].title.empty()
                  ? ::t("brain.playing_one", {{"track", lib.tracks[run.playing[0]].title}})
                  : ::t("brain.playing_many", (int64_t)run.playing.size());
+    else if (res.own_changed)
+      text = run.own.empty() ? ::t("brain.own_list_empty")
+                             : ::t(res.own_play ? "brain.playing_many" : "brain.own_list", (int64_t)run.own.size());
     else if (res.has_control) text = ::t(ctl[(int)res.control]);
     else if (res.llm_cut) text = ::t("brain.try_later");
     else text = ::t("brain.no_answer");
