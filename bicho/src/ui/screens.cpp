@@ -49,8 +49,11 @@ struct Painter : Gui {
 
   // --- La columna ----------------------------------------------------------------
 
-  // Flota a la izquierda, a 16 de los bordes: 340 de ancho, menos si la ventana es angosta.
-  int col_w() const { return std::clamp(340 - (1000 - cv.width()) * 2 / 5, 244, 340); }
+  // Flota a la izquierda, a 16 de los bordes. Con su aire ocupa 1/4 de la ventana (el chat, 3/4), pero nunca
+  // menos de 340; solo se achica más si la ventana es angosta.
+  int col_w() const {
+    return std::max(std::clamp(340 - (1000 - cv.width()) * 2 / 5, 244, 340), cv.width() / 4 - MD - SM);
+  }
   Rect column() const { return Rect{MD, MD, col_w(), cv.height() - 2 * MD}; }
   int main_left() const { return MD + col_w() + SM; }
   // Ventana baja (800x600 en XP): todo más apretado, para que se vean más temas.
