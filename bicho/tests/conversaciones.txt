@@ -31,6 +31,16 @@ bueno esta bien, me quedo con esta lista de momento
 sacale traffic
 dale, ponela
 
+# Una lista de un género: la arma de entrada (cuántos temas, depende) y le suma los 15 de la banda sin preguntar.
+queiro hacer una playlist de grindcore!!!!!!!!!!!!
+ponene tambien los temas de una banda, el nombre no me lo acuerdo, pero un tema se llama terror rises!!!!!!!!!!!!!!!!
+agrega todos esos temas a la lista original
+
+# "La lista original" solo se había mostrado: tiene que quedar con las dos bandas (10 de Flesh Grinder y 9 de Fatal).
+mostrame los temas de flesh grinder
+y ahora los de fatal
+agrega todos esos temas a la lista original
+
 # Una lista elegida por el bicho, corregida por posición y con temas de otra banda.
 armame una lista de 5 temas de grindcore, elegilos vos
 sacale el segundo y el ultimo

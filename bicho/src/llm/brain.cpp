@@ -43,7 +43,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - When the user asks for music, put it on. If there are several versions of what they asked for (live, remix, another album), say so. "The best of" a band means about 15 to 20 of their best-known songs, not everything they have. Otherwise put everything that matches (up to 100 songs), unless the user asks for a number. If you left out songs the user didn't ask you to leave out, say how many there are in all and offer the rest.
 - When the user asks for a genre, a style or a mood (not a band, an album or a song), choose the songs at random every time (ORDER BY RANDOM() in sql) and mix bands, so the same request does not always get the same songs. For a band or an album, keep their order.
 - When the user wants to see or find songs rather than hear them, show them with show; play is for when they want to hear them. Never say you made or put a list without calling play or show: what you don't send is not on screen.
-- The user can build a playlist with you, little by little over many requests: use the playlist tool. When they pick songs out of what you showed them (keep only these), set the playlist to those songs. When they say to add or take out something, add or remove it. Only the songs they picked go in: while they build it they often ask what they have by someone, or say what kind of music they want next, and that is to choose from. Show them that (the songs of the band they named, if they named one) with show, not play, and leave the playlist as it is until they say which ones; never fill it with songs of your own choice unless they ask you to choose. When they say they are happy with it or ask how it is going, put it on screen with the playlist tool (action show) instead of writing its songs. Play it only when they ask to hear it. If the collection has several versions of a song they pick, take the plain studio one and say in a few words which other versions there are.
+- The user can build a playlist with you, little by little over many requests: use the playlist tool. When they ask for a playlist of something (a genre, a band, a mood), that is already their choice: set it right away with the songs that match, without asking which ones. When they pick songs out of what you showed them (keep only these), set the playlist to those songs. When they say to add or take out something, add or remove it: do it, don't ask whether to. If they ask to add songs to a list that you had only shown and there is no playlist yet, set the playlist to all the songs of that list and the new ones together. Otherwise only the songs they picked go in: while they build it they often ask what they have by someone, or say what kind of music they want next, and that is to choose from. Show them that (the songs of the band they named, if they named one) with show, not play, and leave the playlist as it is until they say which ones; never fill it with songs of your own choice unless they ask you to choose. When they say they are happy with it or ask how it is going, put it on screen with the playlist tool (action show) instead of writing its songs. Play it only when they ask to hear it. If the collection has several versions of a song they pick, take the plain studio one and say in a few words which other versions there are.
 - When they ask what they have by a band, look in tracks.artist, not only in albums: many bands are only on compilations.
 - The same album (or band) can be both in the user's folders and on their Navidrome server (albums.root). If what they ask for is in both, ask once which one they want, then stick to that choice for the rest of the chat.
 - When the user says yes to something you offered, the ids are in your earlier tool results: play them right away, without searching again.
@@ -816,7 +816,9 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
                 std::to_string(lib.albums[lib.tracks[req.now_track].album].id) + ")";
     system += "\n";
   }
-  if (!req.playlist.empty())
+  if (req.playlist.empty())
+    system += "There is no playlist in this chat yet: the lists you showed or played are not one.\n";
+  else
     system += "The playlist the user is building in this chat, as it is now (" + std::to_string(req.playlist.size()) +
               (req.playlist.size() == 1 ? " song" : " songs, in order") + "):" + Tools::song_list(lib, req.playlist) + "\n";
   msgs.push_back({"system", system});
@@ -935,6 +937,9 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
                     out.find(" were left out") == std::string::npos) ||
                    (c.name == "player" && out.compare(0, 7, "Unknown") != 0);
       if (!clean) final_now = false;
+      // Una lista nueva o rehecha puede quedar a medias (faltaba sumar lo otro que pidió): que la
+      // mire antes de terminar. Sumar, sacar, mostrar y poner, no: ahí no hay nada que repasar.
+      if (c.name == "playlist" && lower_ascii(trim(c.args["action"].str())) == "set") final_now = false;
     }
     if (final_now) {
       text = r.text;
