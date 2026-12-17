@@ -16,15 +16,13 @@ FONTS = os.path.join(ROOT, "assets", "fonts")
 OUT = os.path.join(ROOT, "assets", "gen")
 os.makedirs(OUT, exist_ok=True)
 
-# Íconos usados (nombre -> codepoint), ver assets/fonts/MaterialSymbolsOutlined.codepoints
+# Íconos usados (nombre -> codepoint), los códigos están en fonts.google.com/icons
 ICONS = {
     "add": 0xE145,
     "arrow_forward": 0xE5C8,
-    "album": 0xE019,
     "check": 0xE668,
     "close": 0xE5CD,
     "content_copy": 0xE14D,
-    "crop_square": 0xE3C6,
     "delete": 0xE92E,
     "edit": 0xF097,
     "expand_less": 0xE5CE,
@@ -34,7 +32,6 @@ ICONS = {
     "play_arrow": 0xE037,
     "push_pin": 0xF10D,
     "refresh": 0xE5D5,
-    "remove": 0xE15B,
     "skip_next": 0xE044,
     "skip_previous": 0xE045,
     "speed": 0xE9E4,
