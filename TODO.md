@@ -16,6 +16,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 - [x] Flechas ‹ › más chicas y con un espacio entre ellas.
 - [x] La columna ocupa 1/4 de la ventana y el chat 3/4 (nunca menos de 340: se nota desde unos 1.450 de ancho).
 - [x] Pestaña "chats" como el mock `bicho/mockups/sidebar_pesta_a_chats.html`: una tarjeta con "todos tus chats" y "+ nuevo chat" en el mismo renglón, filas más juntas y el chat abierto en amarillo.
+- [x] La pestaña elegida y las flechas ‹ ›, al estilo de "+ nuevo chat": negras con letra amarilla (la flecha, gris si no hay otra lista para ese lado).
 - [ ] **Rediseño, lo que falta probar:** los kbps y adelantar con el Winamp de verdad (probado con un Audacious falso), y todo en XP.
 - [x] **Búsqueda directa = buscador:** muestra todo lo que coincide y no pone nada a sonar: artistas (link al panel), discos (link al panel) y los temas (los de esos discos primero, con ▶ y reemplazar/encolar). Coincide si cada palabra escrita es el principio de una palabra del nombre ("axel" → Axel Rudi Pell, "black sab" → Black Sabbath). Si falla el LLM, sigue la de antes (la mejor, solo si es segura). `bicho-cli browse <texto>`.
 - [x] **Búsqueda directa en el menú de modelos del chat:** grupo "sin llm" → "búsqueda directa" (`[llm] model = none`): el pedido va directo a la búsqueda en la colección, sin LLM. No aparece en el menú de etiquetar; con el chat en búsqueda directa, etiquetar usa el automático.

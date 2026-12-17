@@ -149,6 +149,12 @@ struct Painter : Gui {
     ui.add_zone(Rect{sx - kKnob, y, sw + 2 * kKnob, kRow}, Z_VOLUME);
   }
 
+  // El fondo de los botoncitos de la columna ("+ nuevo chat", las flechas): negro; con el mouse encima, borde amarillo.
+  void black_button(const Rect& r, bool hot) {
+    cv.fill_round_rect(r, 8, th.bg);
+    cv.stroke_round_rect(r, 8, hot ? th.accent : th.line, 1.0f, hot ? 0.6f : 0.5f);
+  }
+
   // La lista que armó el bicho en este chat: "5 temas · 18:24", ‹ › para las otras, los temas (clic = suena
   // desde ahí) y abajo "reemplazar lista / encolar". `a`: el lugar que hay.
   void playlist(const Rect& a) {
@@ -178,19 +184,17 @@ struct Painter : Gui {
     int prev = chat->other_list(msg, -1), next = chat->other_list(msg, 1);
     text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f, list_meta(m), th.text2);
     {
-      constexpr int kArrow = 22, kGap = 4, kIn = 2;
-      Rect nav{x + w - (2 * kArrow + kGap + 2 * kIn), y + (kHead - kArrow) / 2 - kIn, 2 * kArrow + kGap + 2 * kIn, kArrow + 2 * kIn};
-      cv.fill_round_rect(nav, 8, th.bg);
-      cv.stroke_round_rect(nav, 8, th.line, 1.0f, 0.5f);
-      // Amarilla si hay otra lista para ese lado; si no, negra.
+      // Dos botoncitos negros, como "+ nuevo chat": la flecha, amarilla si hay otra lista para ese lado.
+      constexpr int kArrow = 24;
+      int ay = y + (kHead - kArrow) / 2;
       auto arrow = [&](int ax, uint32_t ic, int z, bool can) {
-        Rect b{ax, nav.y + kIn, kArrow, kArrow};
-        if (can) cv.fill_round_rect(b, 6, th.accent, st.hover == z ? 0.9f : 1.0f);
-        icon_centered(ic, ui.icon_14, b, can ? th.on_accent : th.text2, can ? 1.0f : 0.35f);
+        Rect b{ax, ay, kArrow, kArrow};
+        black_button(b, can && st.hover == z);
+        icon_centered(ic, ui.icon_14, b, can ? th.accent : th.text2, can ? 1.0f : 0.35f);
         if (can) ui.add_zone(b, z);
       };
-      arrow(nav.x + kIn, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0);
-      arrow(nav.x + kIn + kArrow + kGap, ICON_CHEVRON_RIGHT, Z_LIST_NEXT, next >= 0);
+      arrow(x + w - 2 * kArrow - XS, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0);
+      arrow(x + w - kArrow, ICON_CHEVRON_RIGHT, Z_LIST_NEXT, next >= 0);
     }
     y += kHead + SM;
 
@@ -971,7 +975,7 @@ struct Painter : Gui {
     const int pad = small ? 10 : MD, x = c.x + 1 + MD, w = c.w - 2 * (1 + MD);
     int y = c.y + 1 + pad;
 
-    // Las pestañas: la elegida, en amarillo lleno.
+    // Las pestañas: la elegida, un botón negro con la letra amarilla, como "+ nuevo chat".
     Rect tabs{x, y, w, 38};
     cv.fill_round_rect(tabs, 12, th.bg);
     cv.stroke_round_rect(tabs, 12, th.line, 1.0f, 0.5f);
@@ -980,10 +984,10 @@ struct Painter : Gui {
       Rect b{i ? tabs.right() - 5 - tw : tabs.x + 5, tabs.y + 5, tw, 28};
       int z = i ? Z_TAB_CHATS : Z_TAB_NOW;
       bool on = d.side_tab == i;
-      if (on) cv.fill_round_rect(b, 8, th.accent);
+      if (on) cv.stroke_round_rect(b, 8, th.line);
       std::string label = t(i ? "side.chats" : "side.now");
       const TextStyle& s = on ? ui.mono_sm_bold : ui.mono_sm;
-      text(s, std::round(b.x + (b.w - text_width(s, label)) / 2), b.y + 6.0f, label, on ? th.on_accent : st.hover == z ? th.text : th.text2);
+      text(s, std::round(b.x + (b.w - text_width(s, label)) / 2), b.y + 6.0f, label, on ? th.accent : st.hover == z ? th.text : th.text2);
       ui.add_zone(b, z);
     }
     y += tabs.h + pad;
@@ -1036,9 +1040,7 @@ struct Painter : Gui {
     const std::string head = t("chats.header"), add = t("chats.new");
     int bw = 1 + 10 + 14 + XS + (int)std::ceil(text_width(ui.mono_sm, add)) + 10 + 1;
     Rect nb{x + w - bw, y, bw, kHead};
-    cv.fill_round_rect(nb, 8, th.bg);
-    if (st.hover == Z_NEW_CHAT) cv.stroke_round_rect(nb, 8, th.accent, 1.0f, 0.6f);
-    else cv.stroke_round_rect(nb, 8, th.line, 1.0f, 0.5f);
+    black_button(nb, st.hover == Z_NEW_CHAT);
     icon(ICON_ADD, ui.icon_14, nb.x + 11.0f, y + (kHead - 14) / 2.0f, th.accent);
     text(ui.mono_sm, nb.x + 11.0f + 14 + XS, y + (kHead - 16) / 2.0f, add, th.accent);
     ui.add_zone(nb, Z_NEW_CHAT);
