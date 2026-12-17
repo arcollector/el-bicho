@@ -108,7 +108,7 @@
     "untagged_go": "tag them in scan →",
     "new": "new chat",
     "untitled": "new chat",
-    "header": "CHATS",
+    "header": "ALL YOUR CHATS",
     "pin": "Pin",
     "unpin": "Unpin",
     "rename": "Rename",
@@ -129,7 +129,12 @@
     "add_in_settings": "add models in settings",
     "small": "small model ({{size}}): may answer anything"
   },
+  "side": {
+    "now": "playing",
+    "chats": "chats"
+  },
   "list": {
+    "empty": "When the bicho makes you a list in this chat, it shows up here.",
     "replace": "replace list",
     "queue": "enqueue"
   },

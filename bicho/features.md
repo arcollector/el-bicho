@@ -88,13 +88,15 @@ Clic en un disco y aparecen:
 - Usa el **volcado de Discogs** (sin internet, leído de a pedazos) más el LLM, que decide en tandas. Sin el volcado, etiqueta solo con el LLM.
 - Cada banda se etiqueta una vez y no se vuelve a tocar.
 
-## La barra de reproducción
+## La columna "sonando"
 
-- Qué suena (artista — tema, como dicen los tags), el tiempo y un **CD** que gira mientras suena y se queda quieto en pausa.
+- A la izquierda, lo que suena: la **tapa**, el **formato y los kbps** ("FLAC · 942 kbps"), el tema, la banda y el avance.
+- **Clic en la barra de avance para adelantar** o volver (archivos de tu disco; en los temas de Navidrome no se puede).
+- Debajo, la **lista de temas**, con el que suena en amarillo.
 - Los títulos largos pasan en **carrusel**.
 - **Anterior, play, pausa, siguiente** y **volumen**.
 - **La pausa no te hace perder el lugar:** en Winamp, apretar play estando en pausa sigue desde donde estaba, en vez de arrancar el tema de cero.
-- **Sin tapa** (o sin nada sonando), el CD muestra la imagen del bicho.
+- **Sin tapa** (o sin nada sonando), la tapa es la imagen del bicho.
 - En **Windows 7 en adelante**, anterior, play, pausa y siguiente aparecen también en la miniatura de la barra de tareas, como en Winamp.
 - Funciona con **Winamp** (XP y Windows) y **Audacious** (Linux).
 
@@ -107,7 +109,8 @@ Clic en un disco y aparecen:
 
 ## Listas en el chat
 
-- Cada respuesta con música muestra la lista de temas.
+- Cada respuesta con música lleva un botoncito ("5 temas · 18:24") que abre su lista en la columna. Una lista nueva se abre sola.
+- Con las flechas **‹ ›** de la columna pasás por las otras listas del mismo chat.
 - **Cada tema tiene su ▶:** va la lista entera al reproductor y suena desde ese tema.
 - Debajo de cada lista elegís **reemplazar** lo que suena o **encolar**.
 
@@ -147,7 +150,8 @@ Se configuran en Ajustes, y en el chat se cambia de modelo con un menú:
 ## La ventana
 
 - **Un solo look oscuro** con acento amarillo: letra Nunito y los datos en IBM Plex Mono. La barra de título de Windows queda oscura. Tu mensaje va en un globo a la derecha; las respuestas, con la cara del bicho; el tema que suena se resalta en amarillo en la lista.
-- **Chats en la columna izquierda:** el más nuevo arriba. Con el mouse encima de un chat, **fijar** (alfiler), **renombrar** o **borrar**.
+- **Columna flotante con dos pestañas:** "sonando" y "chats"; abajo, escanear y ajustes. El fondo de la ventana termina en un degradado amarillo suave.
+- **Pestaña "chats":** el más nuevo arriba. Con el mouse encima de un chat, **fijar** (alfiler), **renombrar** o **borrar**.
 - **Debajo de cada respuesta:** copiar, editar el pedido o borrarlo. **Debajo de tu pedido:** copiar y volver a mandar (⟳).
 - **Scroll con la rueda y barras finas** en el chat, la columna de chats y Ajustes.
 - **Texto como en un editor de verdad:**

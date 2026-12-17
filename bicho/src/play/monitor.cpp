@@ -92,6 +92,8 @@ void PlayerMonitor::run() {
     }
     int vol = want_volume_.exchange(-1);
     if (p && vol >= 0) p->set_volume(vol);
+    int to = want_seek_.exchange(-1);
+    if (p && to >= 0) p->seek(to);
     NowPlaying np = p ? p->status() : NowPlaying();
     // Un momento guardado: cuando su tema ya suena, al segundo pedido.
     std::string sf;

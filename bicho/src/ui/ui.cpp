@@ -38,6 +38,7 @@ bool Ui::init() {
   mono_sm = {&mono, 12, 16};
   mono_sm_bold = {&mono_medium, 12, 16};  // lo resaltado en mono (font-medium del mock)
   mono_md = {&mono, 13, 18};
+  label_md = {&sans_600, 12, 16};
   icon_14 = {&icons, 14, 14};
   icon_12 = {&icons, 12, 12};
   icon_15 = {&icons, 15, 15};
@@ -57,6 +58,7 @@ bool Ui::init() {
         std::copy_n(&nc.rgba[((size_t)(y0 + y) * nc.w + x0) * 4], (size_t)side * 4, &mid.rgba[(size_t)y * side * 4]);
     }
     no_cover42 = image_scale(mid.empty() ? nc : mid, 42, 42);
+    no_cover64 = image_scale(nc, 64, 64);
     no_cover96 = image_scale(nc, 96, 96);
   }
   if (no_cover42.empty()) no_cover42 = cover42;
@@ -81,6 +83,17 @@ bool Ui::init() {
       }
   }
   return true;
+}
+
+int ChatData::other_list(int from, int dir) const {
+  for (int i = from + dir; i >= 0 && i < (int)convo.msgs.size(); i += dir)
+    if (convo.msgs[i].kind == Message::Tracks) return i;
+  return -1;
+}
+
+int ChatData::shown_list() const {
+  if (list_msg >= 0 && list_msg < (int)convo.msgs.size() && convo.msgs[list_msg].kind == Message::Tracks) return list_msg;
+  return other_list((int)convo.msgs.size(), -1);
 }
 
 TextEdit* AppData::field(int zone) {

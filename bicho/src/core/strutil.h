@@ -27,3 +27,4 @@ std::string norm_name(std::string_view s);
 
 // 1842 → "1.842" (como en el mock).
 std::string thousands(int64_t n);
+std::string format_time(int seconds);  // 3:41 → "03:41"; 1:02:03 → "1:02:03"

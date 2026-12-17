@@ -21,12 +21,12 @@ enum ZoneId {
   Z_SETTINGS,
   Z_PLAY,
   Z_PAUSE,
-  Z_PREV,          // ⏮ en la barra de reproducción
+  Z_PREV,          // ⏮ en la tarjeta de lo que suena
   Z_NEXT,          // ⏭
-  Z_VOL_ICON,      // el parlante de la barra: silenciar / volver
+  Z_VOL_ICON,      // el parlante: silenciar / volver
   Z_VOLUME,        // la barra de volumen (clic o arrastrar)
   Z_LINK,          // texto clickeable genérico
-  Z_SCAN_STATUS,   // "escaneando… 54%" en la barra de reproducción
+  Z_SCAN_STATUS,   // en un chat vacío, "etiquetarlas en escanear →"
   Z_OLLAMA_CHECK,  // "✓ conectado ⟳" en ajustes: probar de nuevo
   Z_ND_CHECK,      // lo mismo para navidrome (vuelve a bajar el catálogo)
   Z_MODEL_PICK,    // "qwen3 4B ⌄" al lado del prompt
@@ -43,6 +43,12 @@ enum ZoneId {
   Z_STT_CANCEL,    // la ✕ del globo mientras pasa a texto
   Z_BRAIN_CANCEL,  // la ✕ al lado del bicho bailando: corta la respuesta
   Z_WIDGET_OPEN,   // en el widget del escritorio: el bicho, abre la ventana grande
+  Z_TAB_NOW,       // la columna: la pestaña "sonando"
+  Z_TAB_CHATS,     // y la de los chats
+  Z_LIST_PREV,     // ‹ › en la lista de la columna: las otras que armó el bicho en este chat
+  Z_LIST_NEXT,
+  Z_LIST_VIEW,     // los temas de esa lista (fondo: la rueda los mueve)
+  Z_SEEK,          // la barra de avance del tema (clic o arrastrar)
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -90,7 +96,8 @@ enum ZoneId {
   Z_CHAT_ROW,            // Z_CHAT_ROW + i: chat i de la columna
   Z_CHAT_ACT = 900000,   // Z_CHAT_ACT + CHAT_ACTIONS * chat + acción (fijar / renombrar / borrar / sí, borrar)
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
-  Z_TRACK_PLAY = 500000000,  // Z_TRACK_PLAY + 10000 * mensaje + tema: el ▶ de ese tema en una lista del chat
+  Z_LIST_SHOW = 400000000,   // Z_LIST_SHOW + mensaje: "5 temas · 18:24" en la respuesta: esa lista, a la columna
+  Z_TRACK_PLAY = 500000000,  // Z_TRACK_PLAY + 10000 * mensaje + tema: ese tema en la lista de la columna
 };
 
 // Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).
@@ -123,7 +130,7 @@ struct ScanView {
   std::string percent;          // "54%"
   std::string current;          // archivo que se está leyendo
   std::vector<ScanLine> log;
-  std::string bar;              // "escaneando… 54%" en la barra de reproducción; vacío si no escanea
+  std::string bar;              // "escaneando… 54%" en la columna, en lugar de "escanear"; vacío si no escanea
   // Sección 2: la info de las bandas (Discogs y el LLM, al terminar el escaneo). Vacía = no se muestra.
   std::string band_title;       // "buscando info de las bandas"
   float band_progress = 0;
@@ -133,15 +140,21 @@ struct ScanView {
   bool band_busy = false, band_pending = false;
 };
 
-// Lo que suena, para la barra de reproducción.
+// Lo que suena, para la tarjeta de la columna y el widget.
 struct NowView {
   std::string title;   // "Artista — Tema", como dicen los tags; vacío = nada sonando
+  std::string track, artist;  // lo mismo, separado
+  std::string format;  // "FLAC · 942 kbps" (lo que se sepa)
   std::string time;    // "02:14"
   std::string length;  // "03:38": lo que dura el tema (vacío = no se sabe)
-  float progress = -1; // 0..1 del tema (para la rayita del widget); -1 = no se sabe
+  float progress = -1; // 0..1 del tema; -1 = no se sabe
+  bool seekable = false;  // se puede adelantar (un tema por la red, no)
+  float seek = -1;        // arrastrando la barra de avance (o recién soltada): dónde quedó, 0..1
+  std::string seek_time;  // y qué minuto es
   std::string file;    // el archivo que suena (se resalta en las listas del chat)
-  Image cover;         // 42x42 (se dibuja como CD), o vacía si el disco no tiene tapa
-  bool playing = false;  // el CD gira solo mientras suena
+  Image cover;         // 42x42 (el CD del widget), o vacía si el disco no tiene tapa
+  Image cover64;       // la misma, en la tarjeta de la columna
+  bool playing = false;  // el CD del widget gira solo mientras suena
   float angle = 0;       // giro del CD, en radianes
   int volume = -1;       // 0..100 del reproductor; -1 = no se sabe (la barra queda apagada)
   double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
@@ -183,6 +196,10 @@ struct ChatData {
   bool pinned = false;   // fijado arriba de la lista
   std::string title;
   Conversation convo;
+  int list_msg = -1;     // la lista que muestra la columna (índice en convo.msgs); -1 = la última
+  // La que se muestra ahora (-1: este chat no tiene ninguna), y la anterior (dir -1) o siguiente (1) a `from`.
+  int shown_list() const;
+  int other_list(int from, int dir) const;
 };
 
 // El panel de una banda, desde la derecha (clic en el link de una banda).
@@ -250,6 +267,9 @@ struct AppData {
   AlbumPanel album;  // abierto uno de los dos paneles a la vez
   float settings_scroll = 0;               // ajustes no entra en 800x600
   float settings_h = 0;                    // el largo de ajustes, medido al dibujar (para el scroll)
+  int side_tab = 0;                        // la columna: 0 = sonando, 1 = chats
+  float list_scroll = 0;                   // los temas de la lista de la columna, cuando no entran
+  bool list_reveal = false;                // que quede a la vista el que suena (si está en esa lista)
   float chats_scroll = 0;                  // la lista de chats de la columna, cuando no entran
   int chats_reveal = -1;                   // un chat que tiene que quedar a la vista (el nuevo)
   std::string version;                     // arriba a la derecha de ajustes: "bicho 23 (2026-12-10 14:05 UTC)" (vacío en el demo)
@@ -303,9 +323,10 @@ class Ui {
 
   // Dibuja la ventana entera en `cv` según `s` y recalcula las zonas.
   void draw(Canvas& cv, const UiState& s, AppData& data);
-  // Solo la barra de arriba (el CD que gira, el carrusel del título), sobre lo que ya está dibujado.
-  void draw_bar(Canvas& cv, const UiState& s, AppData& data);
-  static int bar_height();
+  // El título de lo que suena, cuando no entra y va pasando (vacío = está quieto): se puede redibujar
+  // solo eso, sobre lo que ya está dibujado.
+  const Rect& marquee_rect() const { return marquee_; }
+  void draw_marquee(Canvas& cv, const UiState& s, AppData& data);
   // El widget del escritorio, entero (w x h), con sus propias zonas. `hover`: la zona bajo el mouse.
   void draw_widget(Canvas& cv, int hover, AppData& data);
   int widget_hit(int x, int y) const { return widget_zones_.hit(x, y); }
@@ -321,12 +342,12 @@ class Ui {
 
   // Nunito (400, 600 y 800: una instancia por peso) e IBM Plex Mono (400 y 500).
   Font sans, sans_600, sans_800, mono, mono_medium, icons, icons_600, icons_700;
-  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_sm_bold, mono_md,
+  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_sm_bold, mono_md, label_md,
       icon_14, icon_12, icon_15,
       icon_15_semibold,  // botones de la barra (text-title-md: peso 600)
       icon_14_bold;      // "+" de "nuevo chat" (font-bold)
   Image cover42;  // tapa de mentira (demo)
-  Image no_cover42, no_cover96;  // la de un disco sin tapa (assets/gen/no-cover.jpg, de mockups/not cover.png)
+  Image no_cover42, no_cover64, no_cover96;  // la de un disco sin tapa (assets/gen/no-cover.jpg, de mockups/not cover.png)
   Image avatar;   // la carita del bicho al lado de las respuestas (32 px)
   std::vector<Image> dance;  // el bicho bailando mientras piensa (32 px; kDanceFps cuadros por segundo)
   static constexpr int kDanceFps = 24;  // los del video
@@ -335,6 +356,12 @@ class Ui {
   void add_zone(const Rect& r, int id) { zones_.add(r, id); }
   Zones zones_;
   Zones widget_zones_;
+  Rect marquee_;
+
+ private:
+  // El fondo de la ventana (el degradado de abajo y la columna, con su grano): se arma una vez por tamaño.
+  void backdrop(Canvas& cv, const Theme& th, const Rect& column);
+  Canvas back_;
 };
 
 // Datos de muestra: el chat del mock, uno con formato y links, y uno con 300 mensajes.

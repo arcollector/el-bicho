@@ -37,6 +37,11 @@ class PlayerMonitor {
   // Cuando `file` empiece a sonar, saltar a ese segundo (volver a un momento guardado). Se espera
   // hasta 10 s a que el reproductor lo arranque.
   void seek_when_playing(const std::string& file, int sec);
+  // Ya, en el tema que suena (arrastrar la barra de avance).
+  void seek(int sec) {
+    want_seek_ = sec;
+    poke_ = true;
+  }
   std::string player_name();
 
  private:
@@ -47,7 +52,7 @@ class PlayerMonitor {
   NowPlaying now_;
   std::function<void()> on_change_;
   std::atomic<bool> quit_{false}, poke_{false};
-  std::atomic<int> want_volume_{-1};
+  std::atomic<int> want_volume_{-1}, want_seek_{-1};
   std::string seek_file_;  // con mu_
   int seek_sec_ = -1, seek_tries_ = 0;
   std::string jump_file_;  // con mu_

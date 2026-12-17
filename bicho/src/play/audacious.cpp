@@ -1,4 +1,5 @@
 // Audacious: se le pasa la lista por la línea de comandos y se le pregunta con audtool.
+#include <algorithm>
 #include <cstdlib>
 
 #include "core/i18n.h"
@@ -62,7 +63,7 @@ class Audacious : public Player {
     // Varios comandos en una sola llamada: una línea de respuesta por comando.
     if (!run_capture(audtool_,
                      {"playback-status", "current-song-filename", "current-song-output-length-seconds",
-                      "current-song-length-seconds", "current-song", "get-volume"},
+                      "current-song-length-seconds", "current-song", "get-volume", "current-song-bitrate-kbps"},
                      out, 2000))
       return np;
     std::vector<std::string> l = split(out, '\n');
@@ -75,7 +76,8 @@ class Audacious : public Player {
     np.len_s = std::atoi(l[3].c_str());
     if (np.len_s <= 0) np.len_s = -1;
     np.title = trim(l[4]);
-    if (l.size() >= 6 && !trim(l[5]).empty()) np.volume = std::atoi(l[5].c_str());
+    if (l.size() >= 6 && !trim(l[5]).empty()) np.volume = std::min(100, std::max(0, std::atoi(l[5].c_str())));
+    if (l.size() >= 7) np.kbps = std::max(0, std::atoi(l[6].c_str()));
     return np;
   }
 

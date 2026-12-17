@@ -50,7 +50,7 @@ void demo_fill(AppData& d, const Ui& ui) {
   Conversation& c0 = d.chats[0].convo;
   c0.add(user("Quiero metalcore para romper las paredes, dame los mejores temas de As I Lay Dying."));
   c0.add(bicho("Arm\xC3\xA9 5 cl\xC3\xA1sicos sin intros lentas. No ten\xC3\xA9s The Powerless Rise, "
-               "as\xC3\xAD que Parallels qued\xC3\xB3 afuera. Ya suena en Winamp."));
+               "as\xC3\xAD que Parallels qued\xC3\xB3 afuera. Ya los ten\xC3\xA9s en la lista de la izquierda."));
   Message t0 = tracks({"01 94 Hours \xE2\x80\x94 As I Lay Dying 03:11", "02 Confined \xE2\x80\x94 As I Lay Dying 03:12",
                        "03 Through Struggle \xE2\x80\x94 As I Lay Dying 03:58",
                        "04 Nothing Left \xE2\x80\x94 As I Lay Dying 03:43",
@@ -61,6 +61,8 @@ void demo_fill(AppData& d, const Ui& ui) {
              {"D:\\Flac_Under\\As I Lay Dying\\03 Through Struggle.flac", "As I Lay Dying - Through Struggle", 238},
              {"D:\\Flac_Under\\As I Lay Dying\\04 Nothing Left.flac", "As I Lay Dying - Nothing Left", 223},
              {"D:\\Flac_Under\\As I Lay Dying\\05 The Sound of Truth.flac", "As I Lay Dying - The Sound of Truth", 260}};
+  const char* names[] = {"94 Hours", "Confined", "Through Struggle", "Nothing Left", "The Sound of Truth"};
+  for (size_t i = 0; i < t0.play.size(); ++i) t0.play[i].name = names[i], t0.play[i].artist = "As I Lay Dying";
   t0.meta = "ollama \xC2\xB7 qwen3 4B \xC2\xB7 23:41";
   t0.tokens = 824;
   t0.tokens_in = 15240;
@@ -181,8 +183,13 @@ static void demo_fields(AppData& d, const Ui& ui) {
 
   // Lo que suena en el mock.
   d.now.title = "Icon of Evil — Locust Worship";
+  d.now.track = "Locust Worship";
+  d.now.artist = "Icon of Evil";
+  d.now.format = "FLAC \xC2\xB7 942 kbps";
+  d.now.progress = 0.48f;
+  d.now.seekable = true;
   d.now.time = "02:14";
-  d.now.length = "03:38";
+  d.now.length = "04:38";
   d.now.cover = ui.cover42;
   d.now.playing = true;
   d.now.file = "D:\\Flac_Under\\As I Lay Dying\\01 94 Hours.flac";  // se resalta en la lista del chat

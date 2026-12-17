@@ -13,6 +13,7 @@ class Ui;
 struct MsgTrack {
   std::string path, title;  // title: "Artista - Tema" para la lista .m3u8
   int duration_s = 0;
+  std::string name{}, artist{};  // para mostrarlo en dos renglones (sale del índice: no se guarda)
 };
 
 struct Message {
@@ -34,18 +35,21 @@ struct Message {
   // y una ✕, sin texto (no se guarda).
   bool busy = false;
   double busy_ms = 0;               // cuánto hace (los puntitos titilan)
+  int names_gen = 0;                // Tracks: con qué carga del índice se llenaron name y artist de `play`
 
   // Calculado por Conversation::layout.
   RichText rich;
   RichLayout lay;
   float y = 0, h = 0;      // posición dentro del contenido
-  float text_h = 0;        // alto del texto (en Tracks, sin la fila de modos)
+  float text_h = 0;        // alto del texto (en Tracks, el de la pastilla)
   float foot_y = -1;       // la línea de modelo y hora, relativa a y (-1 = no lleva)
-  float tx = 0, ty = 0;    // dónde empieza el texto, relativo al borde izquierdo y a y (burbuja, tarjeta, sangría)
-  float box_w = 0;         // User: ancho de la burbuja. Tracks: de la tarjeta
+  float tx = 0, ty = 0;    // dónde empieza el texto, relativo al borde izquierdo y a y (burbuja, sangría)
+  float box_w = 0;         // User: ancho de la burbuja. Tracks: de la pastilla
   bool avatar = false;     // primera parte de una respuesta: lleva la carita del bicho a la izquierda
 };
 
+// "5 temas · 18:24" de una lista (sin el tiempo si no se sabe).
+std::string list_meta(const Message& m);
 // "hace 5 segundos", "hace 12 minutos", "hace 3 horas", "ayer 23:41", "hace 3 días", "12 nov", "12 nov 2025".
 // Los textos están todos acá, para traducirlos de una vez.
 std::string time_ago(int64_t t, int64_t now);
@@ -73,13 +77,12 @@ class Conversation {
   float scroll = 0;          // píxeles desde arriba
   ConvoPos anchor, caret;    // selección [min, max)
   int hover_msg = -1, hover_link = -1;
+  int shown_list = -1;       // la lista que está en la columna (su pastilla va en amarillo)
 
   void add(Message m);       // agrega y marca para recalcular (si estaba abajo, sigue abajo)
   void clear();
   void remove(int i);        // saca un mensaje (el "pensando…" cuando llega la respuesta)
 
-  // El archivo que suena: su tema se resalta en las listas.
-  void set_now(const std::string& file);
   // Recalcula el corte de línea si cambió el ancho o los mensajes.
   void layout(const Ui& ui, float width);
   float content_height() const { return content_h_; }
@@ -95,7 +98,6 @@ class Conversation {
   ConvoPos hit(float x, float y) const;
   // Link bajo el punto: devuelve la URL (vacía si no hay) y deja hover_msg/hover_link.
   std::string link_at(float x, float y, int* msg = nullptr, int* link = nullptr) const;
-  // Modos "reemplazar / encolar": zonas en coordenadas del contenido visible.
   bool text_at(float x, float y) const;  // hay texto ahí (para el cursor en forma de I)
 
   void mouse_down(float x, float y, int clicks, bool shift);
@@ -109,9 +111,9 @@ class Conversation {
   bool has_selection() const { return anchor != caret; }
   std::string selected_text() const;
 
-  // Dibuja en `view` (en píxeles de la ventana). `zone_base` + 2*msg + item: zonas de los modos;
+  // Dibuja en `view` (en píxeles de la ventana). `list_base` + msg: la pastilla de una lista;
   // `act_base` + FOOT_ACTIONS*msg + acción: los íconos del pie.
-  void draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int zone_base,
+  void draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int list_base,
             int act_base) const;
 
  private:
@@ -121,5 +123,4 @@ class Conversation {
   float content_h_ = 0, view_h_ = 0;
   int drag_mode_ = 0;
   ConvoPos drag_a_, drag_b_;
-  std::string now_;
 };

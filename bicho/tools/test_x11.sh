@@ -19,15 +19,23 @@ mkdir -p "$FAKE_AUD"
 cat > "$FAKE/audacious" <<'EOF'
 #!/bin/sh
 [ "$1" = "-e" ] && shift && { cat "$1" >> "$FAKE_AUD/lista"; exit 0; }
-cp "$1" "$FAKE_AUD/lista"; echo playing > "$FAKE_AUD/st"
+cp "$1" "$FAKE_AUD/lista"; echo 1 > "$FAKE_AUD/idx"; echo playing > "$FAKE_AUD/st"
 EOF
 cat > "$FAKE/audtool" <<'EOF'
 #!/bin/sh
 st=$(cat "$FAKE_AUD/st" 2>/dev/null || echo stopped)
-inf=$(grep -m1 '^#EXTINF' "$FAKE_AUD/lista" 2>/dev/null)
+idx=$(cat "$FAKE_AUD/idx" 2>/dev/null || echo 1)
+inf=$(grep '^#EXTINF' "$FAKE_AUD/lista" 2>/dev/null | sed -n "${idx}p")
+case $1 in
+  playlist-jump) echo "$1 $2" >> "$FAKE_AUD/saltos"; echo "$2" > "$FAKE_AUD/idx"; exit 0 ;;
+  playback-seek) echo "$1 $2" >> "$FAKE_AUD/saltos"; exit 0 ;;
+esac
 for c in "$@"; do case $c in
+  playlist-length) grep -c '^#EXTINF' "$FAKE_AUD/lista" ;;
+  get-volume) echo 70 ;;
+  current-song-bitrate-kbps) echo 320 ;;
   playback-status) echo "$st" ;;
-  current-song-filename) grep -m1 -v '^#' "$FAKE_AUD/lista" | tr -d '\r' ;;
+  current-song-filename) grep -v '^#' "$FAKE_AUD/lista" | sed -n "${idx}p" | tr -d '\r' ;;
   current-song-output-length-seconds) echo 12 ;;
   current-song-length-seconds) echo "$inf" | sed 's/^#EXTINF:\([0-9]*\),.*/\1/' ;;
   current-song) echo "$inf" | sed 's/^[^,]*,//' | tr -d '\r' ;;
@@ -71,11 +79,18 @@ check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FALLA $1: '$2' (e
 shot() { xwd -root -silent | convert xwd:- -crop "${WIDTH}x${HEIGHT}+${X}+${Y}" +repage "$OUT/x11_$1.png"; }
 mv_to() { xdotool mousemove --sync $((X + $1)) $((Y + $2)); }
 
+# "reemplazar lista" debajo de la lista de la columna (sin LLM, la búsqueda directa la muestra sin ponerla).
+list_zone() { awk '$1 >= 1000 && $1 < 400000 { print int($2 + $4 / 2), int($3 + $5 / 2); exit }' $ZONAS; }
+click_replace() {
+  for i in $(seq 1 50); do [ -n "$(list_zone)" ] && break; sleep 0.1; done
+  set -- $(list_zone); [ -n "${1:-}" ] && { mv_to $1 $2; xdotool click 1; }
+}
+
 # 1. Arrastrar en la conversación de un mensaje a otro y copiar (arriba de todo de la conversación).
 mv_to 600 300; xdotool click --repeat 40 4
 sleep 0.3
-mv_to 330 107; xdotool mousedown 1
-for i in 1 2 3 4 5 6 7 8 9 10; do mv_to $((330 + i * 27)) $((107 + i * 9)); sleep 0.02; done
+mv_to 470 54; xdotool mousedown 1
+for i in 1 2 3 4 5 6 7 8 9 10; do mv_to $((470 + i * 24)) $((54 + i * 11)); sleep 0.02; done
 xdotool mouseup 1
 sleep 0.2
 xdotool key ctrl+c
@@ -123,6 +138,7 @@ check "pegar y copiar 1 MB (INCR)" "$n" "1000000"
 
 # 5. Abrir el chat de 300 mensajes (el cuarto de la columna) y hacer scroll con la rueda.
 xdotool key Escape
+click_zone Z_TAB_CHATS
 click_zone Z_CHAT_ROW 3
 mv_to 600 264; xdotool click --repeat 10 4
 sleep 0.3
@@ -146,30 +162,48 @@ check "raíz guardada en bicho.ini" "$(grep roots $XDG_CONFIG_HOME/bicho/bicho.i
 click_zone Z_SETTINGS
 shot 5_ajustes
 
-# 8. Pedir un disco en el chat: va a Audacious y la barra muestra lo que suena; la pausa le llega.
+# 8. Pedir un disco en el chat: va a Audacious y la columna pasa sola a "sonando", con la lista; la pausa le llega.
 click_zone Z_CHAT_ROW 3
 click_zone Z_PROMPT
 xdotool type --delay 10 "nasum shift"
 xdotool key Return
-sleep 2.5
+click_replace
+for i in $(seq 1 50); do grep -q playing $FAKE_AUD/st 2>/dev/null && break; sleep 0.1; done
+sleep 1.5  # que la ventana se entere
 shot 6_sonando
 check "play desde la ventana" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista 2>/dev/null)" "3"
 check "qué suena" "$($BIN/bicho-cli now --player audacious | head -1 | cut -d, -f1)" "Audacious: playing"
-# El CD de la barra (44x44 en x = 164, centrado en y = 31.5) gira mientras suena y se queda quieto en pausa.
-disc() { xwd -root -silent | convert xwd:- -crop "44x44+$((X + 164))+$((Y + 10))" +repage -depth 8 rgb:- | md5sum; }
-d1=$(disc); sleep 0.4; d2=$(disc)
-check "el CD gira mientras suena" "$([ "$d1" != "$d2" ] && echo si || echo no)" "si"
-# Barra (ventana de 1000): ⏮ ▶ ⏸ ⏭ de 23 de ancho, separados por 4, el último pegado al borde derecho de
-# la columna de 672 (x = 836); centrados en y = 32.
 click_zone Z_PAUSE
 sleep 0.5
-check "pausa desde la barra" "$(cat $FAKE_AUD/st)" "paused"
-sleep 1.2  # el monitor pregunta una vez por segundo
-d1=$(disc); sleep 0.4; d2=$(disc)
-check "el CD se queda quieto en pausa" "$([ "$d1" = "$d2" ] && echo si || echo no)" "si"
+check "pausa desde la columna" "$(cat $FAKE_AUD/st)" "paused"
+# Clic en el segundo tema de la lista: suena ese (la lista va entera).
+track() { awk -v n=$1 '$1 >= 500000000 && ($1 - 500000000) % 10000 == n { print int($2 + $4 / 2), int($3 + $5 / 2); exit }' $ZONAS; }
+: > $FAKE_AUD/saltos
+set -- $(track 1); mv_to $1 $2; xdotool click 1
+for i in $(seq 1 50); do grep -q 'playlist-jump 2' $FAKE_AUD/saltos && break; sleep 0.1; done
+check "clic en un tema de la lista" "$(grep 'playlist-jump' $FAKE_AUD/saltos | sort -u)" "playlist-jump 2"
+check "la lista va entera" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" "3"
+sleep 1.5  # que la ventana se entere del tema nuevo
+# La barra de avance: clic en la mitad.
+click_zone Z_SEEK
+sleep 0.8
+shot 6b_adelantar
+check "adelantar" "$(grep -c 'playback-seek' $FAKE_AUD/saltos)" "1"
+: > $FAKE_AUD/saltos
 click_zone Z_NEXT
 click_zone Z_PREV
 sleep 0.5
+# Otra lista en el mismo chat: las flechas pasan de una a otra.
+click_zone Z_PROMPT
+xdotool type --delay 10 "terror rises"
+xdotool key Return
+sleep 2
+a=$(awk '$1 >= 500000000 { print int(($1 - 500000000) / 10000); exit }' $ZONAS)
+shot 6c_dos_listas
+click_zone Z_LIST_PREV
+sleep 0.3
+b=$(awk '$1 >= 500000000 { print int(($1 - 500000000) / 10000); exit }' $ZONAS)
+check "flecha a la lista anterior" "$([ -n "$b" ] && [ "$b" -lt "$a" ] && echo si || echo "$a $b")" "si"
 check "siguiente y anterior" "$(tr '\n' ' ' < $FAKE_AUD/saltos 2>/dev/null)" "playlist-advance playlist-reverse "
 kill $APP; wait $APP 2>/dev/null
 
@@ -191,9 +225,13 @@ if [ "${BICHO_TEST_LLM:-0}" = 1 ] && $BIN/bicho-cli models --host "$OLLAMA" >/tm
   grep -q "$MODEL" /tmp/modelos.txt || MODEL=qwen3-4b:latest
   sed -i "s|^model = .*|model = ollama:$MODEL|" "$INI"
   REQ="dame grindcore"
+  REQ2="Poneme Terror Rises de los Screams of Windows Son"
+  MORE="ya"
   echo "--    con Ollama en $OLLAMA ($MODEL)"
 else
   REQ="nasum shift"
+  REQ2="terror rises"
+  MORE="screams"
   echo "--    sin Ollama: búsqueda directa"
 fi
 : > $FAKE_AUD/lista
@@ -205,13 +243,17 @@ xdotool type --delay 10 "$REQ"
 xdotool key Return
 sleep 0.5
 shot 7_pensando
+eval "$(xdotool getwindowgeometry --shell "$(xdotool search --class bicho | head -1)")"
+[ $HAVE_OLLAMA = 1 ] || click_replace
 # El LLM puede tardar (varias vueltas con herramientas, un 9B que no entra entero en la placa): hasta 300 s.
 for i in $(seq 1 $WAIT); do [ "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" = "3" ] && break; sleep 1; done
 check "pedido con el cerebro ($REQ)" "$(grep -ci 'nasum.*.mp3' $FAKE_AUD/lista)" "3"
-xdotool type --delay 10 "Poneme Terror Rises de los Screams of Windows Son"
+click_zone Z_PROMPT
+xdotool type --delay 10 "$REQ2"
 xdotool key Return
 # Se espera a que la respuesta quede guardada.
 for i in $(seq 1 $WAIT); do $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | grep -q "· 6 messages" && break; sleep 1; done
+[ $HAVE_OLLAMA = 1 ] || { click_replace; for i in $(seq 1 30); do grep -q terror_rises $FAKE_AUD/lista && break; sleep 0.1; done; }
 check "tema puntual" "$(grep -c terror_rises $FAKE_AUD/lista)" "1"
 sleep 0.5
 shot 8_chat
@@ -228,10 +270,10 @@ shot 9_reabierto
   "$($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -cE '\{ollama · [^}]*\} [0-9.,]+ tok/s, [0-9]+ tokens')" "2"
 
 # 9b. Los íconos del pie de la última respuesta: copiar, editar el pedido (se rehace) y borrar.
-#     Las zonas salen de BICHO_ZONAS: Z_MSG_ACT (1000000) + 3 * mensaje + acción (0 copiar, 1 editar, 2 borrar);
-#     desde 500000000 son los ▶ de los temas (Z_TRACK_PLAY), no van.
+#     Las zonas salen de BICHO_ZONAS: Z_MSG_ACT (1000000) + 4 * mensaje + acción (0 copiar, 1 editar, 2 borrar);
+#     desde 400000000 son las listas y sus temas (Z_LIST_SHOW, Z_TRACK_PLAY), no van.
 foot() {  # foot <acción>: centro del ícono en la última respuesta
-  awk -v a=$1 '$1 >= 1000000 && $1 < 500000000 && ($1 - 1000000) % 3 == a { if ($1 > best) { best = $1; x = int($2 + $4 / 2); y = int($3 + $5 / 2) } }
+  awk -v a=$1 '$1 >= 1000000 && $1 < 400000000 && ($1 - 1000000) % 4 == a { if ($1 > best) { best = $1; x = int($2 + $4 / 2); y = int($3 + $5 / 2) } }
                END { print x, y }' $ZONAS
 }
 click_foot() { set -- $(foot $1); mv_to $1 $2; xdotool click 1; }
@@ -239,16 +281,16 @@ msgs() { $BIN/bicho-cli chats --db $XDG_CONFIG_HOME/bicho/bicho.db | head -1 | s
 eval "$(xdotool getwindowgeometry --shell "$(xdotool search --class bicho | head -1)")"
 click_foot 0
 sleep 0.3
-check "copiar la respuesta (texto y lista)" "$(xclip -o -selection clipboard 2>/dev/null | grep -c 'Terror Rises')" "2"
+check "copiar la respuesta (texto y lista)" "$(xclip -o -selection clipboard 2>/dev/null | grep -c '^01 Terror Rises')" "1"
 click_foot 1
 sleep 0.3
 xdotool key End
-xdotool type --delay 10 " ya"
+xdotool type --delay 10 " $MORE"
 xdotool key Return
-for i in $(seq 1 $WAIT); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "Son ya$" && [ "$(msgs)" = "6 messages" ] && break; sleep 1; done
+for i in $(seq 1 $WAIT); do $BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -q "$REQ2 $MORE$" && [ "$(msgs)" = "6 messages" ] && break; sleep 1; done
 sleep 0.5
 shot 9b_editado
-check "editar el pedido y rehacerlo" "$(msgs) / $($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c '> Poneme Terror Rises')" \
+check "editar el pedido y rehacerlo" "$(msgs) / $($BIN/bicho-cli chats -v --db $XDG_CONFIG_HOME/bicho/bicho.db | grep -c "> $REQ2")" \
   "6 messages / 1"
 click_foot 2
 sleep 0.5

@@ -22,6 +22,7 @@ constexpr WPARAM IPC_ISPLAYING = 104;           // 1 sonando, 3 en pausa, 0 para
 constexpr WPARAM IPC_GETOUTPUTTIME = 105;       // wparam 0: posición en ms; 1: largo en segundos
 constexpr WPARAM IPC_JUMPTOTIME = 106;          // wparam: ms; 0 bien, -1 no suena, 1 pasado el final
 constexpr WPARAM IPC_GETLISTPOS = 125;
+constexpr WPARAM IPC_GETINFO = 126;             // wparam 1: kbps del tema que suena
 constexpr WPARAM IPC_GETLISTLENGTH = 124;
 constexpr WPARAM IPC_GETWND = 260;             // wparam IPC_GETWND_PE (1): la ventana de la lista
 constexpr WPARAM IPC_PE_DELETEINDEX = 104;      // a la ventana de la lista: borra ese renglón
@@ -88,6 +89,10 @@ class Winamp : public Player {
     np.title = title_from_window(h);
     LRESULT vol = ipc(h, (WPARAM)-666, IPC_SETVOLUME);
     if (vol >= 0 && vol <= 255) np.volume = (int)((vol * 100 + 127) / 255);
+    if (np.state != NowPlaying::Stopped) {
+      LRESULT kbps = ipc(h, 1, IPC_GETINFO);
+      if (kbps > 0 && kbps < 100000) np.kbps = (int)kbps;
+    }
     return np;
   }
 

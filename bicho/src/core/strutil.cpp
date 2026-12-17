@@ -197,3 +197,11 @@ std::string thousands(int64_t n) {
   if (n < 0) out.insert(out.begin(), '-');
   return out;
 }
+
+std::string format_time(int s) {
+  if (s < 0) s = 0;
+  char b[32];
+  if (s >= 3600) std::snprintf(b, sizeof b, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+  else std::snprintf(b, sizeof b, "%02d:%02d", s / 60, s % 60);
+  return b;
+}

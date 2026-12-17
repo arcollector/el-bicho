@@ -19,11 +19,17 @@ constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, I
                    ICON_VOLUME_UP = 0xE050, ICON_VOLUME_OFF = 0xE04F,
                    ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE,
                    ICON_MORE_VERT = 0xE5D4, ICON_ARROW_FORWARD = 0xE5C8, ICON_PIN = 0xF10D, ICON_EDIT = 0xF097,
-                   ICON_DELETE = 0xE92E, ICON_MIC = 0xE31D, ICON_MORE_HORIZ = 0xE5D3;
+                   ICON_DELETE = 0xE92E, ICON_CHEVRON_LEFT = 0xE5CB, ICON_CHEVRON_RIGHT = 0xE5CC, ICON_MIC = 0xE31D, ICON_MORE_HORIZ = 0xE5D3;
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
-constexpr int kSidebarW = 224, kMainMax = 672, kBarH = 64;
+constexpr int kMainMax = 672, kChatRow = 34;
+
+// `b` con esa opacidad sobre `a`, ya mezclado (las cajas translúcidas del mock).
+Color over(Color a, Color b, float k) {
+  auto ch = [&](int s) { return (Color)std::lround((a >> s & 0xFF) * (1 - k) + (b >> s & 0xFF) * k) << s; };
+  return ch(16) | ch(8) | ch(0);
+}
 
 // Las pantallas del bicho, armadas con los widgets de gui/.
 struct Painter : Gui {
@@ -41,103 +47,205 @@ struct Painter : Gui {
     Gui::field(*d.field(zone), zone, x, top, w, st.focus == zone, st.caret_on);
   }
 
-  void playback_bar() {
-    int W = cv.width();
-    int y0 = 0;
-    cv.fill_rect(Rect{0, y0, W, kBarH - 1}, th.bar_bg);
-    hline(0, y0 + kBarH - 1, W, th.bar_line);
+  // --- La columna ----------------------------------------------------------------
 
-    int inner_w = std::min(kMainMax, W - 2 * MD);
-    int x = MD + (W - 2 * MD - inner_w) / 2;
-    int right = x + inner_w;
-    // h-16 con borde abajo: 63 de contenido y todo centrado en vertical. Los botones miden 32 de alto
-    // (heredan un interlineado de 24, más p-1).
-    constexpr int kRow = 32;
-    int cy = y0 + (kBarH - kRow) / 2;
+  // Flota a la izquierda, a 16 de los bordes: 340 de ancho, menos si la ventana es angosta.
+  int col_w() const { return std::clamp(340 - (1000 - cv.width()) * 2 / 5, 244, 340); }
+  Rect column() const { return Rect{MD, MD, col_w(), cv.height() - 2 * MD}; }
+  int main_left() const { return MD + col_w() + SM; }
+  // Ventana baja (800x600 en XP): todo más apretado, para que se vean más temas.
+  bool compact() const { return cv.height() < 640; }
 
-    // Derecha de todo: raya, parlante y la barra de volumen (72 de largo, perilla de 12).
-    constexpr int kSlider = 80, kKnob = 6;  // w-20, la perilla en amarillo (accent-primary)
+  Color card_bg() const { return over(th.sidebar, th.raised, 0.7f); }
+
+  // El título de lo que suena en `r`: si no entra, va pasando.
+  void now_title(const Rect& r) {
     const NowView& now = d.now;
-    {
-      bool known = now.volume >= 0;
-      float op = known ? 1.0f : 0.5f;
-      int sx = right - kKnob - kSlider;
-      int ix = sx - kKnob - SM - (4 + 15 + 4);
-      cv.fill_rect(Rect{ix - LG, cy + 6, 1, kRow - 12}, th.line);
-      Rect ir{ix, cy, 4 + 15 + 4, kRow};
-      icon_centered(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir,
-                    st.hover == Z_VOL_ICON && known ? th.accent : th.text2, op);
-      ui.add_zone(ir, Z_VOL_ICON);
-      float p = known ? now.volume / 100.0f : 0;
-      int ty = cy + kRow / 2 - 1;
-      cv.fill_round_rect(Rect{sx, ty - 1, kSlider, 4}, 2, th.line, op);
-      if (p > 0) cv.fill_round_rect(Rect{sx, ty - 1, std::max(4, (int)std::round(kSlider * p)), 4}, 2, th.accent, op);
-      if (known) cv.fill_ring(sx + kSlider * p, cy + kRow / 2.0f, 0, (float)kKnob, th.accent);
-      ui.add_zone(Rect{sx - kKnob, cy, kSlider + 2 * kKnob, kRow}, Z_VOLUME);
-      right = ix - LG - 1 - LG;
+    bool idle = now.title.empty();
+    const TextStyle& s = ui.body_md_bold;
+    const std::string& label = idle ? t("bar.idle") : now.track.empty() ? now.title : now.track;
+    float full = text_width(s, label), off = marquee_off(full, (float)r.w);
+    if (off < 0) {
+      text(s, (float)r.x, (float)r.y, ellipsize(s, label, (float)r.w), idle ? th.text2 : th.text);
+      return;
     }
+    cv.push_clip(r);
+    text(s, r.x - off, (float)r.y, label, th.text);
+    text(s, std::round(r.x - off + full + kMarqueeGap), (float)r.y, label, th.text);
+    cv.pop_clip();
+  }
 
-    // Anterior, play, pausa, siguiente (p-1: 4 + ícono 15 + 4 de ancho), gap 4.
-    int bw = 4 + 15 + 4;
-    struct Btn { uint32_t icon; int zone; };
-    const Btn btns[4] = {{ICON_SKIP_PREV, Z_PREV}, {ICON_PLAY, Z_PLAY}, {ICON_PAUSE, Z_PAUSE}, {ICON_SKIP_NEXT, Z_NEXT}};
-    int bx = right - 4 * bw - 3 * XS;
-    int left_max = bx - MD;
-    // Lo que se puede hacer ahora va en amarillo: pausa mientras suena, play si no.
-    int primary = now.playing ? Z_PAUSE : Z_PLAY;
-    for (const Btn& b : btns) {
-      Rect r{bx, cy, bw, kRow};
-      Color c = b.zone == primary || st.hover == b.zone ? th.accent : th.text2;
-      icon_centered(b.icon, ui.icon_15_semibold, r, c, st.hover == b.zone && b.zone == primary ? 0.8f : 1.0f);
-      ui.add_zone(r, b.zone);
+  static int now_card_h(bool small) { return 2 * (1 + (small ? 12 : MD)) + 64 + 2 * (small ? 10 : MD) + 24 + (small ? 28 : 32); }
+
+  // Lo que suena (rounded-2xl p-md): la tapa, el formato, el tema y la banda; el avance; los botones y el volumen.
+  void now_card(const Rect& r, bool small) {
+    const NowView& now = d.now;
+    bool idle = now.title.empty();
+    cv.fill_round_rect(r, 16, card_bg());
+    cv.stroke_round_rect(r, 16, th.line, 1.0f, 0.5f);
+    const int pad = 1 + (small ? 12 : MD), gap = small ? 10 : MD;
+    constexpr int kCover = 64;
+    int x = r.x + pad, w = r.w - 2 * pad, y = r.y + pad;
+
+    const Image& cover = now.cover64.empty() ? ui.no_cover64 : now.cover64;
+    if (!cover.empty()) cv.draw_image(cover, x, y, 12);
+    Rect title{x + kCover + MD, y, w - kCover - MD, 22};
+    int block = 22 + (now.format.empty() ? 0 : 16 + 2) + (now.artist.empty() ? 0 : 2 + 18);
+    title.y += (kCover - block) / 2;
+    if (!now.format.empty()) {
+      text(ui.mono_sm, (float)title.x, (float)title.y, ellipsize(ui.mono_sm, now.format, (float)title.w), th.accent);
+      title.y += 16 + 2;
+    }
+    now_title(title);
+    bool moves = !idle && now.playing && text_width(ui.body_md_bold, now.track.empty() ? now.title : now.track) > title.w;
+    ui.marquee_ = moves ? title : Rect{};
+    if (!now.artist.empty())
+      text(ui.body_sm, (float)title.x, title.y + 22 + 2.0f, ellipsize(ui.body_sm, now.artist, (float)title.w), th.text2);
+    y += kCover + gap;
+
+    // El avance: clic o arrastrar lo adelanta (lo que viene por la red, no).
+    float p = std::clamp(now.seek >= 0 ? now.seek : now.progress, 0.0f, 1.0f);
+    bool hot = now.seekable && (st.hover == Z_SEEK || now.seek >= 0);
+    cv.fill_round_rect(Rect{x, y, w, 4}, 2, th.bg);
+    if (p > 0) cv.fill_round_rect(Rect{x, y, std::max(4, (int)std::round(w * p)), 4}, 2, th.accent);
+    if (hot) cv.fill_ring(std::clamp(x + w * p, x + 5.0f, x + w - 5.0f), y + 2.0f, 0, 5, th.accent);
+    if (now.seekable) ui.add_zone(Rect{x, y - 6, w, 16}, Z_SEEK);
+    const std::string& at = now.seek >= 0 ? now.seek_time : now.time;
+    text(ui.mono_sm, (float)x, y + 8.0f, at, th.text2);
+    text(ui.mono_sm, x + w - text_width(ui.mono_sm, now.length), y + 8.0f, now.length, th.text2);
+    y += 24 + gap;
+
+    // Anterior, play, pausa, siguiente (p-1, gap-xs). Lo que se puede hacer ahora va en amarillo.
+    const int kRow = small ? 28 : 32, bw = 4 + 15 + 4;
+    int primary = now.playing ? Z_PAUSE : Z_PLAY, bx = x;
+    const std::pair<uint32_t, int> btns[4] = {
+        {ICON_SKIP_PREV, Z_PREV}, {ICON_PLAY, Z_PLAY}, {ICON_PAUSE, Z_PAUSE}, {ICON_SKIP_NEXT, Z_NEXT}};
+    for (const auto& b : btns) {
+      Rect br{bx, y, bw, kRow};
+      bool over_it = st.hover == b.second;
+      icon_centered(b.first, ui.icon_15_semibold, br, b.second == primary || over_it ? th.accent : th.text2,
+                    over_it && b.second == primary ? 0.8f : 1.0f);
+      ui.add_zone(br, b.second);
       bx += bw + XS;
     }
 
-    // Escaneando en segundo plano: "escaneando… 54%" a la izquierda de los botones; lleva a la pantalla.
-    if (!d.scan.bar.empty()) {
-      float sw = text_width(ui.mono_sm, d.scan.bar);
-      int sx = (int)std::round(left_max - sw);
-      bool hot = st.hover == Z_SCAN_STATUS;
-      text(ui.mono_sm, (float)sx, cy + (kRow - 16) / 2.0f, d.scan.bar, hot ? th.accent : th.text2);
-      ui.add_zone(Rect{sx, cy, (int)std::ceil(sw), kRow}, Z_SCAN_STATUS);
-      left_max = sx - LG;
-    }
+    // Contra la derecha, el parlante (silenciar) y la barrita del volumen (64; menos si no entra).
+    constexpr int kKnob = 6;
+    bool known = now.volume >= 0;
+    float op = known ? 1.0f : 0.5f;
+    int sw = std::clamp(x + w - bx - SM - bw - XS - 2 * kKnob, 24, 64), sx = x + w - kKnob - sw;
+    float v = known ? now.volume / 100.0f : 0;
+    int ty = y + kRow / 2 - 2;
+    Rect ir{sx - kKnob - XS - bw, y, bw, kRow};
+    icon_centered(known && now.volume == 0 ? ICON_VOLUME_OFF : ICON_VOLUME_UP, ui.icon_15_semibold, ir,
+                  st.hover == Z_VOL_ICON && known ? th.accent : th.text2, op);
+    ui.add_zone(ir, Z_VOL_ICON);
+    cv.fill_round_rect(Rect{sx, ty, sw, 4}, 2, th.line, op);
+    if (v > 0) cv.fill_round_rect(Rect{sx, ty, std::max(4, (int)std::round(sw * v)), 4}, 2, th.accent, op);
+    if (known) cv.fill_ring(sx + sw * v, y + kRow / 2.0f, 0, (float)kKnob, th.accent);
+    ui.add_zone(Rect{sx - kKnob, y, sw + 2 * kKnob, kRow}, Z_VOLUME);
+  }
 
-    // Izquierda: la tapa como un CD que gira (sin borde, agujero de 10 en el medio),
-    // "Artista — Tema" (los tags del archivo; si es largo, carrusel) y el tiempo, separados por 16.
-    constexpr int kDisc = 44;
-    float dcx = x + kDisc / 2.0f, dcy = y0 + (kBarH - 1) / 2.0f;
-    const Image& cover = now.cover.empty() ? ui.no_cover42 : now.cover;
-    cv.draw_disc(cover, dcx, dcy, now.angle);
-    cv.fill_ring(dcx, dcy, 0, 5, th.bar_bg);
-    cv.fill_ring(dcx, dcy, 4, 5, th.line);
-    float lx = x + kDisc + MD;
-    bool idle = now.title.empty();
-    const std::string& label = idle ? t("bar.idle") : now.title;
-    // "02:14 / 05:00" (sin el largo si el reproductor no lo sabe), como en el widget.
-    std::string tm = now.time.empty() || now.length.empty() ? now.time : now.time + " / " + now.length;
-    float tw = tm.empty() ? 0 : text_width(ui.mono_sm, tm) + MD;
-    float avail = left_max - lx - tw, ty = cy + (kRow - 18) / 2.0f;
-    const TextStyle& ts = ui.body_sm_medium;  // font-semibold
-    float full = text_width(ts, label);
-    // Si no entra, mientras suena: quieto (con "…") un rato, después se corre a la izquierda hasta que
-    // la copia que viene atrás llega al principio, y otra vez.
-    constexpr double kWaitMs = 2500, kPxPerMs = 0.025;
-    constexpr float kGap = 48;
-    double period_ms = (full + kGap) / kPxPerMs;
-    double t = std::fmod(now.marquee_ms, kWaitMs + period_ms);
-    if (!idle && now.playing && full > avail && avail > 0 && t >= kWaitMs) {
-      float off = (float)std::round((t - kWaitMs) * kPxPerMs);
-      cv.push_clip(Rect{(int)lx, cy, (int)avail, kRow});
-      text(ts, std::round(lx - off), ty, label, th.text);
-      text(ts, std::round(lx - off + full + kGap), ty, label, th.text);
-      cv.pop_clip();
-      lx += avail + MD;
-    } else {
-      std::string title = ellipsize(ts, label, avail);
-      lx += text(ts, lx, ty, title, idle ? th.text2 : th.text) + MD;
+  // La lista que armó el bicho en este chat: "5 temas · 18:24", ‹ › para las otras, los temas (clic = suena
+  // desde ahí) y abajo "reemplazar lista / encolar". `a`: el lugar que hay.
+  void playlist(const Rect& a) {
+    constexpr int kPad = 12, kHead = 30, kModes = 16, kRow = 46, kPitch = 48;
+    const Color bg = over(th.sidebar, th.raised, 0.5f);
+    const ChatData* chat = st.active_chat >= 0 && st.active_chat < (int)d.chats.size() ? &d.chats[st.active_chat] : nullptr;
+    int msg = chat ? chat->shown_list() : -1;
+    if (msg < 0) {
+      RichText rt;
+      rt.append(t("list.empty"), ui.body_sm, InkRole::Text2);
+      int eh = (int)std::ceil(layout_rich(rt, ui.body_sm, (float)(a.w - 2 * MD)).height) + 2 * MD;
+      cv.fill_round_rect(Rect{a.x, a.y, a.w, eh}, 16, bg);
+      para(t("list.empty"), ui.body_sm, InkRole::Text2, (float)(a.x + MD), (float)(a.y + MD), (float)(a.w - 2 * MD));
+      return;
     }
-    if (!tm.empty()) text(ui.mono_sm, lx, cy + (kRow - 16) / 2.0f, tm, th.text2);
+    const Message& m = chat->convo.msgs[msg];
+    // Las listas muy viejas no guardaban los archivos: solo el renglón, sin ▶.
+    bool plays = !m.play.empty();
+    int n = (int)(plays ? m.play.size() : m.tracks.size());
+    int content = std::max(0, n * kPitch - (kPitch - kRow));
+    int room = a.h - kPad - kModes - (2 * kPad + kHead + SM);
+    int vh = std::clamp(content, 0, std::max(0, room));
+    Rect card{a.x, a.y, a.w, 2 * kPad + kHead + SM + vh};
+    cv.fill_round_rect(card, 16, bg);
+
+    int x = card.x + kPad, w = card.w - 2 * kPad, y = card.y + kPad;
+    int prev = chat->other_list(msg, -1), next = chat->other_list(msg, 1);
+    text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f, list_meta(m), th.text2);
+    if (prev >= 0 || next >= 0) {
+      Rect nav{x + w - 56, y, 56, kHead};
+      cv.fill_round_rect(nav, 8, th.bg);
+      cv.stroke_round_rect(nav, 8, th.line, 1.0f, 0.5f);
+      // Amarillo lleno si hay una lista más nueva para ese lado, como en el mock.
+      auto arrow = [&](int ax, uint32_t ic, int z, bool can, bool fill) {
+        Rect b{ax, nav.y + 3, 24, 24};
+        if (can && fill) cv.fill_round_rect(b, 6, th.accent, st.hover == z ? 0.9f : 1.0f);
+        icon_centered(ic, ui.icon_14, b, can && fill ? th.on_accent : can && st.hover == z ? th.text : th.text2, can ? 1.0f : 0.35f);
+        if (can) ui.add_zone(b, z);
+      };
+      arrow(nav.x + 3, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0, false);
+      arrow(nav.x + 29, ICON_CHEVRON_RIGHT, Z_LIST_NEXT, next >= 0, true);
+    }
+    y += kHead + SM;
+
+    Rect view{x, y, w, vh};
+    float max_scroll = (float)std::max(0, content - vh);
+    if (d.list_reveal) {
+      for (int i = 0; plays && i < n; ++i)
+        if (!d.now.file.empty() && m.play[i].path == d.now.file) {
+          float top = (float)i * kPitch;
+          if (top < d.list_scroll) d.list_scroll = top;
+          if (top + kRow > d.list_scroll + vh) d.list_scroll = top + kRow - vh;
+          break;
+        }
+      d.list_reveal = false;
+    }
+    d.list_scroll = std::clamp(d.list_scroll, 0.0f, max_scroll);
+    ui.add_zone(view, Z_LIST_VIEW);
+    size_t first_zone = ui.zones_.size();
+    cv.push_clip(view);
+    float num_w = std::max(16.0f, text_width(ui.mono_sm, std::string(n > 99 ? 3 : 2, '0')));
+    for (int i = std::max(0, (int)(d.list_scroll / kPitch)); i < n; ++i) {
+      Rect row{x, (int)std::round(y + i * (float)kPitch - d.list_scroll), w, kRow};
+      if (row.y >= view.bottom()) break;
+      int z = Z_TRACK_PLAY + 10000 * msg + i;
+      bool now = plays && !d.now.file.empty() && m.play[i].path == d.now.file, hot = plays && st.hover == z;
+      if (now) {
+        cv.fill_round_rect(row, 0, 8, 8, 0, th.accent_bg);
+        cv.fill_rect(Rect{row.x, row.y, 2, row.h}, th.accent);
+      } else if (hot) {
+        cv.fill_round_rect(row, 8, th.hover);
+      }
+      Color c1 = now ? th.accent_fg : th.text, c2 = now ? th.accent_fg : th.text2;
+      float mid = row.y + (kRow - 16) / 2.0f, right = (float)(row.right() - SM);
+      std::string name = plays ? (m.play[i].name.empty() ? m.play[i].title : m.play[i].name) : m.tracks[i];
+      float tx = (float)(x + SM);
+      if (plays) {
+        std::string num = (i < 9 ? "0" : "") + std::to_string(i + 1);
+        text(ui.mono_sm, tx + (num_w - text_width(ui.mono_sm, num)) / 2, mid, num, c2);
+        tx += num_w + SM;
+        icon(ICON_PLAY, ui.icon_14, right - 14, row.y + (kRow - 14) / 2.0f, now ? c1 : hot ? th.accent : th.text2);
+        right -= 14 + SM;
+        std::string dur = m.play[i].duration_s > 0 ? format_time(m.play[i].duration_s) : "";
+        float dw = text_width(ui.mono_sm, dur);
+        text(ui.mono_sm, right - dw, mid, dur, c2);
+        right -= dw + SM;
+      }
+      const std::string artist = plays ? m.play[i].artist : "";
+      float ty = artist.empty() ? row.y + (kRow - 18) / 2.0f : row.y + 6.0f;
+      text(ui.body_sm_medium, tx, ty, ellipsize(ui.body_sm_medium, name, right - tx), c1);
+      if (!artist.empty()) text(ui.label_md, tx, ty + 17, ellipsize(ui.label_md, artist, right - tx), c2, now ? 0.75f : 1.0f);
+      if (plays && i < 10000) ui.add_zone(row, z);
+    }
+    cv.pop_clip();
+    ui.zones_.clip(first_zone, view);
+    scrollbar(Rect{card.right() - 7, view.y, 3, vh}, (float)content, (float)vh, d.list_scroll);
+
+    if (plays)
+      Gui::modes(ui.mono_sm, x - (float)XS, std::round(baseline_for(ui.mono_sm, (float)(card.bottom() + kPad))),
+                 {t("list.replace"), t("list.queue")}, m.mode, false, Z_TRACK_MODES + 2 * msg);
   }
 
   // El widget del escritorio (mockups/widget_para_windows_el_bicho.html): una tira de 540 x 60 con la
@@ -316,7 +424,7 @@ struct Painter : Gui {
     return (float)n;
   }
 
-  // El carrusel del título (como en la barra): si no entra y suena, quieto con "…" un rato y después se
+  // El carrusel del título: si no entra y suena, quieto con "…" un rato y después se
   // corre hasta que la copia de atrás llega al principio. Devuelve cuánto va corrido, o -1 si está quieto.
   static constexpr float kMarqueeGap = 48;
   float marquee_off(float full, float avail) const {
@@ -476,11 +584,11 @@ struct Painter : Gui {
     cv.stroke_round_rect(Rect{0, 0, W, H}, 16, rec ? th.accent : th.line);
   }
 
-  // Un chat de la columna (mockups: py-1.5, pl-2.5). El activo: fondo, raya amarilla a la izquierda y
+  // Un chat de la columna (mockups: py-2, pl-2.5). El activo: fondo, raya amarilla a la izquierda y
   // semibold. Fijado: alfiler amarillo antes del título. A la derecha, ⋮ abre el menú (fijar, renombrar,
   // borrar). Renombrando: el campo. Borrando: "¿borrar? sí  no".
   void chat_row(int i, int x, float y, int w) {
-    constexpr int kH = 30, kPadL = 10, kDots = 21;
+    constexpr int kH = kChatRow, kPadL = 10, kDots = 21;
     const ChatData& c = d.chats[i];
     int act = Z_CHAT_ACT + CHAT_ACTIONS * i;
     bool active = st.screen == Screen::Chat && st.active_chat == i;
@@ -571,9 +679,9 @@ struct Painter : Gui {
     BandPanel& b = d.band;
     b.scroll = std::clamp(b.scroll, 0.0f, std::max(0.0f, b.content_h - b.view_h));  // con el alto del cuadro anterior
     int W = cv.width(), H = cv.height();
-    int pw = std::min(420, W - kSidebarW - XL);
+    int pw = std::min(420, W - main_left());  // con la ventana angosta tapa el chat
     if (pw < 200) return;
-    Rect box{W - pw, kBarH, pw, H - kBarH};
+    Rect box{W - pw, 0, pw, H};
     cv.fill_rect(box, th.bg);
     vline(box.x, box.y, box.h, th.line);
     ui.add_zone(box, Z_BAND_PANEL);
@@ -718,9 +826,9 @@ struct Painter : Gui {
     AlbumPanel& a = d.album;
     a.scroll = std::clamp(a.scroll, 0.0f, std::max(0.0f, a.content_h - a.view_h));
     int W = cv.width(), H = cv.height();
-    int pw = std::min(420, W - kSidebarW - XL);
+    int pw = std::min(420, W - main_left());
     if (pw < 200) return;
-    Rect box{W - pw, kBarH, pw, H - kBarH};
+    Rect box{W - pw, 0, pw, H};
     cv.fill_rect(box, th.bg);
     vline(box.x, box.y, box.h, th.line);
     ui.add_zone(box, Z_ALBUM_PANEL);
@@ -852,15 +960,69 @@ struct Painter : Gui {
     cv.fill_rect(Rect{track.x, by, track.w, bh}, th.line);
   }
 
+  // La columna: dos pestañas ("sonando", con la lista, y los chats) y, abajo, escanear y ajustes.
   void sidebar() {
-    int H = cv.height();
-    int y0 = kBarH;
-    cv.fill_rect(Rect{0, y0, kSidebarW - 1, H - y0}, th.sidebar);
-    vline(kSidebarW - 1, y0, H - y0, th.line);
-    int x = MD, w = kSidebarW - 1 - 2 * MD;
+    const Rect c = column();
+    const bool small = compact();
+    const int pad = small ? 10 : MD, x = c.x + 1 + MD, w = c.w - 2 * (1 + MD);
+    int y = c.y + 1 + pad;
 
-    // "+ nuevo chat": botón amarillo lleno (rounded-lg, px-3 py-2), el "+" y el texto centrados.
-    float y = y0 + MD;
+    // Las pestañas: la elegida, en amarillo lleno.
+    Rect tabs{x, y, w, 38};
+    cv.fill_round_rect(tabs, 12, th.bg);
+    cv.stroke_round_rect(tabs, 12, th.line, 1.0f, 0.5f);
+    int tw = (w - 2 * 5 - XS) / 2;
+    for (int i = 0; i < 2; ++i) {
+      Rect b{i ? tabs.right() - 5 - tw : tabs.x + 5, tabs.y + 5, tw, 28};
+      int z = i ? Z_TAB_CHATS : Z_TAB_NOW;
+      bool on = d.side_tab == i;
+      if (on) cv.fill_round_rect(b, 8, th.accent);
+      std::string label = t(i ? "side.chats" : "side.now");
+      const TextStyle& s = on ? ui.mono_sm_bold : ui.mono_sm;
+      text(s, std::round(b.x + (b.w - text_width(s, label)) / 2), b.y + 6.0f, label, on ? th.on_accent : st.hover == z ? th.text : th.text2);
+      ui.add_zone(b, z);
+    }
+    y += tabs.h + pad;
+    cv.fill_rect(Rect{c.x + 1, y, c.w - 2, 1}, th.line, 0.5f);
+    y += 1 + pad;
+
+    // Abajo: "escanear" (mientras trabaja, "escaneando… 54%") y "ajustes". En una ventana baja, en un renglón.
+    constexpr int kItem = 30;
+    int npad = small ? 6 : MD, nh = small ? kItem : 2 * kItem + XS;
+    int by = c.bottom() - 1 - npad - nh, bottom = by - npad - 1;
+    cv.fill_rect(Rect{c.x + 1, bottom, c.w - 2, 1}, th.line, 0.6f);
+    bool working = !d.scan.bar.empty();
+    struct Item { std::string label; int id; Screen screen; };
+    Item items[2] = {{working ? d.scan.bar : t("nav.scan"), Z_SCAN, Screen::Scan}, {t("nav.settings"), Z_SETTINGS, Screen::Settings}};
+    for (int i = 0; i < 2; ++i) {
+      const Item& it = items[i];
+      bool active = st.screen == it.screen, h = st.hover == it.id;
+      // En un renglón, "escanear" se queda con lo que sobra (su texto es el largo).
+      int sw = small ? (int)std::ceil(text_width(ui.body_sm_medium, items[1].label)) + 20 : 0;
+      Rect r = small ? (i ? Rect{x + w - sw, by, sw, kItem} : Rect{x, by, w - sw - SM, kItem}) : Rect{x, by + i * (kItem + XS), w, kItem};
+      if (active) {
+        cv.fill_round_rect(r, 0, 8, 8, 0, th.hover);
+        cv.fill_rect(Rect{r.x, r.y, 2, kItem}, th.accent);
+      }
+      const TextStyle& s = active ? ui.body_sm_medium : ui.body_sm;
+      text(s, r.x + 10.0f, r.y + (kItem - 18) / 2.0f, ellipsize(s, it.label, r.w - 12.0f),
+           active || h ? th.text : i == 0 && working ? th.accent : th.text2);
+      ui.add_zone(r, it.id);
+    }
+
+    if (d.side_tab == 0) {
+      Rect card{x, y, w, now_card_h(small)};
+      now_card(card, small);
+      y = card.bottom() + (small ? 12 : LG);
+      playlist(Rect{x, y, w, bottom - pad - y});
+    } else {
+      chats_tab(x, y, w, bottom - pad);
+    }
+  }
+
+  // La pestaña de los chats: "+ nuevo chat" y la lista (con la rueda, los que no entran).
+  void chats_tab(int x, int top, int w, int bottom) {
+    float y = (float)top;
     {
       constexpr int kH = 34;
       Rect nb{x, (int)y, w, kH};
@@ -871,27 +1033,21 @@ struct Painter : Gui {
       icon(ICON_ADD, ui.icon_14_bold, cx, y + (kH - 14) / 2.0f, th.on_accent);
       text(ui.body_sm_bold, cx + 14 + XS, y + (kH - 18) / 2.0f, t("chats.new"), th.on_accent);
       ui.add_zone(nb, Z_NEW_CHAT);
-      y += kH + LG;
+      y += kH + (compact() ? MD : LG);
     }
 
-    // Abajo: "escanear hdd" y "ajustes" (py-1.5, gap-xs), con raya arriba (pt-md).
-    constexpr int kItem = 30;
-    int by = H - MD - (kItem + XS + kItem);
-    int list_bottom = by - MD - 1 - MD;
-
-    // "CHATS" (mayúsculas, tracking-wider, pb-1 y raya abajo, mb-1) + lista (los que entran)
-    tracked(ui.mono_sm, x, y, t("chats.header"), 0.05f * 12, th.text2);
+    // "TODOS TUS CHATS" (mayúsculas, tracking-wider, pb-1 y raya abajo, mb-1) + la lista.
+    tracked(ui.mono_sm, (float)x, y, t("chats.header"), 0.05f * 12, th.text2);
     y += 16 + XS;
     hline(x, (int)y, w, th.line);
     y += 1 + XS + XS;
-    // Los que no entran se ven con la rueda (la zona de la lista va primero, debajo de las filas).
-    Rect lr{0, (int)y, kSidebarW - 1, std::max(0, list_bottom - (int)y)};
-    constexpr float kRow = 30 + XS;
+    Rect lr{x, (int)y, w + MD, std::max(0, bottom - (int)y)};
+    constexpr float kRow = kChatRow + XS;
     float content = d.chats.empty() ? 0 : d.chats.size() * kRow - XS;
     if (d.chats_reveal >= 0) {  // un chat nuevo: que quede a la vista
-      float top = d.chats_reveal * kRow;
-      if (top < d.chats_scroll) d.chats_scroll = top;
-      if (top + 30 > d.chats_scroll + lr.h) d.chats_scroll = top + 30 - lr.h;
+      float rt = d.chats_reveal * kRow;
+      if (rt < d.chats_scroll) d.chats_scroll = rt;
+      if (rt + kChatRow > d.chats_scroll + lr.h) d.chats_scroll = rt + kChatRow - lr.h;
       d.chats_reveal = -1;
     }
     d.chats_scroll = std::clamp(d.chats_scroll, 0.0f, std::max(0.0f, content - lr.h));
@@ -901,44 +1057,27 @@ struct Painter : Gui {
     float menu_y = -1;
     for (int i = 0; i < (int)d.chats.size(); ++i) {
       float ry = lr.y + i * kRow - d.chats_scroll;
-      if (ry + 30 <= lr.y) continue;
+      if (ry + kChatRow <= lr.y) continue;
       if (ry >= lr.y + lr.h) break;
       chat_row(i, x, std::round(ry), w);
       if (i == d.chat_menu) menu_y = std::round(ry);
     }
     cv.pop_clip();
     ui.zones_.clip(first_zone, lr);
-    scrollbar(Rect{kSidebarW - 1 - MD / 2 - 1, lr.y, 3, lr.h}, content, lr.h, d.chats_scroll);
-
-    hline(x, by - MD - 1, w, th.line);
-    struct Item { std::string label; int id; Screen screen; };
-    Item items[2] = {{t("nav.scan"), Z_SCAN, Screen::Scan}, {t("nav.settings"), Z_SETTINGS, Screen::Settings}};
-    for (const Item& it : items) {
-      bool active = st.screen == it.screen;
-      bool h = st.hover == it.id;
-      Rect r{x, by, w, kItem};
-      if (active) {
-        cv.fill_round_rect(r, 0, 8, 8, 0, th.hover);
-        cv.fill_rect(Rect{x, by, 2, kItem}, th.accent);
-      }
-      const TextStyle& s = active ? ui.body_sm_medium : ui.body_sm;
-      text(s, x + 10, by + (kItem - 18) / 2.0f, it.label, (active || h) ? th.text : th.text2);
-      ui.add_zone(r, it.id);
-      by += kItem + XS;
-    }
+    scrollbar(Rect{x + w + 6, lr.y, 3, lr.h}, content, (float)lr.h, d.chats_scroll);
 
     // El menú ⋮ abierto, encima de todo lo de la columna.
-    if (d.chat_menu >= 0 && d.chat_menu < (int)d.chats.size() && menu_y >= 0) chat_menu(d.chat_menu, x + w, menu_y, 30);
+    if (d.chat_menu >= 0 && d.chat_menu < (int)d.chats.size() && menu_y >= 0) chat_menu(d.chat_menu, x + w, menu_y, kChatRow);
   }
 
   // Caja del contenido principal: max-w-2xl centrada, px-8 py-8.
   Rect main_box() {
     int W = cv.width(), H = cv.height();
-    int y0 = kBarH;
-    int avail = W - kSidebarW;
+    int left = main_left(), avail = W - left;
     int mw = std::min(kMainMax, avail);
-    int mx = kSidebarW + (avail - mw) / 2;
-    return Rect{mx + XL, y0 + XL, mw - 2 * XL, H - y0 - 2 * XL};
+    int mx = left + (avail - mw) / 2;
+    int px = W < 900 ? MD : XL, py = compact() ? MD : XL;
+    return Rect{mx + px, py, mw - 2 * px, H - 2 * py};
   }
 
   // --- Pantallas ---------------------------------------------------------------
@@ -1039,13 +1178,13 @@ struct Painter : Gui {
 
     if (st.active_chat >= 0 && st.active_chat < (int)d.chats.size()) {
       Conversation& c = d.chats[st.active_chat].convo;
-      Rect view{(int)x, m.y, (int)w, std::max(0, box.y - SECTION - m.y)};
-      c.set_now(d.now.file);
+      Rect view{(int)x, m.y, (int)w, std::max(0, box.y - (compact() ? LG : SECTION) - m.y)};
+      c.shown_list = d.chats[st.active_chat].shown_list();
       c.layout(ui, w);
       c.set_view_height((float)view.h);
-      // La zona de la conversación va abajo de las de los modos que dibuja.
+      // La zona de la conversación va abajo de las que dibuja.
       ui.add_zone(view, Z_CONVO);
-      c.draw(cv, ui, th, view, st.hover, Z_TRACK_MODES, Z_MSG_ACT);
+      c.draw(cv, ui, th, view, st.hover, Z_LIST_SHOW, Z_MSG_ACT);
       // Chat vacío con bandas sin etiquetar: el aviso de que etiquetadas contesta mejor, con el link a escanear.
       if (c.msgs.empty() && d.untagged_bands > 0) {
         float ty = (float)view.y + MD;
@@ -1057,7 +1196,7 @@ struct Painter : Gui {
         ui.add_zone(Rect{(int)x - 2, (int)ty - 2, (int)gw + 4, 22}, Z_SCAN_STATUS);
       }
     }
-    if (mp.open && !mp.for_tag) model_menu(x + w, (float)box.y, (float)kBarH + MD);
+    if (mp.open && !mp.for_tag) model_menu(x + w, (float)box.y, (float)MD);
   }
 
   // El menú del selector, desplegado hacia arriba de la caja (w-72, rounded-xl, py-2): los grupos con
@@ -1282,7 +1421,7 @@ struct Painter : Gui {
          sv.band_error ? th.error : th.text2);
     y += kBtnH + SM;
     text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_current, w), sv.band_error ? th.error : th.text);
-    if (open) model_menu((float)pill.right(), (float)pill.y, (float)kBarH + MD);
+    if (open) model_menu((float)pill.right(), (float)pill.y, (float)MD);
   }
 
   // "✓ escaneado ⟳" alineado a la derecha en (right, top). Devuelve el ancho (0 si no hay nada).
@@ -1324,7 +1463,7 @@ struct Painter : Gui {
     total += LG + 1 + LG + 16 + MD + 16;  // el widget: no / al fondo / arriba de todo, y horizontal / vertical
     total += LG + 1 + LG + 16 + MD + (16 + SM + 16 + SM + 16 + MD) + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
-    Rect view{kSidebarW, kBarH, cv.width() - kSidebarW, cv.height() - kBarH};
+    Rect view{main_left(), 0, cv.width() - main_left(), cv.height()};
     // Lo que midió el cuadro anterior manda: la cuenta de arriba se queda corta si se agrega algo y no se suma.
     if (d.settings_h > 0) total = d.settings_h;
     float max_scroll = std::max(0.0f, total - m.h);
@@ -1572,13 +1711,67 @@ struct Painter : Gui {
 
 }  // namespace
 
-void Ui::draw_bar(Canvas& cv, const UiState& s, AppData& data) {
-  // Las zonas de la barra no cambian: quedan las del último cuadro entero (estas se tiran).
-  Zones scratch;
-  std::swap(zones_, scratch);
+void Ui::draw_marquee(Canvas& cv, const UiState& s, AppData& data) {
+  if (marquee_.w <= 0) return;
   Painter p{{cv, theme(s), zones_, s.hover}, *this, s, data};
-  p.playback_bar();
-  std::swap(zones_, scratch);
+  cv.fill_rect(marquee_, p.card_bg());
+  p.now_title(marquee_);
+}
+
+void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col) {
+  const int W = cv.width(), H = cv.height();
+  if (back_.width() != W || back_.height() != H) {
+    // El grano: un mosaico fijo de -1, 0 y 1, que además disimula los escalones del degradado.
+    constexpr int T = 128;
+    static int8_t grain[T * T];
+    static bool ready = false;
+    if (!ready) {
+      uint32_t r = 2463534242u;
+      for (int8_t& g : grain) {
+        r ^= r << 13, r ^= r >> 17, r ^= r << 5;
+        g = (int8_t)((int)(r >> 8) % 3 - 1);
+      }
+      ready = true;
+    }
+    auto put = [](int v) { return (uint32_t)std::clamp(v, 0, 255); };
+    auto ramp = [](float t, float t0, float v0, float t1, float v1) { return v0 + (v1 - v0) * (t - t0) / (t1 - t0); };
+    back_.resize(W, H);
+    back_.clear(th.bg);
+    // Abajo (mockups, chat-border-shading): primero oscurece, hasta el 38 % del alto, y encima un amarillo
+    // muy suave hasta el 34 %.
+    for (int y = std::max(0, H - (int)(H * 0.38f)); y < H; ++y) {
+      float t = (float)(H - 1 - y) / H;
+      float dark = t < 0.18f ? ramp(t, 0, 0.42f, 0.18f, 0.18f) : std::max(0.0f, ramp(t, 0.18f, 0.18f, 0.38f, 0));
+      float k = std::min(1.0f, t / 0.14f);
+      float warm = t < 0.14f ? ramp(t, 0, 0.045f, 0.14f, 0.035f) : std::max(0.0f, ramp(t, 0.14f, 0.035f, 0.34f, 0));
+      float mask = t < 0.18f ? ramp(t, 0, 1, 0.18f, 0.6f) : std::max(0.0f, ramp(t, 0.18f, 0.6f, 0.38f, 0));
+      const float bg[3] = {(float)color_r(th.bg), (float)color_g(th.bg), (float)color_b(th.bg)};
+      const float black[3] = {5, 3, 2}, w0[3] = {255, 230, 0}, w1[3] = {210, 150, 50};
+      float c[3];
+      for (int i = 0; i < 3; ++i) {
+        c[i] = bg[i] + (black[i] - bg[i]) * dark;
+        c[i] += (w0[i] + (w1[i] - w0[i]) * k - c[i]) * warm;
+      }
+      uint32_t* row = back_.pixels() + (size_t)y * W;
+      const int8_t* g = grain + (y % T) * T;
+      for (int x = 0; x < W; ++x) {
+        float n = g[x % T] * mask + g[(x + 61) % T] * 0.33f;
+        row[x] = put((int)std::lround(c[0] + n)) << 16 | put((int)std::lround(c[1] + n)) << 8 | put((int)std::lround(c[2] + n));
+      }
+    }
+    // La columna (rounded-2xl, borde suave), con su grano.
+    back_.fill_round_rect(col, 16, th.sidebar);
+    for (int y = col.y + 8; y < col.bottom() - 8; ++y) {
+      uint32_t* row = back_.pixels() + (size_t)y * W;
+      const int8_t* g = grain + (y % T) * T;
+      for (int x = col.x + 8; x < col.right() - 8 && x < W; ++x) {
+        int n = g[x % T];
+        row[x] = put((int)color_r(th.sidebar) + n) << 16 | put((int)color_g(th.sidebar) + n) << 8 | put((int)color_b(th.sidebar) + n);
+      }
+    }
+    back_.stroke_round_rect(col, 16, th.line, 1.0f, 0.5f);
+  }
+  std::copy_n(back_.pixels(), (size_t)W * H, cv.pixels());
 }
 
 void Ui::draw_widget(Canvas& cv, int hover, AppData& data) {
@@ -1592,14 +1785,12 @@ void Ui::draw_widget(Canvas& cv, int hover, AppData& data) {
   std::swap(zones_, widget_zones_);
 }
 
-int Ui::bar_height() { return kBarH; }
-
 void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   zones_.clear();
   const Theme& th = theme(s);
-  cv.clear(th.bg);
+  marquee_ = Rect{};
   Painter p{{cv, th, zones_, s.hover}, *this, s, data};
-  p.playback_bar();
+  backdrop(cv, th, p.column());
   p.sidebar();
   switch (s.screen) {
     case Screen::Chat: p.chat(); break;

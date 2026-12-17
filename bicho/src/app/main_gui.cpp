@@ -67,7 +67,7 @@ bool program_exists(const std::string& p) {
 constexpr int kBlinkMs = 530;      // parpadeo del caret (el de Windows)
 constexpr int kDoubleClickMs = 500;
 constexpr int kAutoscrollMs = 30;  // mientras se arrastra una selección fuera de la vista
-constexpr int kSpinMs = 40;        // el CD de la barra gira a 25 cuadros por segundo
+constexpr int kSpinMs = 40;        // el título que va pasando y el CD del widget: 25 cuadros por segundo
 constexpr float kSpinRadPerMs = 6.2831853f / 3500;  // una vuelta cada 3,5 s (a 6 s parecía quieto; a 1,8, un ventilador)
 
 double now_ms() {
@@ -175,6 +175,7 @@ class App : public WindowHandler {
       case WinEvent::Paste: paste(e.text); break;
       case WinEvent::Timer: timer(); break;
       case WinEvent::FocusLost:
+        if (drag_ == Z_SEEK) data_.now.seek = -1;  // sin soltar: queda donde estaba
         end_drag();
         window_invalidate();
         break;
@@ -210,14 +211,18 @@ class App : public WindowHandler {
       set_thumb_buttons();
       apply_widget();
     }
-    // Si solo giró el CD, se redibuja solo la barra (el chat entero costaba un núcleo a 25 cuadros por segundo).
+    // Si solo avanzó el título que va pasando, se redibuja solo eso (la ventana entera costaba un núcleo a 25
+    // cuadros por segundo).
+    const Rect mq = ui_.marquee_rect();
     int px, py, pw, ph;
     window_paint_rect(&px, &py, &pw, &ph);
-    if (drawn_full_ && pw > 0 && py >= 0 && py + ph <= Ui::bar_height() && canvas_.width() == drawn_w_ && canvas_.height() == drawn_h_) {
-      ui_.draw_bar(canvas_, state_, data_);
+    if (drawn_full_ && pw > 0 && ph > 0 && px >= mq.x && px + pw <= mq.right() && py >= mq.y && py + ph <= mq.bottom() &&
+        canvas_.width() == drawn_w_ && canvas_.height() == drawn_h_) {
+      ui_.draw_marquee(canvas_, state_, data_);
       return canvas_;
     }
     double perf_t0 = perf_ ? now_ms() : 0;
+    fill_list_names();
     ui_.draw(canvas_, state_, data_);
     drawn_full_ = true;
     if (perf_) std::fprintf(perf_, "paint full %dx%d %.2f ms\n", w, h, now_ms() - perf_t0), std::fflush(perf_);
@@ -416,6 +421,70 @@ class App : public WindowHandler {
     return &data_.chats[state_.active_chat].convo;
   }
 
+  // El chat activo, aunque se esté en escanear o ajustes (la columna está siempre).
+  ChatData* side_chat() {
+    if (state_.active_chat < 0 || state_.active_chat >= (int)data_.chats.size()) return nullptr;
+    return &data_.chats[state_.active_chat];
+  }
+
+  // Muestra en la columna la lista `msg` de ese chat (-1: la última), con el tema que suena a la vista.
+  void show_list(ChatData& chat, int msg) {
+    chat.list_msg = msg;
+    data_.list_scroll = 0;
+    data_.list_reveal = true;
+    window_invalidate();
+  }
+
+  // Una lista nueva en el chat activo: la columna pasa a "sonando" (si no se está tocando un chat).
+  void show_new_list(ChatData& chat) {
+    if (&chat != side_chat()) {
+      chat.list_msg = -1;
+      return;
+    }
+    show_list(chat, -1);
+    if (data_.renaming < 0 && data_.confirm_delete < 0 && data_.chat_menu < 0) data_.side_tab = 0;
+  }
+
+  // El título y la banda de cada tema de la lista de la columna, del índice (lo guardado es solo "Artista - Tema").
+  void fill_list_names() {
+    ChatData* chat = side_chat();
+    int k = chat ? chat->shown_list() : -1;
+    if (k < 0) return;
+    Message& m = chat->convo.msgs[k];
+    if (m.names_gen == lib_gen_) return;
+    m.names_gen = lib_gen_;
+    for (MsgTrack& mt : m.play) {
+      int i = lib_.find_path(mt.path);
+      if (i < 0) continue;  // ya no está en el índice: queda "Artista - Tema"
+      const LibTrack& tr = lib_.tracks[i];
+      mt.name = tr.title.empty() ? path_name(tr.rel_path) : tr.title;
+      mt.artist = track_artist(lib_, i);
+    }
+  }
+
+  // Adelantar: mientras se arrastra se ve dónde queda; al soltar va al reproductor.
+  void seek_at(int x) {
+    const Zone* z = ui_.zone(Z_SEEK);
+    NowView& v = data_.now;
+    if (!z || now_len_s_ <= 0) return;
+    v.seek = std::clamp((x - z->r.x) / (float)std::max(1, z->r.w), 0.0f, 1.0f);
+    seek_target_ = std::min(now_len_s_ - 1, (int)(v.seek * now_len_s_));
+    v.seek_time = format_time(seek_target_);
+    seek_file_ = v.file;
+    window_invalidate();
+  }
+
+  void seek_drop() {
+    NowView& v = data_.now;
+    if (v.seek < 0) return;
+    if (!v.seekable || v.file != seek_file_) {  // cambió el tema mientras se arrastraba
+      v.seek = -1;
+      return;
+    }
+    seek_hold_until_ = now_ms() + 2000;  // hasta que el reproductor diga el segundo nuevo
+    monitor_.seek(seek_target_);
+  }
+
   TextEdit* focused_field() { return data_.field(state_.focus); }
 
   // Coordenadas relativas a una zona del último cuadro.
@@ -479,7 +548,7 @@ class App : public WindowHandler {
   static bool is_button(int z) {
     switch (z) {
       case Z_NONE: case Z_CONVO: case Z_MODEL_MENU: case Z_CHAT_MENU: case Z_SETTINGS_VIEW: case Z_BAND_PANEL:
-      case Z_ALBUM_PANEL: case Z_CHAT_LIST:
+      case Z_ALBUM_PANEL: case Z_CHAT_LIST: case Z_LIST_VIEW:
         return false;
       default:
         return !is_field_zone(z);
@@ -527,6 +596,10 @@ class App : public WindowHandler {
     float lx, ly;
     if (drag_ == Z_VOLUME) {
       volume_at(x);
+      return;
+    }
+    if (drag_ == Z_SEEK) {
+      seek_at(x);
       return;
     }
     if (drag_ == Z_CONVO) {
@@ -584,6 +657,9 @@ class App : public WindowHandler {
     if (z == Z_VOLUME && data_.now.volume >= 0) {
       drag_ = Z_VOLUME;
       volume_at(e.x);
+    } else if (z == Z_SEEK) {
+      drag_ = Z_SEEK;
+      seek_at(e.x);
     } else if (z == Z_FIELD_ROOTS && clicks == 1 && !shift && pick_folder()) {
       // Eligió una carpeta en el cuadro del sistema (si lo cerró, el clic sigue como en cualquier campo).
     } else if (is_field_zone(z)) {
@@ -607,7 +683,9 @@ class App : public WindowHandler {
   }
 
   void mouse_up(const WinEvent& e) {
+    bool seeking = drag_ == Z_SEEK;
     end_drag();
+    if (seeking) seek_drop();
     if (mic_held_) {
       mic_held_ = false;
       hot_button(false);
@@ -629,6 +707,11 @@ class App : public WindowHandler {
     int wz = ui_.hit(e.x, e.y);
     if ((wz == Z_VOLUME || wz == Z_VOL_ICON) && data_.now.volume >= 0) {
       set_volume(data_.now.volume + (e.wheel > 0 ? 5 : -5));
+      return;
+    }
+    if (wz == Z_LIST_VIEW || wz >= Z_TRACK_PLAY) {  // los temas de la lista de la columna
+      data_.list_scroll -= e.wheel * 48;
+      window_invalidate();
       return;
     }
     if (wz >= Z_CHAT_LIST && wz < Z_MSG_ACT) {  // la columna de chats
@@ -668,7 +751,8 @@ class App : public WindowHandler {
       // El carrusel avanza un cuadro fijo por tick (no el tiempo real): 1 px justo cada vez. Con el tiempo real
       // eran 1,2 px y al redondear saltaba de a 1 o 2: se veía a los tirones.
       data_.now.marquee_ms += kSpinMs;
-      window_invalidate_rect(0, 0, canvas_.width(), Ui::bar_height());
+      const Rect mq = ui_.marquee_rect();
+      if (mq.w > 0) window_invalidate_rect(mq.x, mq.y, mq.w, mq.h);
     }
     // Pensando: el bicho baila (cada mensaje "busy" lleva su tiempo).
     if (!jobs_.empty()) {
@@ -853,6 +937,14 @@ class App : public WindowHandler {
     } else if (z == Z_SETTINGS) {
       state_.screen = Screen::Settings;
       set_focus(Z_NONE);
+    } else if (z == Z_TAB_NOW || z == Z_TAB_CHATS) {
+      data_.side_tab = z == Z_TAB_CHATS ? 1 : 0;
+      data_.list_reveal = true;
+    } else if (z == Z_LIST_PREV || z == Z_LIST_NEXT) {
+      if (ChatData* chat = side_chat()) {
+        int k = chat->other_list(chat->shown_list(), z == Z_LIST_PREV ? -1 : 1);
+        if (k >= 0) show_list(*chat, k);
+      }
     } else if (z == Z_NEW_CHAT) {
       // Va debajo de los fijados. Si ahí ya hay uno nuevo sin usar, se abre ese.
       int at = 0;
@@ -871,37 +963,32 @@ class App : public WindowHandler {
       PlayerCmd cmd = z == Z_PLAY ? PlayerCmd::Play : z == Z_PAUSE ? PlayerCmd::Pause : z == Z_PREV ? PlayerCmd::Prev : PlayerCmd::Next;
       monitor_.command(cmd);
     } else if (z >= Z_TRACK_PLAY) {
-      // El ▶ de un tema de una lista del chat: va la lista entera y suena desde ese tema (los de antes
+      // Un tema de la lista de la columna: va la lista entera y suena desde ese tema (los de antes
       // quedan arriba en el reproductor, para volver).
       int msg = (z - Z_TRACK_PLAY) / 10000, i = (z - Z_TRACK_PLAY) % 10000;
-      Conversation* c = convo();
-      if (c && msg < (int)c->msgs.size() && i < (int)c->msgs[msg].play.size()) {
+      ChatData* chat = side_chat();
+      if (chat && msg < (int)chat->convo.msgs.size() && i < (int)chat->convo.msgs[msg].play.size()) {
         std::string err;
-        if (!play_tracks(c->msgs[msg].play, false, &err, i)) {
-          Message b;
-          b.kind = Message::Bicho;
-          b.src = player_error(err);
-          c->add(b);
-          c->scroll_to_bottom();
-        }
+        if (!play_tracks(chat->convo.msgs[msg].play, false, &err, i)) list_failed(*chat, msg, err);
+      }
+    } else if (z >= Z_LIST_SHOW) {
+      // "5 temas · 18:24" en una respuesta: esa lista, a la columna.
+      if (ChatData* chat = side_chat()) {
+        show_list(*chat, z - Z_LIST_SHOW);
+        data_.side_tab = 0;
       }
     } else if (z >= Z_MSG_ACT) {
       msg_action((z - Z_MSG_ACT) / FOOT_ACTIONS, (z - Z_MSG_ACT) % FOOT_ACTIONS);
     } else if (z >= Z_TRACK_MODES) {
-      // "reemplazar lista / encolar" debajo de una lista: se la manda al reproductor.
+      // "reemplazar lista / encolar" debajo de la lista: se la manda al reproductor.
       int msg = (z - Z_TRACK_MODES) / 2, opt = (z - Z_TRACK_MODES) % 2;
-      Conversation* c = convo();
+      ChatData* chat = side_chat();
+      Conversation* c = chat ? &chat->convo : nullptr;
       if (c && msg < (int)c->msgs.size()) {
         c->msgs[msg].mode = opt;
         if (c->msgs[msg].db_id && !demo_) chats_.set_mode(c->msgs[msg].db_id, opt);
         std::string err;
-        if (!c->msgs[msg].play.empty() && !play_tracks(c->msgs[msg].play, opt == 1, &err)) {
-          Message b;
-          b.kind = Message::Bicho;
-          b.src = player_error(err);
-          c->add(b);
-          c->scroll_to_bottom();
-        }
+        if (!c->msgs[msg].play.empty() && !play_tracks(c->msgs[msg].play, opt == 1, &err)) list_failed(*chat, msg, err);
       }
     } else if (z >= Z_MODES) {
       int group = (z - Z_MODES) / 10, opt = (z - Z_MODES) % 10;
@@ -1036,8 +1123,23 @@ class App : public WindowHandler {
     if (data_.chats[i].id && !demo_) chats_.rename(data_.chats[i].id, t);
   }
 
+  // No se pudo mandar una lista al reproductor: se dice en el chat. La columna sigue en esa lista.
+  void list_failed(ChatData& chat, int msg, const std::string& err) {
+    Message b;
+    b.kind = Message::Bicho;
+    b.src = player_error(err);
+    chat.list_msg = msg;
+    chat.convo.add(b);
+    chat.convo.scroll_to_bottom();
+    state_.screen = Screen::Chat;
+  }
+
   void open_chat(int i) {
-    if (i != state_.active_chat) cancel_edit();
+    if (i != state_.active_chat) {
+      cancel_edit();
+      data_.list_scroll = 0;
+      data_.list_reveal = true;
+    }
     state_.screen = Screen::Chat;
     state_.active_chat = i;
     ensure_loaded(i);
@@ -1371,7 +1473,7 @@ class App : public WindowHandler {
     for (int i = from; i <= to; ++i) ids.push_back(c.msgs[i].db_id);
     if (!demo_) chats_.remove_messages(ids);
     for (int i = to; i >= from; --i) c.remove(i);
-    window_invalidate();
+    show_list(chat, -1);  // los índices se corrieron
   }
 
   void cancel_edit() {
@@ -1619,6 +1721,7 @@ class App : public WindowHandler {
       tm.total_ms = total_ms;
       save_message(chat, tm);
       chat.convo.add(tm);
+      show_new_list(chat);
     }
   }
 
@@ -2991,6 +3094,7 @@ class App : public WindowHandler {
     searcher_.build(lib_);
     scan_sources();
     covers_.clear();
+    ++lib_gen_;
     shown_file_.clear();
   }
 
@@ -3300,6 +3404,11 @@ class App : public WindowHandler {
     NowView& v = data_.now;
     NowView old = v;
     v.title.clear();
+    v.track.clear();
+    v.artist.clear();
+    v.format.clear();
+    v.seekable = false;
+    now_len_s_ = 0;
     v.time.clear();
     v.length.clear();
     v.progress = -1;
@@ -3312,21 +3421,23 @@ class App : public WindowHandler {
         // Lo que dicen los tags del archivo: artista y título del tema.
         const LibTrack& tr = lib_.tracks[t];
         std::string artist = track_artist(lib_, t);
-        v.title = (artist.empty() ? std::string("?") : artist) + " \xE2\x80\x94 " +
-                  (tr.title.empty() ? path_name(tr.rel_path) : tr.title);
+        v.track = tr.title.empty() ? path_name(tr.rel_path) : tr.title;
+        v.artist = artist;
+        v.title = (artist.empty() ? std::string("?") : artist) + " \xE2\x80\x94 " + v.track;
         // Para el LLM ("¿de dónde son estos?"): "Icon of Evil — Locust Worship (2011): Locust".
         now_desc_ = now_playing_desc(lib_, t);
         now_track_ = t;
         if (np.file != shown_file_) {
           auto it = covers_.find(lib_.tracks[t].album);
           if (it == covers_.end())
-            it = covers_.emplace(lib_.tracks[t].album, album_cover(lib_, lib_.tracks[t].album, 42)).first;
-          v.cover = it->second;
+            it = covers_.emplace(lib_.tracks[t].album, album_cover(lib_, lib_.tracks[t].album, 64)).first;
+          v.cover64 = it->second;
+          v.cover = v.cover64.empty() ? Image() : image_scale(v.cover64, 42, 42);
         }
       } else {
         // No está en el índice: lo que diga el reproductor, sin tapa.
         v.title = !np.title.empty() ? np.title : path_name(np.file);
-        v.cover = Image();
+        v.cover = v.cover64 = Image();
         now_desc_ = v.title + " (not in the collection)";
       }
       shown_file_ = np.file;
@@ -3334,16 +3445,33 @@ class App : public WindowHandler {
       // Por la red Winamp no sabe cuánto dura: lo dice el índice.
       int len = np.len_s > 0 ? np.len_s : t >= 0 ? lib_.tracks[t].duration_s : 0;
       v.length = len > 0 ? format_time(len) : "";
+      // Por la red llega siempre en MP3 (Navidrome lo pasa) y Winamp no puede adelantarlo.
+      bool net = t >= 0 ? lib_.is_remote(lib_.tracks[t].album) : np.file.find("://") != std::string::npos;
+      const std::string name = path_name(t >= 0 ? lib_.tracks[t].rel_path : np.file);
+      size_t dot = name.rfind('.');
+      if (t >= 0 && net) v.format = "MP3";
+      else if (!net && dot != std::string::npos && name.size() - dot <= 5) v.format = name.substr(dot + 1);
+      for (char& ch : v.format)
+        if (ch >= 'a' && ch <= 'z') ch -= 32;
+      if (np.kbps > 0) v.format += (v.format.empty() ? "" : " \xC2\xB7 ") + std::to_string(np.kbps) + " kbps";
+      now_len_s_ = len;
+      v.seekable = len > 0 && !net && np.state != NowPlaying::Stopped;
       v.progress = len > 0 && np.pos_s >= 0 ? std::min(1.0f, (float)np.pos_s / len) : -1;
       v.file = t >= 0 ? lib_.track_key(t) : np.file;  // como en las listas del chat (un tema de un servidor, sin la clave)
     } else {
-      v.cover = Image();
+      v.cover = v.cover64 = Image();
       shown_file_.clear();
     }
+    // Recién adelantado: la barra queda donde se soltó hasta que el reproductor llega.
+    if (v.seek >= 0 && drag_ != Z_SEEK &&
+        (now_ms() > seek_hold_until_ || v.file != seek_file_ || std::abs(np.pos_s - seek_target_) <= 2))
+      v.seek = -1;
+    if (v.file != old.file) data_.list_reveal = true;
+    if (v.seek != old.seek || v.format != old.format || v.file != old.file || v.length != old.length) window_invalidate();
     if (drag_ != Z_VOLUME && !widget_vol_drag_ && now_ms() >= vol_hold_until_) v.volume = np.running ? np.volume : -1;
     if (v.volume != old.volume) window_invalidate();
     if (v.title != old.title) v.marquee_ms = 0;  // otro tema: el carrusel arranca de nuevo
-    if (v.title != old.title || v.time != old.time || v.cover.rgba != old.cover.rgba) window_invalidate();
+    if (v.title != old.title || v.time != old.time || v.cover64.rgba != old.cover64.rgba) window_invalidate();
     // El CD gira mientras suena y se queda quieto (donde quedó) en pausa o parado.
     bool playing = np.running && np.state == NowPlaying::Playing;
     if (playing != v.playing) {
@@ -3474,6 +3602,10 @@ class App : public WindowHandler {
   Searcher searcher_;
   PlayerMonitor monitor_;
   std::map<int, Image> covers_;  // tapas ya leídas, por disco
+  int lib_gen_ = 1;              // cuántas veces se cargó el índice
+  int now_len_s_ = 0, seek_target_ = 0;  // adelantar: cuánto dura el tema y a qué segundo va
+  double seek_hold_until_ = 0;
+  std::string seek_file_;
   std::string shown_file_;
   bool scan_busy_ = false;
   bool remote_syncing_ = false;   // bajando el catálogo de Navidrome (con o sin las carpetas)

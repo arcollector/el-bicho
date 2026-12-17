@@ -108,7 +108,7 @@
     "untagged_go": "etiquetarlas en escanear →",
     "new": "nuevo chat",
     "untitled": "chat nuevo",
-    "header": "CHATS",
+    "header": "TODOS TUS CHATS",
     "pin": "Pinnear",
     "unpin": "Despinnear",
     "rename": "Renombrar",
@@ -129,7 +129,12 @@
     "add_in_settings": "agregá modelos en ajustes",
     "small": "modelo chico ({{size}}): puede contestar cualquier cosa"
   },
+  "side": {
+    "now": "sonando",
+    "chats": "chats"
+  },
   "list": {
+    "empty": "Cuando el bicho te arme una lista en este chat, aparece acá.",
     "replace": "reemplazar lista",
     "queue": "encolar"
   },

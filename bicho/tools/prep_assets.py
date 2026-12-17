@@ -21,6 +21,8 @@ ICONS = {
     "add": 0xE145,
     "arrow_forward": 0xE5C8,
     "check": 0xE668,
+    "chevron_left": 0xE5CB,
+    "chevron_right": 0xE5CC,
     "close": 0xE5CD,
     "content_copy": 0xE14D,
     "delete": 0xE92E,

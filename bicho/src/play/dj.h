@@ -23,7 +23,6 @@ void dj_fill(const Library& lib, const std::vector<int>& tracks, DjAnswer& a);
 std::string track_artist(const Library& lib, int track);  // el del tema, o el del disco
 // Escapa lo que el markup interpreta (`*`, `` ` ``, `[`, `{`, `\`).
 std::string md_escape(const std::string& s);
-std::string format_time(int seconds);  // 3:41 → "03:41"; 1:02:03 → "1:02:03"
 
 // Buscar en internet lo que no está en la colección: `service` es youtube (el único).
 // web_search_url: la URL de la búsqueda (vacía si el servicio no es ninguno de esos). web_links: los tres

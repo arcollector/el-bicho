@@ -1,6 +1,6 @@
 // bicho-cli(.exe): herramientas de consola para desarrollar.
 //   bicho-cli --version
-//   bicho-cli render-mock chat[0-3]|selector|voice|thinking|widget|widget-v|scan|settings out.png [width height] [--lang en]
+//   bicho-cli render-mock chat[0-3]|chats|selector|voice|thinking|widget|widget-v|scan|settings out.png [width height] [--lang en]
 #include <sqlite3.h>
 #include <zlib.h>
 
@@ -59,7 +59,7 @@ int usage() {
                "  bicho-cli jellyfin <url> info | search <text> | play <session> <text> | cmd <session> <Pause|Unpause|NextTrack|...> | volume <session> <0-100>\n"
                "      (user and password in JELLYFIN_USER / JELLYFIN_PASS)\n"
                "  bicho-cli navidrome <url> info | search <text> | play [--mp3] <text> | sync <bicho.db>   (Subsonic API key in NAVIDROME_KEY)\n"
-               "  bicho-cli render-mock chat[0-3]|selector|voice|thinking|widget|widget-v|scan|settings out.png [width height] [--lang en]\n"
+               "  bicho-cli render-mock chat[0-3]|chats|selector|voice|thinking|widget|widget-v|scan|settings out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
                "  bicho-cli bench         (300-message chat)\n"
@@ -985,8 +985,44 @@ int selftest() {
   std::string sel = c.selected_text();
   expect(sel.rfind("Quiero metalcore", 0) == 0 && sel.find("\n\nArm\xC3\xA9 5") != std::string::npos,
          "convo selection across messages", sel);
-  c.mouse_down(5, c.msgs[2].y + 5, 3, false);
-  expect(c.selected_text() == "01 94 Hours \xE2\x80\x94 As I Lay Dying 03:11\n", "convo triple click", c.selected_text());
+  c.mouse_down(60, c.msgs[1].y + 5, 3, false);
+  expect(c.selected_text().rfind("Arm\xC3\xA9 5", 0) == 0, "convo triple click", c.selected_text());
+  c.select_all();
+  expect(c.selected_text().find("\n\n01 94 Hours \xE2\x80\x94 As I Lay Dying 03:11\n02 Confined") != std::string::npos,
+         "convo copy includes the list", c.selected_text());
+  expect(list_meta(c.msgs[2]) == "5 temas \xC2\xB7 18:24" || list_meta(c.msgs[2]) == "5 tracks \xC2\xB7 18:24", "list summary",
+         list_meta(c.msgs[2]));
+  // Las listas de un chat: la última, salvo que se haya elegido otra.
+  {
+    ChatData& ch = d.chats[0];
+    expect(ch.shown_list() == 2 && ch.other_list(2, -1) == -1 && ch.other_list(2, 1) == -1, "one list in the chat");
+    Message extra = c.msgs[2];
+    c.add(extra);
+    int last = (int)c.msgs.size() - 1;
+    expect(ch.shown_list() == last && ch.other_list(last, -1) == 2 && ch.other_list(2, 1) == last, "newest list first");
+    ch.list_msg = 2;
+    expect(ch.shown_list() == 2, "chosen list");
+    ch.list_msg = 1;  // no es una lista (se borró algo): la última
+    expect(ch.shown_list() == last, "stale list index");
+    ch.list_msg = -1;
+    c.remove(last);
+  }
+  // La columna: cada pestaña deja sus zonas, también en una ventana baja.
+  for (int hh : {700, 484}) {
+    Canvas scv;
+    scv.resize(hh == 700 ? 1000 : 760, hh);
+    UiState sst;
+    d.side_tab = 0;
+    ui.draw(scv, sst, d);
+    expect(ui.zone(Z_PLAY) && ui.zone(Z_VOLUME) && ui.zone(Z_SEEK) && ui.zone(Z_TRACK_PLAY + 20000) && ui.zone(Z_TRACK_MODES + 4) &&
+               ui.zone(Z_LIST_SHOW + 2) && !ui.zone(Z_NEW_CHAT), "side column: now playing");
+    const Zone *lv = ui.zone(Z_LIST_VIEW), *nav = ui.zone(Z_SCAN);
+    expect(lv && nav && lv->r.h >= 46 && lv->r.bottom() < nav->r.y, "side column: the list fits");
+    d.side_tab = 1;
+    ui.draw(scv, sst, d);
+    expect(ui.zone(Z_NEW_CHAT) && ui.zone(Z_CHAT_ROW) && ui.zone(Z_SCAN) && !ui.zone(Z_PLAY), "side column: chats");
+    d.side_tab = 0;
+  }
   Conversation& c1 = d.chats[1].convo;
   c1.layout(ui, 544);
   c1.set_view_height(2000);
@@ -1106,11 +1142,14 @@ int render_mock(int argc, char** argv) {
   font_system_fallback(false);  // el dibujo no depende de las fuentes de la máquina
   st.focus = Z_NONE;  // sin caret, como el mock
   std::string screen = argv[2];
+  bool chats = screen == "chats";    // la columna en la pestaña de los chats
   bool menu = screen == "selector";  // el chat con el menú de modelos abierto
   bool voice = screen == "voice";    // el chat pasando a texto lo que se dijo
   bool thinking = screen == "thinking";  // el bicho bailando mientras piensa
   bool widget = screen == "widget" || screen == "widget-v";  // el widget del escritorio: sus cuatro estados
   if (menu || voice || thinking || widget) {
+    st.screen = Screen::Chat;
+  } else if (chats) {
     st.screen = Screen::Chat;
   } else if (screen.rfind("chat", 0) == 0) {
     st.screen = Screen::Chat;
@@ -1130,6 +1169,7 @@ int render_mock(int argc, char** argv) {
   AppData data;
   demo_fill(data, ui);
   data.models.open = menu;
+  data.side_tab = chats ? 1 : 0;
   for (size_t i = 0; i < i18n_languages().size(); ++i)
     if (i18n_languages()[i].code == i18n_lang()) data.language = (int)i;
   // Voz a texto: small bajado y en uso, medium bajando.
@@ -2026,7 +2066,9 @@ int main(int argc, char** argv) {
         {"Z_PAUSE", Z_PAUSE},     {"Z_PREV", Z_PREV},               {"Z_NEXT", Z_NEXT},
         {"Z_MODEL_PICK", Z_MODEL_PICK}, {"Z_SCAN_GO", Z_SCAN_GO},   {"Z_CONVO", Z_CONVO},
         {"Z_PROMPT", Z_PROMPT},   {"Z_FIELD_ROOTS", Z_FIELD_ROOTS}, {"Z_CHAT_ROW", Z_CHAT_ROW},
-        {"Z_MSG_ACT", Z_MSG_ACT},
+        {"Z_MSG_ACT", Z_MSG_ACT}, {"Z_TAB_NOW", Z_TAB_NOW},         {"Z_TAB_CHATS", Z_TAB_CHATS},
+        {"Z_SEEK", Z_SEEK},       {"Z_LIST_SHOW", Z_LIST_SHOW},     {"Z_TRACK_PLAY", Z_TRACK_PLAY},
+        {"Z_LIST_PREV", Z_LIST_PREV}, {"Z_LIST_NEXT", Z_LIST_NEXT},
     };
     for (const auto& z : zs) std::printf("%s %d\n", z.name, z.id);
     return 0;

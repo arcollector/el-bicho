@@ -63,6 +63,20 @@ int Conversation::answer_end(int k) const {
   return i;
 }
 
+// Lo que se copia de una lista: un renglón por tema.
+static std::string list_text(const Message& m) {
+  std::string out;
+  for (const std::string& l : m.tracks) out += (out.empty() ? "" : "\n") + l;
+  return out;
+}
+
+std::string list_meta(const Message& m) {
+  int total = 0;
+  for (const MsgTrack& tr : m.play) total += std::max(0, tr.duration_s);
+  std::string s = t("common.tracks", (int64_t)(m.play.empty() ? m.tracks.size() : m.play.size()));
+  return total > 0 ? s + " \xC2\xB7 " + format_time(total) : s;
+}
+
 std::string Conversation::answer_text(int k) const {
   int from = request_of(k) + 1, to = answer_end(k);
   std::string out;
@@ -70,7 +84,7 @@ std::string Conversation::answer_text(int k) const {
     const Message& m = msgs[i];
     if (m.kind == Message::User) continue;
     if (!out.empty()) out += "\n\n";
-    out += m.lay.slice(m.rich.text, 0, m.lay.chars());
+    out += m.kind == Message::Tracks ? list_text(m) : m.lay.slice(m.rich.text, 0, m.lay.chars());
   }
   return out;
 }
@@ -101,7 +115,6 @@ std::string time_ago(int64_t when, int64_t now) {
 namespace {
 
 constexpr float MD = 16, XL = 32, SM = 8, XS = 4;
-constexpr float kModesH = 16;
 constexpr float kWheelStep = 48;  // píxeles por muesca de la rueda
 // Medidas del mock (mockups/el_bicho_dj_cola_winamp.html).
 constexpr float kAvatar = 40;                     // la carita del bicho: w-10 h-10, redonda
@@ -109,19 +122,13 @@ constexpr float kIndent = kAvatar + MD;           // las respuestas, a la derech
 constexpr float kBubbleMax = 512;                 // tu mensaje: max-w-lg
 constexpr float kBubblePadX = 16, kBubblePadY = 10;  // px-4 py-2.5
 constexpr float kBusyDots = 16, kBusyX = 28;  // el globo pasando a texto: tres puntitos de 4 (gap 2) y la ✕
-constexpr float kCardPad = 12;                    // la tarjeta de los temas: p-3
-constexpr float kRowPadX = 8;                     // cada tema: px-2
-constexpr float kRowPitch = 26;                   // cada tema: 22 de alto (py-0.5 y el resaltado py-1) + gap 4
-constexpr float kRowBox = 22;
-constexpr float kRowPlay = 14 + 8;               // el ▶ de cada tema, a la derecha (más el gap)
+constexpr float kListH = 28, kListPad = 10;       // la pastilla de una lista: "‹ 5 temas · 18:24"
 
 // Separación entre un mensaje y el siguiente (sacada del mock).
 float gap_between(const Message& a, const Message& b) {
-  if (a.kind == Message::Bicho && b.kind == Message::Tracks) return MD;
+  if (a.kind == Message::Bicho && b.kind == Message::Tracks) return SM;
   return XL;
 }
-
-const char* kModes[2] = {"list.replace", "list.queue"};  // claves de i18n
 
 }  // namespace
 
@@ -147,15 +154,6 @@ void Conversation::clear() {
   dirty_ = true;
 }
 
-void Conversation::set_now(const std::string& file) {
-  if (file == now_) return;
-  now_ = file;
-  // Las listas se vuelven a armar: el tema que suena va en otro color.
-  for (Message& m : msgs)
-    if (m.kind == Message::Tracks) m.rich.clear();
-  dirty_ = true;
-}
-
 void Conversation::layout(const Ui& ui, float width) {
   if (!dirty_ && width == width_) return;
   bool stick = at_bottom() || scroll >= 1e8f;
@@ -167,15 +165,12 @@ void Conversation::layout(const Ui& ui, float width) {
   float body_w = std::max(80.0f, width - kIndent);
   float user_max = std::min(kBubbleMax, width) - 2 * (kBubblePadX + 1);
   float bicho_w = std::min(body_w, 65 * ch_width(ui.body_md));  // max-w-prose
-  TextStyle track = ui.mono_sm;
-  track.line_height = kRowPitch;
 
   float y = 0;
   bool answer_starts = true;  // lo que viene es la primera parte de una respuesta
   for (size_t i = 0; i < msgs.size(); ++i) {
     Message& m = msgs[i];
-    // Las listas se arman de nuevo con cada ancho: cada tema en un solo renglón, cortado en el medio.
-    if (m.kind == Message::Tracks || m.rich.chars == 0 || m.rich.text.empty()) {
+    if (m.rich.chars == 0 || m.rich.text.empty()) {
       m.rich.clear();
       switch (m.kind) {
         case Message::User:
@@ -184,16 +179,8 @@ void Conversation::layout(const Ui& ui, float width) {
         case Message::Bicho:
           markup_append(m.rich, m.src, bicho);
           break;
-        case Message::Tracks: {
-          float row_w = std::max(40.0f, body_w - 2 * (1 + kCardPad + kRowPadX) - kRowPlay);
-          for (size_t k = 0; k < m.tracks.size(); ++k) {
-            bool now = !now_.empty() && k < m.play.size() && m.play[k].path == now_;
-            InkRole role = now ? InkRole::Accent : InkRole::Text2;
-            m.rich.append(ellipsize_middle(track, m.tracks[k], row_w), track, role);
-            if (k + 1 < m.tracks.size()) m.rich.append("\n", track, role);
-          }
-          break;
-        }
+        case Message::Tracks:
+          break;  // los temas están en la columna
       }
     }
     m.avatar = m.kind != Message::User && answer_starts;
@@ -219,25 +206,21 @@ void Conversation::layout(const Ui& ui, float width) {
         m.text_h = m.h = m.lay.height;
         if (m.busy) m.text_h = m.h = kAvatar;  // el bicho bailando, los puntitos y la ✕
         break;
-      case Message::Tracks: {
-        // Tarjeta con borde (p-3) y cada tema en un renglón de 22, separados por 4.
-        float inner = 1 + kCardPad + kRowPadX;
-        m.lay = layout_rich(m.rich, track, std::max(40.0f, body_w - 2 * inner));
-        m.box_w = body_w;
-        m.tx = kIndent + inner;
-        m.ty = 1 + kCardPad - (kRowPitch - kRowBox) / 2;
-        float card_h = 2 * (1 + kCardPad) + m.lay.height - (kRowPitch - kRowBox);
-        m.text_h = card_h;
-        m.h = card_h + MD + kModesH;
+      case Message::Tracks:
+        // La lista está en la columna: acá va una pastilla que la muestra.
+        m.lay = layout_rich(m.rich, ui.body_md, bicho_w);
+        m.tx = kIndent;
+        m.ty = 0;
+        m.box_w = std::ceil(1 + kListPad - 4 + 14 + XS + text_width(ui.mono_sm, list_meta(m)) + kListPad + 1);
+        m.text_h = m.h = kListH;
         break;
-      }
     }
     // Modelo y hora, debajo de la última parte de cada respuesta (gap-md después de los modos,
     // gap-xs pegado al texto).
     m.foot_y = -1;
     bool last_of_answer = m.kind != Message::User && (i + 1 == msgs.size() || msgs[i + 1].kind == Message::User);
     if (last_of_answer && (!m.meta.empty() || m.time != 0)) {
-      m.foot_y = m.h + (m.kind == Message::Tracks ? MD : SM);
+      m.foot_y = m.h + SM;
       m.h = m.foot_y + 16;
       // Segunda línea: cuánto tardó, tok/s y tokens.
       if (m.total_ms > 0 || !tok_rate(m.tokens, m.gen_ms).empty()) m.h += kFootLine2 + 16;
@@ -296,7 +279,7 @@ ConvoPos Conversation::hit(float x, float y) const {
       return {k - 1, msgs[k - 1].lay.chars()};
     }
     if (cy < m.y + m.h) {
-      if (cy >= m.y + m.text_h) return {k, m.lay.chars()};  // fila de modos
+      if (cy >= m.y + m.text_h) return {k, m.lay.chars()};
       return {k, m.lay.hit(x - m.tx, cy - m.y - m.ty)};
     }
   }
@@ -376,14 +359,15 @@ std::string Conversation::selected_text() const {
     int from = k == a.msg ? a.ch : 0;
     int to = k == b.msg ? b.ch : m.lay.chars();
     if (k > a.msg) out += "\n\n";
-    out += m.lay.slice(m.rich.text, from, to);
+    // Una lista va entera si la selección sale de ella o la atraviesa.
+    out += m.kind == Message::Tracks ? (a.msg != b.msg ? list_text(m) : "") : m.lay.slice(m.rich.text, from, to);
   }
   return out;
 }
 
 // --- Dibujo ------------------------------------------------------------------------
 
-void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int zone_base,
+void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int list_base,
                         int act_base) const {
   cv.push_clip(view);
   int64_t now = (int64_t)std::time(nullptr);
@@ -454,65 +438,25 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       Rect hit = xb.intersect(view);
       if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, Z_BRAIN_CANCEL);
     } else if (m.kind == Message::Tracks) {
-      // La tarjeta (rounded-lg, borde) y, detrás del tema que suena, el resaltado: fondo amarillo oscuro,
-      // raya amarilla a la izquierda y redondeado a la derecha.
-      Rect card{(int)std::round(x + kIndent), (int)std::round(top), (int)m.box_w, (int)std::round(m.text_h)};
-      cv.fill_round_rect(card, 12, th.sidebar);
-      cv.stroke_round_rect(card, 12, th.line);
-      int track = 0;
-      bool starts = true;  // este renglón empieza un tema (el anterior terminó en salto de línea)
-      // El último renglón puede ser "… y 16 más" (lo arma dj.cpp): ese no lleva ▶.
-      int playable = std::min((int)m.play.size(), (int)m.tracks.size());
-      if (!m.tracks.empty() && m.tracks.back().compare(0, 3, "\xE2\x80\xA6") == 0) playable = std::min(playable, (int)m.tracks.size() - 1);
-      for (const RichLayout::Line& ln : m.lay.lines) {
-        bool now = !now_.empty() && track < (int)m.play.size() && m.play[track].path == now_;
-        if (now) {
-          float ry = top + m.ty + ln.top + (ln.height - kRowBox) / 2;
-          Rect row{card.x + 1 + (int)kCardPad, (int)std::round(ry), card.w - 2 * (1 + (int)kCardPad), (int)kRowBox};
-          cv.fill_round_rect(row, 0, 4, 4, 0, th.accent_bg);
-          cv.fill_rect(Rect{row.x, row.y, 2, row.h}, th.accent);
-        }
-        // El ▶: suena la lista desde ese tema.
-        if (track < playable && starts) {
-          float ry = top + m.ty + ln.top + (ln.height - kRowBox) / 2;
-          int z = Z_TRACK_PLAY + 10000 * (int)k + track;
-          bool hot = hover_zone == z;
-          Rect pb{card.right() - 1 - (int)kCardPad - (int)kRowPadX - 14, (int)std::round(ry + (kRowBox - 14) / 2), 14, 14};
-          const Glyph& g = ui.icon_14.font->glyph(0xE037, ui.icon_14.size, 0);  // play_arrow
-          if (!g.bmp.empty())
-            cv.blend_mask(pb.x + (pb.w - g.w) / 2, pb.y + (pb.h - g.h) / 2, g.bmp.data(), g.w, g.h, g.w,
-                          hot || now ? th.accent : th.text2, hot || now ? 1.0f : 0.7f);
-          Rect hit = Rect{pb.x - 4, (int)std::round(ry), pb.w + 8, (int)kRowBox}.intersect(view);
-          if (hit.w > 0 && hit.h > 0 && k < 10000 && track < 10000) ui.add_zone(hit, z);
-        }
-        starts = ln.last > ln.first && m.lay.cps[ln.last - 1] == '\n';
-        if (ln.last > ln.first && m.lay.cps[ln.last - 1] == '\n') ++track;
-      }
+      // "‹ 5 temas · 18:24": la lista, a la columna. En amarillo si es la que está ahí.
+      Rect pill{(int)std::round(x + kIndent), (int)std::round(top), (int)m.box_w, (int)kListH};
+      int z = list_base + k;
+      bool shown = k == shown_list, hot = hover_zone == z;
+      bool selected = a.msg != b.msg && k >= a.msg && k <= b.msg;
+      if (selected || shown) cv.fill_round_rect(pill, 8, selected ? th.selection : th.accent_bg);
+      cv.stroke_round_rect(pill, 8, shown ? th.accent : hot ? th.text2 : th.line, 1.0f, shown ? 0.6f : 1.0f);
+      Color c = shown ? th.accent_fg : hot ? th.text : th.text2;
+      const Glyph& g = ui.icon_14.font->glyph(0xE5CB, ui.icon_14.size, 0);  // chevron_left
+      float ix = pill.x + 1 + kListPad - 4;
+      if (!g.bmp.empty())
+        cv.blend_mask((int)ix + (14 - g.w) / 2, pill.y + (pill.h - g.h) / 2, g.bmp.data(), g.w, g.h, g.w, c, 1.0f);
+      draw_text(cv, ui.mono_sm, ix + 14 + XS, std::round(baseline_for(ui.mono_sm, pill.y + (kListH - 16) / 2)), list_meta(m),
+                Ink{c, 1.0f, th.text_lut});
+      Rect hit = pill.intersect(view);
+      if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, z);
     }
     draw_rich(cv, m.rich, m.lay, x + m.tx, top + m.ty, d);
 
-    if (m.kind == Message::Tracks) {
-      float my = top + m.text_h + MD;
-      float bl = std::round(baseline_for(ui.mono_sm, my));
-      // "reemplazar lista / encolar": dos links, como los del texto del bicho (amarillos, subrayado a media
-      // opacidad; con el mouse encima, el subrayado entero).
-      float lx = x + kIndent;
-      for (int o = 0; o < 2; ++o) {
-        std::string label = t(kModes[o]);
-        int z = zone_base + 2 * k + o;
-        bool hot = hover_zone == z;
-        float w = text_width(ui.mono_sm, label);
-        draw_text(cv, ui.mono_sm, lx, bl, label, Ink{th.accent, hot ? 0.8f : 1.0f, th.text_lut});
-        cv.fill_rect(Rect{(int)std::round(lx), (int)bl + 2, (int)std::round(w), 1}, th.accent, hot ? 1.0f : 0.5f);
-        ui.zones_.add(Rect{(int)std::floor(lx) - 2, (int)bl - 13, (int)std::ceil(w) + 4, 20}, z);
-        lx += w;
-        if (o == 0) {
-          lx += MD;
-          draw_text(cv, ui.mono_sm, lx, bl, "/", Ink{th.line, 1.0f, th.text_lut});
-          lx += text_width(ui.mono_sm, "/") + MD;
-        }
-      }
-    }
     if (m.foot_y >= 0 && m.kind == Message::User) {
       // Copiar · volver a mandar, alineados con el borde derecho del globo.
       const int acts[] = {FOOT_COPY, FOOT_RESEND};

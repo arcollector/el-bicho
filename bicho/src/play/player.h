@@ -23,9 +23,10 @@ struct NowPlaying {
   std::string title;             // lo que muestra el reproductor ("Artista - Tema")
   int pos_s = -1, len_s = -1;
   int volume = -1;               // 0..100; -1 = no se sabe
+  int kbps = 0;                  // los del tema que suena; 0 = no se sabe
   bool operator==(const NowPlaying& o) const {
     return running == o.running && state == o.state && file == o.file && title == o.title && pos_s == o.pos_s &&
-           len_s == o.len_s && volume == o.volume;
+           len_s == o.len_s && volume == o.volume && kbps == o.kbps;
   }
   bool operator!=(const NowPlaying& o) const { return !(*this == o); }
 };

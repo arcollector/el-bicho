@@ -46,13 +46,6 @@ void dj_fill(const Library& lib, const std::vector<int>& tracks, DjAnswer& a) {
     a.lines.push_back(t("dj.more", (int64_t)tracks.size() - kMaxListLines));
 }
 
-std::string format_time(int s) {
-  if (s < 0) s = 0;
-  char b[32];
-  if (s >= 3600) std::snprintf(b, sizeof b, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
-  else std::snprintf(b, sizeof b, "%02d:%02d", s / 60, s % 60);
-  return b;
-}
 
 std::string track_line(const Library& lib, int t, int n) {
   const LibTrack& tr = lib.tracks[t];
