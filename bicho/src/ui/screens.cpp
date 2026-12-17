@@ -193,7 +193,7 @@ struct Painter : Gui {
         icon_centered(ic, ui.icon_14, b, can ? th.accent : th.text2, can ? 1.0f : 0.35f);
         if (can) ui.add_zone(b, z);
       };
-      arrow(x + w - 2 * kArrow - XS, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0);
+      arrow(x + w - 2 * kArrow - 2, ICON_CHEVRON_LEFT, Z_LIST_PREV, prev >= 0);
       arrow(x + w - kArrow, ICON_CHEVRON_RIGHT, Z_LIST_NEXT, next >= 0);
     }
     y += kHead + SM;
@@ -975,7 +975,7 @@ struct Painter : Gui {
     const int pad = small ? 10 : MD, x = c.x + 1 + MD, w = c.w - 2 * (1 + MD);
     int y = c.y + 1 + pad;
 
-    // Las pestañas: la elegida, un botón negro con la letra amarilla, como "+ nuevo chat".
+    // Las pestañas, sobre negro: la elegida, en amarillo lleno.
     Rect tabs{x, y, w, 38};
     cv.fill_round_rect(tabs, 12, th.bg);
     cv.stroke_round_rect(tabs, 12, th.line, 1.0f, 0.5f);
@@ -984,10 +984,10 @@ struct Painter : Gui {
       Rect b{i ? tabs.right() - 5 - tw : tabs.x + 5, tabs.y + 5, tw, 28};
       int z = i ? Z_TAB_CHATS : Z_TAB_NOW;
       bool on = d.side_tab == i;
-      if (on) cv.stroke_round_rect(b, 8, th.line);
+      if (on) cv.fill_round_rect(b, 8, th.accent);
       std::string label = t(i ? "side.chats" : "side.now");
       const TextStyle& s = on ? ui.mono_sm_bold : ui.mono_sm;
-      text(s, std::round(b.x + (b.w - text_width(s, label)) / 2), b.y + 6.0f, label, on ? th.accent : st.hover == z ? th.text : th.text2);
+      text(s, std::round(b.x + (b.w - text_width(s, label)) / 2), b.y + 6.0f, label, on ? th.on_accent : st.hover == z ? th.text : th.text2);
       ui.add_zone(b, z);
     }
     y += tabs.h + pad;
