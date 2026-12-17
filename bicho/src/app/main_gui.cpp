@@ -201,7 +201,17 @@ class App : public WindowHandler {
     }
   }
 
+  // La barra de título propia (Windows 10 y 11): la franja de arriba arrastra la ventana, también sobre el borde
+  // de la columna, donde no haya nada para tocar. Con un menú abierto, el clic es para cerrarlo.
+  WindowHit on_hit(int x, int y) override {
+    if (y >= kTitleH || data_.models.open || data_.chat_menu >= 0) return HIT_CLIENT;
+    int z = ui_.hit(x, y);
+    return z == Z_WIN_MAX ? HIT_MAXIMIZE : z == Z_NONE ? HIT_TITLE : HIT_CLIENT;
+  }
+
   const Canvas& on_paint(int w, int h) override {
+    data_.title_h = window_own_title() ? kTitleH : 0;
+    data_.maximized = window_maximized();
     if (canvas_.width() != w || canvas_.height() != h) canvas_.resize(w, h);
     if (!native_dark_) {  // la barra de título del sistema, oscura como el bicho
       native_dark_ = true;
@@ -549,6 +559,7 @@ class App : public WindowHandler {
     switch (z) {
       case Z_NONE: case Z_CONVO: case Z_MODEL_MENU: case Z_CHAT_MENU: case Z_SETTINGS_VIEW: case Z_BAND_PANEL:
       case Z_ALBUM_PANEL: case Z_CHAT_LIST: case Z_LIST_VIEW:
+      case Z_WIN_MIN: case Z_WIN_MAX: case Z_WIN_CLOSE:
         return false;
       default:
         return !is_field_zone(z);
@@ -859,6 +870,13 @@ class App : public WindowHandler {
       return;
     }
     if (z == Z_CHAT_MENU) return;
+    if (z == Z_WIN_MIN || z == Z_WIN_MAX || z == Z_WIN_CLOSE) {
+      set_hover(Z_NONE);  // al minimizar o cambiar de tamaño el mouse ya no está ahí, y nadie avisa
+      if (z == Z_WIN_MIN) window_minimize();
+      else if (z == Z_WIN_MAX) window_toggle_maximize();
+      else window_close();
+      return;
+    }
     if (z == Z_SEND) {
       if (data_.mic == AppData::MicState::Transcribing) {  // la ✕
         cancel_stt();
@@ -3718,6 +3736,7 @@ int run(int argc, char** argv) {
   spec.min_h = 484;
   spec.title = "El Bicho Musical";
   spec.app_id = "bicho";
+  spec.own_title = true;
   spec.place = app.place();
   std::string err;
   int rc = window_run(&app, spec, &err);

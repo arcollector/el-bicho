@@ -675,6 +675,10 @@ void window_set_dark(bool dark) {
   XFlush(g_dpy);
 }
 
+bool window_own_title() { return false; }  // own_title es solo de Windows
+void window_minimize() {}
+void window_toggle_maximize() {}
+bool window_maximized() { return false; }
 void window_set_title_colors(uint32_t, uint32_t, uint32_t) {}  // la barra la pinta el escritorio
 
 void window_set_thumb_buttons(const std::vector<ThumbButton>&) {}  // no hay barra de tareas con eso

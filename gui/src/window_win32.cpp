@@ -52,6 +52,40 @@ WindowPlace read_place(HWND hwnd) {
 }
 const DWORD kStyle = WS_OVERLAPPEDWINDOW;
 const DWORD kExStyle = WS_EX_APPWINDOW;
+bool g_own_title = false;  // sin la barra del sistema (Windows 10 en adelante)
+
+// GetVersionEx miente desde Windows 8.1 si el .exe no tiene manifiesto: se le pregunta a ntdll.
+bool windows_10() {
+  typedef LONG(WINAPI * GetVer)(OSVERSIONINFOW*);
+  HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+  GetVer get = nt ? (GetVer)(void*)GetProcAddress(nt, "RtlGetVersion") : nullptr;
+  OSVERSIONINFOW v{};
+  v.dwOSVersionInfoSize = sizeof(v);
+  return get && get(&v) == 0 && v.dwMajorVersion >= 10;
+}
+
+// El alto del borde de arriba (con el relleno de Vista en adelante): para estirar la ventana, y lo que sobra
+// fuera de la pantalla cuando está maximizada.
+int top_frame() { return GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(92 /* SM_CXPADDEDBORDER */); }
+
+// De w x h de adentro al rectángulo de afuera.
+void outer_rect(RECT* r) {
+  AdjustWindowRectEx(r, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_APPWINDOW);
+  if (g_own_title) r->top = 0;
+}
+
+// Si la barra de tareas de ese monitor se esconde sola contra `edge`.
+bool autohide_taskbar(HWND hwnd, UINT edge) {
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) return false;
+  APPBARDATA ab{};
+  ab.cbSize = sizeof(ab);
+  ab.uEdge = edge;
+  ab.rc = mi.rcMonitor;
+  return SHAppBarMessage(0x0000000B /* ABM_GETAUTOHIDEBAREX */, &ab) != 0;
+}
+
 const UINT WM_BICHO_WAKE = WM_APP + 1;
 const UINT WM_BICHO_HOTBTN = WM_APP + 2;  // del hook del mouse: wParam 1 = apretado, 0 = soltado
 int g_hot_button = 0;
@@ -112,6 +146,18 @@ WinEvent mouse_event(WinEvent::Type t, LPARAM lp) {
   return e;
 }
 
+// Lo mismo para los mensajes de la zona que no es del cliente, que vienen en coordenadas de pantalla.
+WinEvent nc_mouse_event(HWND hwnd, WinEvent::Type t, LPARAM lp) {
+  POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+  ScreenToClient(hwnd, &pt);
+  WinEvent e;
+  e.type = t;
+  e.x = pt.x;
+  e.y = pt.y;
+  e.mods = current_mods();
+  return e;
+}
+
 LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   if (g_taskbar_created && msg == g_taskbar_created) {
     g_taskbar_ready = true;
@@ -127,9 +173,53 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       }
       break;
 
+    case WM_NCCALCSIZE: {
+      if (!g_own_title || !wp) break;
+      // Los bordes de los costados y de abajo quedan (con ellos, la sombra, estirarla y pegarla a los lados);
+      // la barra de título pasa a ser parte de lo de adentro.
+      RECT& r = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp)->rgrc[0];
+      LONG top = r.top;
+      LRESULT res = DefWindowProcW(hwnd, msg, wp, lp);
+      if (res != 0) return res;
+      r.top = top;
+      if (IsZoomed(hwnd)) {
+        r.top += top_frame();  // maximizada, Windows la pone un borde más afuera de la pantalla
+        // Con la barra de tareas que se esconde sola hay que dejarle 2 px, o no vuelve a aparecer.
+        if (autohide_taskbar(hwnd, ABE_TOP)) r.top += 2;
+        if (autohide_taskbar(hwnd, ABE_BOTTOM)) r.bottom -= 2;
+        if (autohide_taskbar(hwnd, ABE_LEFT)) r.left += 2;
+        if (autohide_taskbar(hwnd, ABE_RIGHT)) r.right -= 2;
+      }
+      return 0;
+    }
+
+    case WM_NCHITTEST: {
+      if (!g_own_title) break;
+      LRESULT res = DefWindowProcW(hwnd, msg, wp, lp);
+      if (res != HTCLIENT) return res;  // los bordes de los costados y de abajo
+      POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+      ScreenToClient(hwnd, &pt);
+      WindowHit hit = g_handler ? g_handler->on_hit(pt.x, pt.y) : HIT_CLIENT;
+      // Arriba de todo se estira; sobre lo que se clickea, solo el primer par de píxeles.
+      if (!IsZoomed(hwnd) && pt.y < (hit == HIT_TITLE ? top_frame() - 2 : 2)) return HTTOP;
+      return hit == HIT_TITLE ? HTCAPTION : hit == HIT_MAXIMIZE ? HTMAXBUTTON : HTCLIENT;
+    }
+
+    // El botón de maximizar es HTMAXBUTTON para Windows (los diseños de Windows 11): sus mensajes llegan por
+    // acá y se pasan como los de adentro; si no, Windows dibujaría el suyo encima.
+    case WM_NCLBUTTONDOWN:
+    case WM_NCLBUTTONDBLCLK:
+    case WM_NCLBUTTONUP: {
+      if (!g_own_title || wp != HTMAXBUTTON) break;
+      WinEvent e = nc_mouse_event(hwnd, msg == WM_NCLBUTTONUP ? WinEvent::MouseUp : WinEvent::MouseDown, lp);
+      e.button = 1;
+      send(e);
+      return 0;
+    }
+
     case WM_GETMINMAXINFO: {
       RECT r{0, 0, g_min_w, g_min_h};
-      AdjustWindowRectEx(&r, kStyle, FALSE, kExStyle);
+      outer_rect(&r);
       MINMAXINFO* mm = reinterpret_cast<MINMAXINFO*>(lp);
       mm->ptMinTrackSize.x = r.right - r.left;
       mm->ptMinTrackSize.y = r.bottom - r.top;
@@ -181,12 +271,21 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
 
     case WM_NCMOUSEMOVE:
+      if (g_own_title && wp == HTMAXBUTTON) {
+        TRACKMOUSEEVENT t{sizeof(t), TME_LEAVE | TME_NONCLIENT, hwnd, 0};
+        TrackMouseEvent(&t);
+        g_tracking_leave = false;
+        send(nc_mouse_event(hwnd, WinEvent::MouseMove, lp));
+        return 0;
+      }
+      // fallthrough
+    case WM_NCMOUSELEAVE:
     case WM_MOUSELEAVE: {
       g_tracking_leave = false;
       WinEvent e;
       e.type = WinEvent::MouseLeave;
       send(e);
-      if (msg == WM_NCMOUSEMOVE) break;
+      if (msg != WM_MOUSELEAVE) break;
       return 0;
     }
 
@@ -309,6 +408,7 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
   g_handler = handler;
   g_min_w = spec.min_w;
   g_min_h = spec.min_h;
+  g_own_title = spec.own_title && windows_10();
   int w = spec.w, h = spec.h;
   std::wstring cls = widen(spec.app_id);
   HINSTANCE inst = GetModuleHandleW(nullptr);
@@ -325,7 +425,7 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
 
   // w x h es el área de adentro: el marco del sistema se suma alrededor.
   RECT r{0, 0, w, h};
-  AdjustWindowRectEx(&r, kStyle, FALSE, kExStyle);
+  outer_rect(&r);
   int ow = r.right - r.left, oh = r.bottom - r.top;
 
   // Centrada en el área de trabajo. En pantallas chicas (800x600, 1024x768) se achica para entrar.
@@ -345,6 +445,9 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
     if (error) *error = "no se pudo crear la ventana";
     return 1;
   }
+  // Al crearla, Windows calcula el marco sin preguntar: que lo haga de nuevo, sin la barra.
+  if (g_own_title)
+    SetWindowPos(g_hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
   if (g_dark) window_set_dark(true);
   if (g_title_colors) apply_title_colors();
   apply_hot_button();
@@ -391,6 +494,18 @@ void window_paint_rect(int* x, int* y, int* w, int* h) {
 
 void window_close() {
   if (g_hwnd) PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
+}
+
+bool window_own_title() { return g_own_title; }
+
+void window_minimize() {
+  if (g_hwnd) ShowWindow(g_hwnd, SW_MINIMIZE);
+}
+
+bool window_maximized() { return g_hwnd && IsZoomed(g_hwnd); }
+
+void window_toggle_maximize() {
+  if (g_hwnd) ShowWindow(g_hwnd, IsZoomed(g_hwnd) ? SW_RESTORE : SW_MAXIMIZE);
 }
 
 void window_set_dark(bool dark) {

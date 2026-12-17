@@ -7,6 +7,7 @@
 #include "gui/keys.h"
 
 // Ventana con el marco nativo del sistema (título, minimizar, maximizar, cerrar); adentro dibuja el programa.
+// En Windows 10 en adelante también puede ir sin la barra de título (WindowSpec::own_title).
 // Una implementación por sistema: window_win32.cpp (XP en adelante) y window_x11.cpp (Linux). En Linux
 // libX11 se carga recién al abrir la ventana: un programa que no abre ninguna anda sin escritorio.
 
@@ -34,6 +35,10 @@ struct WinEvent {
   std::string text;   // Paste
 };
 
+// Con la barra de título propia (WindowSpec::own_title), qué es cada punto: lo de adentro, la franja que
+// arrastra la ventana (doble clic: maximiza), o el botón de maximizar (Windows 11 muestra ahí sus diseños).
+enum WindowHit { HIT_CLIENT, HIT_TITLE, HIT_MAXIMIZE };
+
 enum MouseCursor { CURSOR_ARROW, CURSOR_IBEAM, CURSOR_HAND };
 
 class WindowHandler {
@@ -42,6 +47,7 @@ class WindowHandler {
   virtual void on_event(const WinEvent& e) = 0;
   // Dibuja el cuadro completo para el tamaño dado y devuelve el buffer a mostrar.
   virtual const Canvas& on_paint(int w, int h) = 0;
+  virtual WindowHit on_hit(int x, int y) { (void)x, (void)y; return HIT_CLIENT; }
 };
 
 // Dónde está la ventana: el rectángulo de afuera (con el marco) cuando no está maximizada, y si lo está.
@@ -56,6 +62,9 @@ struct WindowSpec {
   int min_w = 0, min_h = 0;    // tamaño mínimo del área de adentro
   std::string title;           // UTF-8
   std::string app_id = "gui";  // clase de la ventana: WM_CLASS en X11, la clase de Win32
+  // Sin la barra de título del sistema: el programa dibuja hasta arriba, con sus botones, y dice en on_hit de
+  // dónde se arrastra. Solo Windows 10 en adelante (window_own_title() dice si quedó así).
+  bool own_title = false;
   WindowPlace place;           // dónde quedó la última vez (w = 0: centrada, de w x h). Solo Windows
 };
 
@@ -71,6 +80,10 @@ void window_invalidate_rect(int x, int y, int w, int h);
 // Durante on_paint: lo que hay que redibujar. w = 0: todo.
 void window_paint_rect(int* x, int* y, int* w, int* h);
 void window_close();
+bool window_own_title();        // está sin la barra del sistema
+void window_minimize();
+void window_toggle_maximize();
+bool window_maximized();
 // Trae la ventana adelante (y la restaura si estaba minimizada).
 void window_raise();
 // El cuadro del sistema para elegir una carpeta, abierto en `start` (UTF-8). true si se eligió una

@@ -49,6 +49,9 @@ enum ZoneId {
   Z_LIST_NEXT,
   Z_LIST_VIEW,     // los temas de esa lista (fondo: la rueda los mueve)
   Z_SEEK,          // la barra de avance del tema (clic o arrastrar)
+  Z_WIN_MIN,       // los botones de la ventana, cuando la barra de título es nuestra (Windows 10 y 11)
+  Z_WIN_MAX,
+  Z_WIN_CLOSE,
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -243,7 +246,11 @@ struct AlbumPanel {
 
 // Lo que el usuario ve y edita: chats, campos y opciones. En la fase 2 se llena con datos de
 // muestra (demo.cpp); más adelante sale de la base de datos y del LLM.
+constexpr int kTitleH = 32;  // la franja de arriba del chat con los botones de la ventana
+
 struct AppData {
+  int title_h = 0;          // kTitleH si la barra de título es nuestra; 0 si la pone el sistema
+  bool maximized = false;   // el botón del medio: maximizar o restaurar
   std::vector<ChatData> chats;
   TextEdit prompt, folder, player_path, ollama_url, roots, chat_title;
   TextEdit nvidia_key, nvidia_add, deepseek_key, deepseek_add, google_key, google_add, openai_key, openai_add,

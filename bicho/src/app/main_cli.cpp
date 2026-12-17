@@ -1033,6 +1033,23 @@ int selftest() {
     expect(ui.zone(Z_NEW_CHAT) && ui.zone(Z_CHAT_ROW) && ui.zone(Z_SCAN) && !ui.zone(Z_PLAY) && !ui.zone(Z_PAUSE), "side column: chats");
     d.side_tab = 0;
   }
+  // La barra de título propia: los botones contra el borde, y nada del chat debajo de ellos.
+  {
+    Canvas wcv;
+    wcv.resize(1000, 700);
+    UiState wst;
+    ui.draw(wcv, wst, d);
+    expect(!ui.zone(Z_WIN_CLOSE), "system title bar: no window buttons");
+    d.title_h = kTitleH;
+    for (Screen s : {Screen::Chat, Screen::Scan, Screen::Settings}) {
+      wst.screen = s;
+      ui.draw(wcv, wst, d);
+      bool ok = ui.hit(999, 0) == Z_WIN_CLOSE && ui.hit(930, 10) == Z_WIN_MAX && ui.hit(890, 31) == Z_WIN_MIN && ui.hit(600, 10) == Z_NONE &&
+                ui.hit(200, 5) == Z_NONE;
+      expect(ok, "own title bar: buttons and a free strip to drag");
+    }
+    d.title_h = 0;
+  }
   Conversation& c1 = d.chats[1].convo;
   c1.layout(ui, 544);
   c1.set_view_height(2000);
@@ -1156,6 +1173,7 @@ int render_mock(int argc, char** argv) {
   bool menu = screen == "selector";  // el chat con el menú de modelos abierto
   bool voice = screen == "voice";    // el chat pasando a texto lo que se dijo
   bool thinking = screen == "thinking";  // el bicho bailando mientras piensa
+  bool title = std::getenv("BICHO_TITLEBAR") != nullptr;  // con la barra de título propia (Windows 10 y 11)
   bool widget = screen == "widget" || screen == "widget-v";  // el widget del escritorio: sus cuatro estados
   if (menu || voice || thinking || widget) {
     st.screen = Screen::Chat;
@@ -1179,6 +1197,7 @@ int render_mock(int argc, char** argv) {
   AppData data;
   demo_fill(data, ui);
   data.models.open = menu;
+  data.title_h = title ? kTitleH : 0;
   data.side_tab = chats ? 1 : 0;
   for (size_t i = 0; i < i18n_languages().size(); ++i)
     if (i18n_languages()[i].code == i18n_lang()) data.language = (int)i;

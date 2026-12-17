@@ -690,7 +690,7 @@ struct Painter : Gui {
     int W = cv.width(), H = cv.height();
     int pw = std::min(420, W - main_left());  // con la ventana angosta tapa el chat
     if (pw < 200) return;
-    Rect box{W - pw, 0, pw, H};
+    Rect box{W - pw, d.title_h, pw, H - d.title_h};  // debajo de los botones de la ventana
     cv.fill_rect(box, th.bg);
     vline(box.x, box.y, box.h, th.line);
     ui.add_zone(box, Z_BAND_PANEL);
@@ -837,7 +837,7 @@ struct Painter : Gui {
     int W = cv.width(), H = cv.height();
     int pw = std::min(420, W - main_left());
     if (pw < 200) return;
-    Rect box{W - pw, 0, pw, H};
+    Rect box{W - pw, d.title_h, pw, H - d.title_h};
     cv.fill_rect(box, th.bg);
     vline(box.x, box.y, box.h, th.line);
     ui.add_zone(box, Z_ALBUM_PANEL);
@@ -1076,6 +1076,40 @@ struct Painter : Gui {
     if (d.chat_menu >= 0 && d.chat_menu < (int)d.chats.size() && menu_y >= 0) chat_menu(d.chat_menu, x + w, menu_y, kChatRow);
   }
 
+  // Los botones de la ventana (mock del 2026-12-17): minimizar, maximizar / restaurar y cerrar, con líneas de
+  // 1 px, arriba a la derecha. El resto de la franja la arrastra (App::on_hit).
+  void window_buttons() {
+    if (!d.title_h) return;
+    constexpr int kW = 42;
+    const int h = d.title_h;
+    for (int i = 0; i < 3; ++i) {
+      Rect b{cv.width() - (3 - i) * kW, 0, kW, h};
+      int z = Z_WIN_MIN + i;
+      bool hot = st.hover == z;
+      if (hot) cv.fill_rect(b, i == 2 ? Color(0xC42B1C) : th.hover);  // el rojo de cerrar de Windows
+      Color c = hot ? th.text : th.text2;
+      int x = b.x + (kW - 10) / 2, y = (h - 10) / 2;
+      auto frame = [&](int fx, int fy, int s) {
+        cv.fill_rect(Rect{fx, fy, s, 1}, c);
+        cv.fill_rect(Rect{fx, fy + s - 1, s, 1}, c);
+        cv.fill_rect(Rect{fx, fy + 1, 1, s - 2}, c);
+        cv.fill_rect(Rect{fx + s - 1, fy + 1, 1, s - 2}, c);
+      };
+      if (i == 0) {
+        cv.fill_rect(Rect{x, h / 2, 10, 1}, c);
+      } else if (i == 1 && d.maximized) {  // restaurar: dos ventanas, la de atrás asoma arriba a la derecha
+        frame(x, y + 2, 8);
+        cv.fill_rect(Rect{x + 2, y, 8, 1}, c);
+        cv.fill_rect(Rect{x + 9, y + 1, 1, 7}, c);
+      } else if (i == 1) {
+        frame(x, y, 10);
+      } else {
+        icon_centered(ICON_CLOSE, ui.icon_14, b, c);
+      }
+      ui.add_zone(b, z);
+    }
+  }
+
   // Caja del contenido principal: max-w-2xl centrada, px-8 py-8.
   Rect main_box() {
     int W = cv.width(), H = cv.height();
@@ -1083,7 +1117,7 @@ struct Painter : Gui {
     int mw = std::min(kMainMax, avail);
     int mx = left + (avail - mw) / 2;
     int px = W < 900 ? MD : XL, py = compact() ? MD : XL;
-    return Rect{mx + px, py, mw - 2 * px, H - 2 * py};
+    return Rect{mx + px, d.title_h + py, mw - 2 * px, H - d.title_h - 2 * py};
   }
 
   // --- Pantallas ---------------------------------------------------------------
@@ -1202,7 +1236,7 @@ struct Painter : Gui {
         ui.add_zone(Rect{(int)x - 2, (int)ty - 2, (int)gw + 4, 22}, Z_SCAN_STATUS);
       }
     }
-    if (mp.open && !mp.for_tag) model_menu(x + w, (float)box.y, (float)MD);
+    if (mp.open && !mp.for_tag) model_menu(x + w, (float)box.y, (float)(d.title_h + MD));
   }
 
   // El menú del selector, desplegado hacia arriba de la caja (w-72, rounded-xl, py-2): los grupos con
@@ -1427,7 +1461,7 @@ struct Painter : Gui {
          sv.band_error ? th.error : th.text2);
     y += kBtnH + SM;
     text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_current, w), sv.band_error ? th.error : th.text);
-    if (open) model_menu((float)pill.right(), (float)pill.y, (float)MD);
+    if (open) model_menu((float)pill.right(), (float)pill.y, (float)(d.title_h + MD));
   }
 
   // "✓ escaneado ⟳" alineado a la derecha en (right, top). Devuelve el ancho (0 si no hay nada).
@@ -1469,7 +1503,7 @@ struct Painter : Gui {
     total += LG + 1 + LG + 16 + MD + 16;  // el widget: no / al fondo / arriba de todo, y horizontal / vertical
     total += LG + 1 + LG + 16 + MD + (16 + SM + 16 + SM + 16 + MD) + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
-    Rect view{main_left(), 0, cv.width() - main_left(), cv.height()};
+    Rect view{main_left(), d.title_h, cv.width() - main_left(), cv.height() - d.title_h};
     // Lo que midió el cuadro anterior manda: la cuenta de arriba se queda corta si se agrega algo y no se suma.
     if (d.settings_h > 0) total = d.settings_h;
     float max_scroll = std::max(0.0f, total - m.h);
@@ -1805,4 +1839,5 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   }
   if (data.band.open) p.band_panel();
   else if (data.album.open) p.album_panel();
+  p.window_buttons();
 }

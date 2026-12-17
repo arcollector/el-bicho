@@ -157,7 +157,7 @@ Se configuran en Ajustes, y en el chat se cambia de modelo con un menú:
 
 ## La ventana
 
-- **Un solo look oscuro** con acento amarillo: letra Nunito y los datos en IBM Plex Mono. La barra de título de Windows queda oscura. Tu mensaje va en un globo a la derecha; las respuestas, con la cara del bicho; el tema que suena se resalta en amarillo en la lista.
+- **Un solo look oscuro** con acento amarillo: letra Nunito y los datos en IBM Plex Mono. En **Windows 10 y 11** la ventana no lleva la barra de Windows: los botones de minimizar, maximizar y cerrar son del bicho, y se arrastra desde la franja de arriba (doble clic: maximiza). En XP, 7 y Linux, la barra es la del sistema. Tu mensaje va en un globo a la derecha; las respuestas, con la cara del bicho; el tema que suena se resalta en amarillo en la lista.
 - **Columna flotante con dos pestañas:** "sonando" y "chats"; abajo, escanear y ajustes. El fondo de la ventana termina en un degradado amarillo suave.
 - **Pestaña "chats":** el más nuevo arriba. Con el mouse encima de un chat, **fijar** (alfiler), **renombrar** o **borrar**.
 - **Debajo de cada respuesta:** copiar, editar el pedido o borrarlo. **Debajo de tu pedido:** copiar y volver a mandar (⟳).
