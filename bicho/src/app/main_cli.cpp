@@ -1460,7 +1460,12 @@ LlmConfig cli_llm(std::vector<std::string>& args) {
   if (ca.empty()) ca = cfg.ca_file;
   if (!ca.empty()) https_set_ca_file(ca);
   if (!host.empty()) return llm_make(LlmKind::Ollama, host, model);
-  if (!key.empty()) return llm_make(prov == "deepseek" ? LlmKind::DeepSeek : llm_kind_from_key(key), key, model);
+  std::string base = take_opt(args, "--base");      // otra dirección para ese proveedor (pruebas)
+  if (!key.empty()) {
+    LlmConfig k = llm_make(prov == "deepseek" ? LlmKind::DeepSeek : llm_kind_from_key(key), key, model);
+    if (!base.empty()) k.base = base;
+    return k;
+  }
   if (starts_with(model, "ollama:") || starts_with(model, "nvidia:") || starts_with(model, "deepseek:") ||
       starts_with(model, "google:") || starts_with(model, "openai:") || starts_with(model, "openrouter:"))
     return llm_config(cfg, model);

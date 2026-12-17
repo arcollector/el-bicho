@@ -86,6 +86,7 @@ struct LlmReply {
   double gen_ms = 0;                  // generando la respuesta (Ollama: eval_duration; si no, = ms)
   bool empty = false;    // contestó bien pero sin nada (ni texto ni herramientas)
   bool cancelled = false;
+  bool hiccup = false;   // falló por un tropiezo (conexión cortada, servidor ocupado): vale la pena repetir
 };
 
 struct LlmOptions {

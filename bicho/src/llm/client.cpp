@@ -570,6 +570,8 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
     }
     if (!r.ok) {
       rep.error = t("llm.no_answer", {{"who", llm_kind_name(c.kind)}, {"error", r.error}});
+      // Enseguida: se cortó. Tras una espera larga, no: serían dos. Ollama apagado tampoco mejora.
+      rep.hiccup = c.kind != LlmKind::Ollama && rep.ms < 10000;
       return rep;
     }
     // Ollama viejo, o un modelo que no entiende think=false / enable_thinking: se reintenta sin.
@@ -585,6 +587,7 @@ LlmReply llm_chat(LlmConfig& c, const std::vector<LlmMsg>& msgs, const LlmOption
     }
     if (r.status != 200) {
       rep.error = http_problem(r, c);
+      rep.hiccup = c.kind != LlmKind::Ollama && r.status >= 500 && rep.ms < 10000;
       return rep;
     }
     Json j;

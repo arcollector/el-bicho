@@ -15,6 +15,7 @@
 #include <sqlite3.h>
 
 #include "net/https.h"
+#include "os/thread.h"
 #include "scan/db.h"
 
 namespace {
@@ -855,6 +856,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   o.temperature = 0.3f;
   std::string text;
   bool asked_for_words = false;
+  bool first_retried = false;  // la primera, que falló antes de contestar nada, se repite aparte
   bool retried = false;  // ya se repitió una vuelta que falló
   std::map<std::string, std::string> done_calls;  // herramienta + argumentos ya usados → lo que devolvió
   int repeats = 0;
@@ -884,6 +886,13 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
       continue;
     }
     if (!r.ok) {
+      if (round == 0 && r.hiccup && !first_retried) {
+        first_retried = true;
+        res.log += "  (failed: " + r.error + "; again)\n";
+        for (int i = 0; i < 10 && !(cancel && *cancel); ++i) sleep_ms(50);
+        --round;
+        continue;
+      }
       if (round == 0) {
         direct(r.error);
         return res;
