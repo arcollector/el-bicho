@@ -134,7 +134,7 @@ struct ScanView {
   std::string tag_label;        // la pastilla del modelo para etiquetar: "qwen3 4B"
   bool indexed = false;         // hay algo en el índice
   // Sección 1: los archivos.
-  std::string title = "archivos";  // "escaneando archivos"
+  std::string title;  // "escaneando archivos"; vacío = t("scan.files")
   float progress = 0;           // 0..1
   std::string counters;         // "1.842 / 3.412 carpetas · 28.410 temas · 612 .nfo"
   bool counters_error = false;  // el texto de arriba es un error (color Error)

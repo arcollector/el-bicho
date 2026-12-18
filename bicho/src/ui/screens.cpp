@@ -1510,7 +1510,7 @@ struct Painter : Gui {
     };
 
     // 1. Los archivos (las carpetas y navidrome).
-    header(sv.title, sv.percent);
+    header(sv.title.empty() ? t("scan.files") : sv.title, sv.percent);
     y += MD;
     bar(sv.progress);
     y += MD;
