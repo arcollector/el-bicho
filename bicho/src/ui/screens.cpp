@@ -1365,16 +1365,18 @@ struct Painter : Gui {
       Conversation& c = d.chats[st.active_chat].convo;
       // Arriba, el chat abierto: el alfiler si está fijado y el nombre (Nunito 600, 15), con una raya abajo.
       const ChatData& open = d.chats[st.active_chat];
+      // Pegado arriba (no con el aire de main_box): justo abajo de la franja de los botones de la ventana.
+      const int top = d.title_h + (d.title_h ? XS : MD);
       float hx = x;
       if (open.pinned) {
-        icon(ICON_PIN, ui.icon_14, hx, m.y + 4.0f, th.accent);
+        icon(ICON_PIN, ui.icon_14, hx, top + 4.0f, th.accent);
         hx += 14 + SM;
       }
-      text(ui.body_md_medium, hx, (float)m.y, ellipsize(ui.body_md_medium, open.title, x + w - hx), th.text);
+      text(ui.body_md_medium, hx, (float)top, ellipsize(ui.body_md_medium, open.title, x + w - hx), th.text);
       int head = 22 + 12;
-      hline((int)x, m.y + head, (int)w, th.line);
+      hline((int)x, top + head, (int)w, th.line);
       head += 1 + MD;
-      Rect view{(int)x, m.y + head, (int)w, std::max(0, box.y - (compact() ? LG : SECTION) - m.y - head)};
+      Rect view{(int)x, top + head, (int)w, std::max(0, box.y - (compact() ? LG : SECTION) - top - head)};
       c.shown_list = d.chats[st.active_chat].shown_list();
       c.layout(ui, w);
       c.set_view_height((float)view.h);
