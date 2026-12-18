@@ -1595,7 +1595,9 @@ struct Painter : Gui {
       } else if (!opts.empty()) {
         modes_w = modes(x + w, bl, opts, active, true, group);
       }
-      const std::string& msg = sect == SS_ROOTS && !d.roots_confirm.empty() ? d.roots_confirm : d.settings_err[sect];
+      static const std::string none;
+      const std::string& msg = sect < 0 ? none  // sin sección: un renglón que no tiene avisos
+                               : sect == SS_ROOTS && !d.roots_confirm.empty() ? d.roots_confirm : d.settings_err[sect];
       if (!msg.empty()) {
         float mx = x + label_w + MD, mw = x + w - modes_w - (modes_w > 0 ? MD : 0) - mx;
         if (mw > 0) draw_text(cv, ui.mono_sm, mx, bl, ellipsize(ui.mono_sm, msg, mw), ink(th.error));
@@ -1720,7 +1722,7 @@ struct Painter : Gui {
     divider();
 
     // Reusar la conexión al LLM entre pedidos (más rápido; se puede apagar si da problemas).
-    header(t("settings.keep_alive"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.keep_alive, MG_KEEP_ALIVE, SS_LLM);
+    header(t("settings.keep_alive"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.keep_alive, MG_KEEP_ALIVE, -1);
     divider();
 
     // 4b. El widget del escritorio: no, al fondo (detrás de las ventanas) o arriba de todo.
