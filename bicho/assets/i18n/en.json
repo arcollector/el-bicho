@@ -262,6 +262,12 @@
     "expired_title": "this version has expired",
     "expired_body": "This friends & family build of BiCHO stopped working on {{date}}. Thanks for trying it!"
   },
+  "restore": {
+    "title": "something got damaged",
+    "body": "{{files}} is damaged (a power cut?). There is a backup from {{date}}: restore it? The damaged file is not deleted: it stays next to it, ending in .broken.",
+    "yes": "restore",
+    "no": "no, go on as is"
+  },
   "serial": {
     "title": "the trial is over",
     "body": "Your 14-day trial has ended. To keep using BiCHO, paste here the serial you got when you bought it.",

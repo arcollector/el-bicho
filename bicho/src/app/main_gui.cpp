@@ -76,31 +76,146 @@ double now_ms() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-// Al abrir el bicho, antes de tocar nada: una copia de bicho.db y bicho.ini en backups/AAAAMMDD-HHMMSS
-// (por si se corta la luz y queda algo roto). Quedan las últimas kBackups.
+// --- Backup al abrir ----------------------------------------------------------------------------
+// Antes de tocar nada se revisan bicho.db (PRAGMA quick_check) y bicho.ini. Sanos: una copia en
+// backups/AAAAMMDD-HHMMSS (quedan las últimas kBackups). Roto alguno (¿se cortó la luz?) y con un backup
+// sano: una ventana que tapa todo pregunta si se restaura; sin contestar no se sigue.
 constexpr int kBackups = 10;
-void backup_data(const std::string& dir) {
-  std::string root = join_path(dir, "backups");
+
+std::string backup_stamp() {
   std::time_t now = std::time(nullptr);
   char name[32] = {};
   if (std::tm* tm = std::localtime(&now)) std::strftime(name, sizeof name, "%Y%m%d-%H%M%S", tm);
-  std::string to = join_path(root, name);
-  bool any = false;
-  for (const char* f : {"bicho.db", "bicho.ini"}) {
-    std::string data;
-    if (!read_file(join_path(dir, f), data)) continue;
-    if (!any && !make_dirs(to)) return;
-    any = true;
-    write_file_atomic(join_path(to, f), data);
-  }
-  if (!any) return;
+  return name;
+}
+
+// bicho.ini roto: vacío, con bytes nulos o sin ninguna sección. Sin archivo está bien (primer arranque).
+bool ini_ok(const std::string& path) {
+  if (!file_info(path).exists) return true;
+  std::string s;
+  if (!read_file(path, s) || s.empty()) return false;
+  if (s.find('\0') != std::string::npos) return false;
+  return s.find('[') != std::string::npos;
+}
+
+bool copy_over(const std::string& from, const std::string& to) {
+  std::string data;
+  return read_file(from, data) && write_file_atomic(to, data);
+}
+
+// Las carpetas de backups/, de la más nueva a la más vieja.
+std::vector<std::string> backup_folders(const std::string& root) {
   std::vector<DirEntry> all;
-  if (!list_dir(root, all)) return;
   std::vector<std::string> names;
+  if (!list_dir(root, all)) return names;
   for (const DirEntry& e : all)
     if (e.is_dir && e.name.size() == 15 && e.name[8] == '-') names.push_back(e.name);
-  std::sort(names.begin(), names.end());
-  for (size_t i = 0; i + kBackups < names.size(); ++i) remove_tree(join_path(root, names[i]));
+  std::sort(names.rbegin(), names.rend());
+  return names;
+}
+
+void backup_data(const std::string& dir) {
+  std::string root = join_path(dir, "backups"), to = join_path(root, backup_stamp());
+  bool any = false;
+  for (const char* f : {"bicho.db", "bicho.ini"}) {
+    std::string from = join_path(dir, f);
+    if (!file_info(from).exists) continue;
+    if (!any && !make_dirs(to)) return;
+    any = true;
+    copy_over(from, join_path(to, f));
+  }
+  if (!any) return;
+  std::vector<std::string> names = backup_folders(root);
+  for (size_t i = kBackups; i < names.size(); ++i) remove_tree(join_path(root, names[i]));
+}
+
+// La ventana que pregunta: solo la pantalla de restaurar (y los botones de la ventana).
+struct RestoreWin : WindowHandler {
+  enum Choice { Quit, Yes, No } choice = Quit;
+  Ui ui;
+  Canvas canvas;
+  UiState state;
+  AppData data;
+  void on_event(const WinEvent& e) override {
+    if (e.type == WinEvent::MouseMove || e.type == WinEvent::MouseLeave) {
+      int z = e.type == WinEvent::MouseMove ? ui.hit(e.x, e.y) : Z_NONE;
+      if (z != state.hover) {
+        state.hover = z;
+        window_set_cursor(z == Z_RESTORE_YES || z == Z_RESTORE_NO ? CURSOR_HAND : CURSOR_ARROW);
+        window_invalidate();
+      }
+    } else if (e.type == WinEvent::MouseDown) {
+      int z = ui.hit(e.x, e.y);
+      if (z == Z_WIN_MIN) window_minimize();
+      else if (z == Z_WIN_MAX) window_toggle_maximize();
+      else if (z == Z_WIN_CLOSE || z == Z_RESTORE_YES || z == Z_RESTORE_NO) {
+        choice = z == Z_RESTORE_YES ? Yes : z == Z_RESTORE_NO ? No : Quit;
+        window_close();
+      }
+    } else if (e.type == WinEvent::Resize) {
+      window_invalidate();
+    }
+  }
+  WindowHit on_hit(int x, int y) override {
+    if (y >= kTitleH) return HIT_CLIENT;
+    int z = ui.hit(x, y);
+    return z == Z_WIN_MAX ? HIT_MAXIMIZE : z == Z_NONE ? HIT_TITLE : HIT_CLIENT;
+  }
+  const Canvas& on_paint(int w, int h) override {
+    data.title_h = window_own_title() ? kTitleH : 0;
+    data.maximized = window_maximized();
+    if (canvas.width() != w || canvas.height() != h) canvas.resize(w, h);
+    ui.draw(canvas, state, data);
+    return canvas;
+  }
+};
+
+// false: cerró la ventana sin contestar (el bicho no arranca).
+bool check_data(const std::string& dir, const WindowSpec& base) {
+  std::string db = join_path(dir, "bicho.db"), ini = join_path(dir, "bicho.ini");
+  bool db_bad = !db_check(db), ini_bad = !ini_ok(ini);  // db_check sano: también pasa el -wal a bicho.db
+  if (!db_bad && !ini_bad) {
+    backup_data(dir);
+    return true;
+  }
+  // El backup más nuevo con lo roto sano (los backups se hacen solo con todo sano, pero por las dudas).
+  std::string root = join_path(dir, "backups"), from;
+  for (const std::string& n : backup_folders(root)) {
+    std::string f = join_path(root, n);
+    if (db_bad && (!file_info(join_path(f, "bicho.db")).exists || !db_check(join_path(f, "bicho.db")))) continue;
+    if (ini_bad && (!file_info(join_path(f, "bicho.ini")).exists || !ini_ok(join_path(f, "bicho.ini")))) continue;
+    from = n;
+    break;
+  }
+  if (from.empty()) return true;  // no hay nada que ofrecer: sigue como está
+  Config cfg;
+  cfg.load(ini);
+  i18n_init(exe_dir(), cfg.lang);
+  RestoreWin w;
+  if (!w.ui.init()) return true;
+  w.state.screen = Screen::Restore;
+  w.data.restore_files = db_bad && ini_bad ? "bicho.db / bicho.ini" : db_bad ? "bicho.db" : "bicho.ini";
+  w.data.restore_date = from.substr(0, 4) + "-" + from.substr(4, 2) + "-" + from.substr(6, 2) + " " + from.substr(9, 2) +
+                        ":" + from.substr(11, 2);
+  WindowSpec spec = base;
+  spec.minimized = false;
+  window_run(&w, spec);
+  if (w.choice == RestoreWin::Quit) return false;
+  if (w.choice == RestoreWin::No) return true;  // sigue con lo roto (y sin backup: no pisa los buenos)
+  // Lo roto queda al lado, terminado en .broken-fecha; el -wal y el -shm eran de esa base.
+  const std::string tag = ".broken-" + backup_stamp();
+  auto put_back = [&](const std::string& name) {
+    std::string cur = join_path(dir, name);
+    if (file_info(cur).exists) rename_file(cur, cur + tag);
+    copy_over(join_path(join_path(root, from), name), cur);
+  };
+  if (db_bad) {
+    for (const char* s : {"-wal", "-shm", "-journal"})
+      if (file_info(db + s).exists) rename_file(db + s, db + tag + s);
+    put_back("bicho.db");
+  }
+  if (ini_bad) put_back("bicho.ini");
+  return true;
 }
 
 class App : public WindowHandler {
@@ -121,7 +236,6 @@ class App : public WindowHandler {
     demo_ = demo;
     if (!demo_) data_.version = std::string("BiCHO ") + kBichoVersion;  // el demo no: las capturas no cambian
     std::string dir = data_dir();
-    if (!demo_) backup_data(dir);
     cfg_.load(join_path(dir, "bicho.ini"));
     i18n_init(exe_dir(), cfg_.lang);
     if (!cfg_.ca_file.empty()) https_set_ca_file(cfg_.ca_file);
@@ -4145,9 +4259,6 @@ int run(int argc, char** argv) {
 #ifdef BICHO_DEMO
   for (const std::string& a : args) demo = demo || a == "--demo";
 #endif
-  if (!app.init(demo)) return 3;
-  for (const std::string& a : args)
-    if (a == "--escanear") app.open_scan();
   // El mock no entra en menos de 760x484.
   WindowSpec spec;
   spec.w = 1000;
@@ -4161,6 +4272,11 @@ int run(int argc, char** argv) {
 #endif
   spec.app_id = "bicho";
   spec.own_title = true;
+  // Antes de que nada toque el índice: ¿está sano? (si no, pregunta si se restaura el backup).
+  if (!demo && !check_data(data_dir(), spec)) return 0;
+  if (!app.init(demo)) return 3;
+  for (const std::string& a : args)
+    if (a == "--escanear") app.open_scan();
   spec.place = app.place();
   spec.minimized = app.start_minimized();
   std::string err;

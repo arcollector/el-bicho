@@ -1264,6 +1264,7 @@ int render_mock(int argc, char** argv) {
   } else if (screen == "scan") st.screen = Screen::Scan;
   else if (screen == "settings") st.screen = Screen::Settings;
   else if (screen == "serial") st.screen = Screen::License;  // la prueba terminó: solo el serial
+  else if (screen == "restore") st.screen = Screen::Restore;  // bicho.db roto al abrir: ¿restaurar el backup?
   else return usage();
   int w = argc >= 6 ? std::atoi(argv[4]) : 1000;
   int h = argc >= 6 ? std::atoi(argv[5]) : 700;
@@ -1275,6 +1276,10 @@ int render_mock(int argc, char** argv) {
     return 1;
   }
   AppData data;
+  if (st.screen == Screen::Restore) {
+    data.restore_files = "bicho.db";
+    data.restore_date = "2026-12-18 17:41";
+  }
   demo_fill(data, ui);
   data.models.open = menu;
   data.title_h = title ? kTitleH : 0;

@@ -11,7 +11,7 @@
 #include "gui/widgets.h"
 #include "ui/palette.h"
 
-enum class Screen { Chat, Scan, Settings, License };  // License: la prueba terminó y no hay serial
+enum class Screen { Chat, Scan, Settings, License, Restore };  // License: la prueba terminó y no hay serial; Restore: algo se rompió y hay un backup
 
 // Zonas clickeables del último cuadro dibujado.
 enum ZoneId {
@@ -59,6 +59,8 @@ enum ZoneId {
   Z_WIN_CLOSE,
   Z_SERIAL_GO,     // "activar": el serial pegado (en ajustes y en la pantalla del serial)
   Z_BUY,           // "comprar en itch.io"
+  Z_RESTORE_YES,   // al abrir, con bicho.db o bicho.ini roto: "restaurar" el backup
+  Z_RESTORE_NO,    // "no, seguir así"
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -298,6 +300,8 @@ struct AppData {
   // La versión "friends & family" (para regalar antes de vender): sin serial, vence sola en una fecha.
   // ff_until: "2027-01-17"; vacío en la versión normal. Con eso va la marca de agua en todas las pantallas.
   std::string ff_until;
+  // Screen::Restore: lo roto ("bicho.db", "bicho.db y bicho.ini") y de cuándo es el backup.
+  std::string restore_files, restore_date;
   std::string navidrome_status;            // a la derecha de "navidrome": "conectado · 1238 discos" o el error
   Probe navidrome = Probe::None;           // Checking: bajando el catálogo; Ok: contestó la última vez
   Probe ollama = Probe::None;

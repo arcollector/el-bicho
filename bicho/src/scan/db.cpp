@@ -739,3 +739,34 @@ bool Db::reset_llm_tags() {
          exec("DELETE FROM artist_same") &&
          exec("DELETE FROM meta WHERE key = 'tag_run'");  // la pasada nueva empieza de cero
 }
+
+bool db_check(const std::string& path, std::string* why) {
+  if (!file_info(path).exists) return true;
+  sqlite3* db = nullptr;
+  if (sqlite3_open_v2(path.c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nullptr) != SQLITE_OK) {
+    if (why) *why = db ? sqlite3_errmsg(db) : "open";
+    sqlite3_close(db);
+    return false;
+  }
+  sqlite3_busy_timeout(db, 5000);
+  std::string res;
+  sqlite3_stmt* st = nullptr;
+  if (sqlite3_prepare_v2(db, "PRAGMA quick_check", -1, &st, nullptr) == SQLITE_OK) {
+    if (sqlite3_step(st) == SQLITE_ROW) {
+      const unsigned char* s = sqlite3_column_text(st, 0);
+      res = s ? (const char*)s : "";
+    } else {
+      res = sqlite3_errmsg(db);
+    }
+  } else {
+    res = sqlite3_errmsg(db);
+  }
+  int code = sqlite3_errcode(db) & 0xff;
+  sqlite3_finalize(st);
+  // Otro bicho abierto (o el escáner) escribiendo: ocupado no es roto.
+  bool ok = res == "ok" || code == SQLITE_BUSY || code == SQLITE_LOCKED;
+  if (ok) sqlite3_exec(db, "PRAGMA wal_checkpoint(TRUNCATE)", nullptr, nullptr, nullptr);
+  sqlite3_close(db);
+  if (!ok && why) *why = res;
+  return ok;
+}

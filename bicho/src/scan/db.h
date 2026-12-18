@@ -182,3 +182,7 @@ class Db {
 // se ve igual desde XP y desde Linux (R11).
 std::string rel_to_db(const std::string& rel);
 std::string rel_from_db(const std::string& rel);
+
+// ¿El índice está sano? (PRAGMA quick_check). Si está bien, de paso pasa lo del -wal al archivo, así una
+// copia de bicho.db sola tiene todo. Sin archivo: true (todavía no hay índice). why: lo que encontró.
+bool db_check(const std::string& path, std::string* why = nullptr);

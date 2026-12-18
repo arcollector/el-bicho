@@ -262,6 +262,12 @@
     "expired_title": "esta versión venció",
     "expired_body": "Esta versión friends & family de BiCHO dejó de andar el {{date}}. ¡Gracias por probarla!"
   },
+  "restore": {
+    "title": "se rompió algo",
+    "body": "{{files}} quedó dañado (¿se cortó la luz?). Hay un backup del {{date}}: ¿lo restauro? Lo dañado no se borra: queda al lado, terminado en .broken.",
+    "yes": "restaurar",
+    "no": "no, seguir así"
+  },
   "serial": {
     "title": "se terminó la prueba",
     "body": "Los 14 días de prueba ya pasaron. Para seguir usando BiCHO, pegá acá el serial que te dieron al comprarlo.",

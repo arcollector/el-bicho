@@ -1193,6 +1193,36 @@ struct Painter : Gui {
     }
   }
 
+  // Al abrir, con bicho.db o bicho.ini roto: tapa todo y pregunta si se restaura el backup. No se sigue sin
+  // contestar (la X cierra el bicho).
+  void restore() {
+    int W = cv.width(), H = cv.height() - d.title_h;
+    float w = std::min(560.0f, W - 2.0f * XL);
+    float x = (W - w) / 2;
+    const std::string body_s = t("restore.body", {{"files", d.restore_files}, {"date", d.restore_date}});
+    RichText body;
+    body.append(body_s, ui.body_md, InkRole::Text2);
+    float bh = layout_rich(body, ui.body_md, w).height;
+    float total = 32 + MD + bh + XL + 28;
+    float y = d.title_h + std::max((float)MD, (H - total) / 2);
+    cv.draw_image(ui.avatar, (int)x, (int)y);
+    text(ui.title_lg, x + 32 + SM, y + 2, t("restore.title"), th.text);
+    y += 32 + MD;
+    y += para(body_s, ui.body_md, InkRole::Text2, x, y, w);
+    y += XL;
+    // "restaurar" amarillo (como "comprar") y al lado "no, seguir así" negro.
+    const std::string yes = t("restore.yes"), no = t("restore.no");
+    Rect b{(int)x, (int)y, (int)(text_width(ui.body_md_bold, yes) + 2 * MD), 28};
+    bool hot = st.hover == Z_RESTORE_YES;
+    cv.fill_round_rect(b, 8, hot ? over(th.accent, th.text, 0.15f) : th.accent);
+    text(ui.body_md_bold, b.x + (float)MD, b.y + 4.0f, yes, th.bg);
+    ui.add_zone(b, Z_RESTORE_YES);
+    Rect n{b.right() + SM, (int)y, (int)(text_width(ui.body_md_bold, no) + 2 * MD), 28};
+    black_button(n, st.hover == Z_RESTORE_NO);
+    text(ui.body_md_bold, n.x + (float)MD, n.y + 4.0f, no, th.text);
+    ui.add_zone(n, Z_RESTORE_NO);
+  }
+
   // "en tu colección: ▣ Slayer (7 discos) · ▣ Sepultura (6 discos)": las bandas que empiezan con la
   // última palabra del campo (clic: su panel). Si no hay ninguna, nada.
   void hint_row(float x, float y, float w) {
@@ -2017,10 +2047,12 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   const Theme& th = theme(s);
   marquee_ = Rect{};
   Painter p{{cv, th, zones_, s.hover}, *this, s, data};
-  backdrop(cv, th, s.screen == Screen::License ? Rect{} : p.column());
-  p.watermark(s.screen == Screen::License ? 0 : p.main_left());
-  if (s.screen == Screen::License) {  // sin la columna ni nada más: solo el serial
-    p.license();
+  const bool alone = s.screen == Screen::License || s.screen == Screen::Restore;  // sin la columna ni nada más
+  backdrop(cv, th, alone ? Rect{} : p.column());
+  p.watermark(alone ? 0 : p.main_left());
+  if (alone) {
+    if (s.screen == Screen::Restore) p.restore();
+    else p.license();
     p.window_buttons();
     return;
   }
@@ -2029,7 +2061,7 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
     case Screen::Chat: p.chat(); break;
     case Screen::Scan: p.scan(); break;
     case Screen::Settings: p.settings(); break;
-    case Screen::License: break;
+    case Screen::License: case Screen::Restore: break;
   }
   if (data.band.open) p.band_panel();
   else if (data.album.open) p.album_panel();
