@@ -446,6 +446,26 @@ void selftest_scan() {
                         lib.band_of_album((int)i).country == "Argentina" &&
                         lib.band_of_track(lib.albums[i].tracks[0]).country == "Argentina");
       expect(band, "the index carries the band's genre and country");
+      // Dos nombres del mismo artista (como "Yngwie J. Malmsteen" y "Yngwie Malmsteen"): una sola banda.
+      size_t before = lib.bands.size();
+      d.save_same(norm_name("Nasum"), norm_name("\xC3\x91u"), true);
+      lib.load(d);
+      int nasum = -1, nu = -1;
+      for (const LibAlbum& al : lib.albums) {
+        if (al.artist == "Nasum") nasum = al.band;
+        if (al.artist == "\xC3\x91u") nu = al.band;
+      }
+      Searcher se;
+      se.build(lib);
+      ArtistMatch m = se.find_artist("\xC3\x91u");
+      Db::BandInfo bi;
+      bool info = d.band_info("\xC3\x91u", &bi);
+      expect(lib.bands.size() == before - 1 && nasum >= 0 && nasum == nu && lib.bands[nasum].name == "Nasum" &&
+                 lib.bands[nasum].aliases.size() == 1 && m.name == "Nasum" && m.tracks.size() >= 6 && info &&
+                 bi.name == "Nasum",
+             "same artist: one band with both names",
+             std::to_string(before) + "->" + std::to_string(lib.bands.size()) + " " + m.name + " " + std::to_string(m.tracks.size()));
+      d.exec("DELETE FROM artist_same");
     }
     // Un compilado: cada tema con su banda. Nitzer Ebb se etiqueta; "Various Artists" no (no tiene temas).
     {
@@ -668,6 +688,30 @@ void selftest_scan() {
       std::string p = tag_prompt({{"Nasum", {"Shift (2004) \xC2\xB7 Grindcore"}, "", {}}});
       expect(p.find("1. Nasum\n   albums: Shift (2004)") == 0 && p.find("discogs: nothing with that name") != std::string::npos,
              "tagging: request to the LLM", p);
+      // El mismo artista escrito distinto: qué pares van al LLM y cómo se lee lo que contesta.
+      auto row = [](const char* name, const char* wd) {
+        SameArtistRow r;
+        r.name = name;
+        r.norm = norm_name(name);
+        r.wd = wd;
+        return r;
+      };
+      std::vector<SameArtistRow> srows = {row("Yngwie J. Malmsteen", ""), row("Yngwie Malmsteen", ""), row("'N Sync", ""),
+                                         row("*Nsync", ""), row("Metallica", ""), row("Metalica", ""),
+                                         row("Slayer", ""), row("Sepultura", ""), row("Guided Gratitude", "Q1 x"),
+                                         row("San Antonio Harbour", "Q1 x")};
+      std::vector<SamePair> sp = same_candidates(srows, {}, 100);
+      auto has = [&](size_t a, size_t b) {
+        for (const SamePair& x : sp)
+          if ((x.a == a && x.b == b) || (x.a == b && x.b == a)) return true;
+        return false;
+      };
+      expect(has(0, 1) && has(2, 3) && has(4, 5) && has(8, 9) && !has(6, 7) && sp.size() == 4,
+             "same artist: the look-alike pairs", std::to_string(sp.size()));
+      expect(same_candidates(srows, {{norm_name("Yngwie Malmsteen"), norm_name("Yngwie J. Malmsteen"), true}}, 100).size() == 3,
+             "same artist: a decided pair is not asked again");
+      std::vector<SameOutput> so = same_parse("{\"pairs\":[{\"n\":1,\"same\":true,\"main\":\"B\"},{\"n\":2,\"same\":false}]}", 3);
+      expect(so[0].ok && so[0].same && so[0].main_b && so[1].ok && !so[1].same && !so[2].ok, "same artist: LLM answer");
     }
     // El aviso de modelo chico sale del tamaño.
     expect(model_billions("4B") == 4 && model_billions("E4B") == 4 && model_billions("1.5B") > 1.4f &&

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "scan/model.h"
@@ -41,6 +42,14 @@ struct ArtistToTag {
                                     // "on the compilation Saw (2004) · Soundtrack: Let Beauty Loose"
   std::string nfo;                  // el .nfo de uno de sus discos (crudo)
   std::vector<DiscogsRow> discogs;  // lo que hay en Discogs con ese nombre
+};
+
+// Un artista para ver si es el mismo que otro escrito distinto (llm/tagger.h).
+struct SameArtistRow {
+  int64_t id = 0;
+  std::string name, norm, wd;       // wd: lo de Wikidata ("Q192260 Yngwie Malmsteen: Swedish guitarist ..."), puede estar mal
+  std::string albums;               // "Trilogy (1986); Blue Lightning (2019)"
+  int loose = 0;                    // temas en compilados de otros
 };
 
 // Una banda del índice con sus etiquetas.
@@ -150,6 +159,11 @@ class Db {
   bool set_album_wiki(int64_t id, const std::string& wiki);
   // Cuántas bandas hay con discos y cuántas ya están etiquetadas (o corregidas).
   void tag_counts(int& total, int& tagged);
+  // Mismo artista escrito distinto. Los artistas con temas; las decisiones ya tomadas (a, b, same);
+  // guardar una (same: `main` es el nombre que queda; si no, el orden no importa).
+  std::vector<SameArtistRow> artists_for_same();
+  std::vector<std::tuple<std::string, std::string, bool>> same_decisions();
+  bool save_same(const std::string& main_norm, const std::string& other_norm, bool same);
 
   sqlite3* raw() { return db_; }
 

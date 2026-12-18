@@ -52,12 +52,50 @@ bool Library::load(Db& db) {
   std::map<int64_t, int> album_of, band_of;
   sqlite3_stmt* s = nullptr;
   // Las bandas (fase 7: con sus etiquetas, si ya las tienen).
-  if (sqlite3_prepare_v2(h, "SELECT id, name, genres, country, notes FROM artists", -1, &s, nullptr) != SQLITE_OK) return false;
+  // Los que el LLM dijo que son el mismo artista escrito distinto van juntos, con el nombre que queda.
+  if (sqlite3_prepare_v2(h, "SELECT id, name, genres, country, notes, norm_name FROM artists", -1, &s, nullptr) != SQLITE_OK) return false;
+  struct Row {
+    int64_t id;
+    LibBand b;
+    std::string norm;
+  };
+  std::vector<Row> rows;
+  std::map<std::string, size_t> row_of;  // norm_name → rows
   while (sqlite3_step(s) == SQLITE_ROW) {
-    band_of[sqlite3_column_int64(s, 0)] = (int)bands.size();
-    bands.push_back({col(s, 1), col(s, 2), col(s, 3), col(s, 4)});
+    row_of[col(s, 5)] = rows.size();
+    rows.push_back({sqlite3_column_int64(s, 0), {col(s, 1), col(s, 2), col(s, 3), col(s, 4), {}}, col(s, 5)});
   }
   sqlite3_finalize(s);
+  std::map<std::string, std::string> main_of;  // otro nombre → el que queda
+  if (sqlite3_prepare_v2(h, "SELECT a, b FROM artist_same WHERE same = 1", -1, &s, nullptr) == SQLITE_OK) {
+    while (sqlite3_step(s) == SQLITE_ROW) main_of[col(s, 1)] = col(s, 0);
+    sqlite3_finalize(s);
+  }
+  auto main_row = [&](size_t r) {
+    for (int k = 0; k < 8; ++k) {  // en cadena (a → b → c), sin dar vueltas para siempre
+      auto m = main_of.find(rows[r].norm);
+      if (m == main_of.end()) break;
+      auto it = row_of.find(m->second);
+      if (it == row_of.end() || it->second == r) break;
+      r = it->second;
+    }
+    return r;
+  };
+  std::vector<int> index_of(rows.size(), -1);
+  for (size_t r = 0; r < rows.size(); ++r)
+    if (main_row(r) == r) {
+      index_of[r] = (int)bands.size();
+      bands.push_back(rows[r].b);
+    }
+  for (size_t r = 0; r < rows.size(); ++r) {
+    size_t m = main_row(r);
+    if (index_of[m] < 0) {  // una cadena que da la vuelta: queda solo
+      index_of[m] = (int)bands.size();
+      bands.push_back(rows[m].b);
+    }
+    if (m != r) bands[index_of[m]].aliases.push_back(rows[r].b.name);
+    band_of[rows[r].id] = index_of[m];
+  }
   auto band = [&](int i) {
     if (sqlite3_column_type(s, i) == SQLITE_NULL) return -1;
     auto it = band_of.find(sqlite3_column_int64(s, i));

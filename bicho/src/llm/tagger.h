@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "llm/client.h"
+#include "scan/db.h"
 #include "os/thread.h"
 
 // --- El LLM --------------------------------------------------------------------------------
@@ -31,6 +32,27 @@ struct TagOutput {
 std::string tag_prompt(const std::vector<TagInput>& batch);
 // La respuesta del LLM → una salida por banda de la tanda (ok = false si no vino).
 std::vector<TagOutput> tag_parse(const std::string& reply, size_t n);
+
+// --- El mismo artista escrito distinto -------------------------------------------------------
+// "Yngwie J. Malmsteen" y "Yngwie Malmsteen" son dos artistas en los tags. Al etiquetar, los pares que
+// se parecen (mismo Wikidata, mismo nombre sin espacios ni signos, las palabras de uno dentro del otro,
+// casi la misma escritura) van al LLM en tandas, y lo que decide queda en artist_same: la biblioteca
+// los junta en una banda. Los pares ya decididos no se vuelven a preguntar.
+
+struct SamePair {
+  size_t a = 0, b = 0;  // índices en las filas de artists_for_same
+};
+std::vector<SamePair> same_candidates(const std::vector<SameArtistRow>& rows,
+                                      const std::vector<std::tuple<std::string, std::string, bool>>& decided, size_t max);
+std::string same_prompt(const std::vector<SameArtistRow>& rows, const std::vector<SamePair>& batch);
+struct SameOutput {
+  bool ok = false;      // el LLM contestó por este par
+  bool same = false;
+  bool main_b = false;  // el nombre que queda es el de b
+};
+std::vector<SameOutput> same_parse(const std::string& reply, size_t n);
+// Si hay pares sin decidir (para arrancar el etiquetado aunque todas las bandas estén etiquetadas).
+bool same_pending(Db& db);
 
 // --- El etiquetado -------------------------------------------------------------------------
 

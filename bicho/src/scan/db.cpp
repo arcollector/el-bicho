@@ -132,6 +132,9 @@ bool Db::open(const std::string& path, std::string* err) {
        "genres TEXT, styles TEXT)");
   exec("CREATE INDEX IF NOT EXISTS discogs_artist ON discogs(artist_id)");
   exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)");
+  // Dos nombres de la colección que son (o no) el mismo artista, según el LLM ("Yngwie J. Malmsteen" y
+  // "Yngwie Malmsteen"). Por norm_name, así sobrevive a los escaneos. same = 1: `a` es el nombre que queda.
+  exec("CREATE TABLE IF NOT EXISTS artist_same(a TEXT NOT NULL, b TEXT NOT NULL, same INTEGER NOT NULL, PRIMARY KEY(a, b))");
   // "Varios" lo inventaba el escáner (carpetas "VA-..." y compilados): esos discos se vuelven a leer
   // en el próximo escaneo, con lo que digan la carpeta y los tags.
   exec("UPDATE albums SET folder_mtime = 0 WHERE artist = 'Varios'");
@@ -535,7 +538,9 @@ bool Db::set_artist_tags(int64_t id, const std::string& genres, const std::strin
 
 bool Db::band_info(const std::string& name, BandInfo* out) {
   Stmt sel(prepare("SELECT id, name, coalesce(genres, ''), coalesce(country, ''), coalesce(notes, ''), locked, "
-                   "coalesce(wiki, ''), coalesce(wiki_at, 0), wiki_img FROM artists WHERE norm_name = ?1"));
+                   "coalesce(wiki, ''), coalesce(wiki_at, 0), wiki_img FROM artists WHERE norm_name = "
+                   // otro nombre del mismo artista (artist_same): el que queda
+                   "coalesce((SELECT a FROM artist_same WHERE b = ?1 AND same = 1 AND a IN (SELECT norm_name FROM artists)), ?1)"));
   if (!sel) return false;
   sel.text(1, norm_name(name));
   if (!sel.step_row()) return false;
@@ -680,4 +685,50 @@ void Db::tag_counts(int& total, int& tagged) {
     total = (int)q.col_i64(0);
     tagged = (int)q.col_i64(1);
   }
+}
+
+std::vector<SameArtistRow> Db::artists_for_same() {
+  std::vector<SameArtistRow> out;
+  Stmt q(prepare("SELECT ar.id, ar.name, ar.norm_name, coalesce(ar.wd, ''), "
+                 "(SELECT group_concat(coalesce(album, '') || CASE WHEN coalesce(year, 0) > 0 THEN ' (' || year || ')' ELSE '' END, '; ') "
+                 " FROM (SELECT album, year FROM albums WHERE artist_id = ar.id ORDER BY year LIMIT 8)), "
+                 "(SELECT count(*) FROM tracks t JOIN albums al ON al.id = t.album_id WHERE t.artist_id = ar.id "
+                 " AND coalesce(al.artist_id, 0) <> ar.id) "
+                 "FROM artists ar WHERE ar.id IN (SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL)"));
+  if (!q) return out;
+  while (q.step_row()) {
+    SameArtistRow r;
+    r.id = q.col_i64(0);
+    r.name = q.col_text(1);
+    r.norm = q.col_text(2);
+    r.wd = q.col_text(3);
+    r.albums = q.col_text(4);
+    r.loose = (int)q.col_i64(5);
+    out.push_back(std::move(r));
+  }
+  return out;
+}
+
+std::vector<std::tuple<std::string, std::string, bool>> Db::same_decisions() {
+  std::vector<std::tuple<std::string, std::string, bool>> out;
+  Stmt q(prepare("SELECT a, b, same FROM artist_same"));
+  if (!q) return out;
+  while (q.step_row()) out.emplace_back(q.col_text(0), q.col_text(1), q.col_i64(2) != 0);
+  return out;
+}
+
+bool Db::save_same(const std::string& main_norm, const std::string& other_norm, bool same) {
+  // Un par se guarda una vez: si estaba al revés, se borra.
+  Stmt del(prepare("DELETE FROM artist_same WHERE a = ?2 AND b = ?1"));
+  if (del) {
+    del.text(1, main_norm);
+    del.text(2, other_norm);
+    del.run();
+  }
+  Stmt q(prepare("INSERT OR REPLACE INTO artist_same(a, b, same) VALUES(?1, ?2, ?3)"));
+  if (!q) return false;
+  q.text(1, main_norm);
+  q.text(2, other_norm);
+  q.i64(3, same ? 1 : 0);
+  return q.run();
 }

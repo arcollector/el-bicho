@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
+#include <tuple>
 
 #include "core/i18n.h"
 #include "core/json.h"
@@ -52,7 +54,153 @@ std::string discogs_only(const std::vector<DiscogsRow>& rows) {
   return join(g, "; ");
 }
 
+const char* kSameSystem = R"P(You check artist names in a user's music collection.
+
+Each numbered item has two names, A and B, that look alike, with the user's albums under each name, and maybe what Wikidata matched to each name (matched automatically by name: it can be wrong).
+
+Say whether A and B are the same artist written differently: another spelling, a middle initial, punctuation, an accent, a typo, "The" or not. They are not the same when one is a collaboration of the other with someone else, a side project, a member's solo work, a tribute or cover band, or a different artist that only shares a word. If you are not sure, they are not the same.
+
+Answer only with JSON: {"pairs":[{"n":<n>,"same":true or false,"main":"A" or "B"}]}, one entry per item, with the same n. main: when they are the same, the name the artist is usually known by.)P";
+
+// "n sync" → "nsync": el nombre sin espacios (norm_name ya sacó signos y mayúsculas).
+std::string squash(const std::string& norm) {
+  std::string out;
+  for (char c : norm)
+    if (c != ' ') out += c;
+  return out;
+}
+
+// "Q192260 Yngwie Malmsteen: ..." → "Q192260".
+std::string wd_id(const std::string& wd) {
+  if (wd.size() < 2 || wd[0] != 'Q') return "";
+  return wd.substr(0, wd.find(' '));
+}
+
+// Cuántos cambios de letra hay de una a otra; corta en `limit` + 1.
+int edit_distance(const std::string& a, const std::string& b, int limit) {
+  if ((int)a.size() - (int)b.size() > limit || (int)b.size() - (int)a.size() > limit) return limit + 1;
+  std::vector<int> prev(b.size() + 1), cur(b.size() + 1);
+  for (size_t j = 0; j <= b.size(); ++j) prev[j] = (int)j;
+  for (size_t i = 1; i <= a.size(); ++i) {
+    cur[0] = (int)i;
+    int row_min = cur[0];
+    for (size_t j = 1; j <= b.size(); ++j) {
+      cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)});
+      row_min = std::min(row_min, cur[j]);
+    }
+    if (row_min > limit) return limit + 1;
+    std::swap(prev, cur);
+  }
+  return prev[b.size()];
+}
+
+// Si vale la pena preguntarle al LLM: no decide nada, solo junta los que se parecen.
+bool look_alike(const SameArtistRow& x, const SameArtistRow& y) {
+  std::string sx = squash(x.norm), sy = squash(y.norm);
+  if (sx.empty() || sy.empty()) return false;
+  if (sx == sy) return true;
+  std::string qx = wd_id(x.wd);
+  if (!qx.empty() && qx == wd_id(y.wd)) return true;
+  std::vector<std::string> wx = split(x.norm, ' '), wy = split(y.norm, ' ');
+  wx.erase(std::remove(wx.begin(), wx.end(), std::string()), wx.end());
+  wy.erase(std::remove(wy.begin(), wy.end(), std::string()), wy.end());
+  const std::vector<std::string>& s = wx.size() <= wy.size() ? wx : wy;
+  const std::vector<std::string>& l = wx.size() <= wy.size() ? wy : wx;
+  if (s.size() < l.size() && squash(join(s, " ")).size() >= 4) {
+    bool all = true;
+    for (const std::string& w : s) all = all && std::find(l.begin(), l.end(), w) != l.end();
+    if (all) return true;
+  }
+  size_t n = std::min(sx.size(), sy.size());
+  int limit = n >= 9 ? 2 : n >= 5 ? 1 : 0;
+  return limit > 0 && edit_distance(sx, sy, limit) <= limit;
+}
+
+std::string same_side(const char* tag, const SameArtistRow& r) {
+  std::string out = std::string("   ") + tag + ": " + r.name + "\n";
+  if (!r.albums.empty()) out += "      albums: " + r.albums + "\n";
+  if (r.loose > 0) out += "      songs on compilations: " + std::to_string(r.loose) + "\n";
+  if (!r.wd.empty()) out += "      wikidata: " + r.wd.substr(0, 200) + "\n";
+  return out;
+}
+
 }  // namespace
+
+// --- El mismo artista escrito distinto ----------------------------------------------------------
+
+std::vector<SamePair> same_candidates(const std::vector<SameArtistRow>& rows,
+                                      const std::vector<std::tuple<std::string, std::string, bool>>& decided, size_t max) {
+  std::set<std::pair<std::string, std::string>> done;
+  for (const auto& d : decided) {
+    done.insert({std::get<0>(d), std::get<1>(d)});
+    done.insert({std::get<1>(d), std::get<0>(d)});
+  }
+  // Solo se comparan los que comparten algo (una palabra, el Wikidata, el principio o el final del
+  // nombre): con miles de bandas, todos contra todos no da.
+  std::map<std::string, std::vector<size_t>> bucket;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    std::string s = squash(rows[i].norm);
+    std::set<std::string> keys;
+    for (const std::string& w : split(rows[i].norm, ' '))
+      if (w.size() >= 3) keys.insert("w:" + w);
+    if (!wd_id(rows[i].wd).empty()) keys.insert("q:" + wd_id(rows[i].wd));
+    if (s.size() >= 4) {
+      keys.insert("p:" + s.substr(0, 4));
+      keys.insert("s:" + s.substr(s.size() - 4));
+    }
+    for (const std::string& k : keys) bucket[k].push_back(i);
+  }
+  std::set<std::pair<size_t, size_t>> seen;
+  std::vector<SamePair> out;
+  for (const auto& kv : bucket) {
+    const std::vector<size_t>& v = kv.second;
+    if (v.size() < 2 || v.size() > 60) continue;  // una palabra que está en todos lados no dice nada
+    for (size_t i = 0; i < v.size(); ++i)
+      for (size_t j = i + 1; j < v.size(); ++j) {
+        if (!seen.insert({v[i], v[j]}).second) continue;
+        const SameArtistRow &x = rows[v[i]], &y = rows[v[j]];
+        if (done.count({x.norm, y.norm}) || !look_alike(x, y)) continue;
+        out.push_back({v[i], v[j]});
+      }
+  }
+  std::sort(out.begin(), out.end(), [&](const SamePair& p, const SamePair& q) {
+    return rows[p.a].norm != rows[q.a].norm ? rows[p.a].norm < rows[q.a].norm : rows[p.b].norm < rows[q.b].norm;
+  });
+  if (out.size() > max) out.resize(max);
+  return out;
+}
+
+std::string same_prompt(const std::vector<SameArtistRow>& rows, const std::vector<SamePair>& batch) {
+  std::string out;
+  for (size_t i = 0; i < batch.size(); ++i) {
+    out += std::to_string(i + 1) + ".\n";
+    out += same_side("A", rows[batch[i].a]);
+    out += same_side("B", rows[batch[i].b]);
+  }
+  return out;
+}
+
+std::vector<SameOutput> same_parse(const std::string& reply, size_t n) {
+  std::vector<SameOutput> out(n);
+  Json j;
+  if (!Json::parse_loose(reply, j)) return out;
+  const Json& list = j["pairs"].is_array() ? j["pairs"] : j;
+  for (size_t i = 0; i < list.size(); ++i) {
+    const Json& p = list[i];
+    int k = p["n"].integer(0);
+    if (k < 1 || (size_t)k > n) continue;
+    SameOutput& o = out[k - 1];
+    const Json& s = p["same"];
+    if (s.type() == Json::Bool) o.same = s.boolean();
+    else if (s.is_string()) o.same = iequals_ascii(trim(s.str()), "true") || iequals_ascii(trim(s.str()), "yes");
+    else continue;
+    o.ok = true;
+    o.main_b = iequals_ascii(trim(p["main"].str()), "B");
+  }
+  return out;
+}
+
+bool same_pending(Db& db) { return !same_candidates(db.artists_for_same(), db.same_decisions(), 1).empty(); }
 
 // --- El LLM -------------------------------------------------------------------------------------
 
@@ -251,6 +399,43 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
     }
     st.done = base + (int)to;
     report();
+  }
+
+  // 3. El mismo artista escrito distinto: los pares que se parecen, al LLM en tandas. Si no contesta,
+  // quedan para la próxima (no es un error del etiquetado).
+  if (use_llm && !cancelled()) {
+    std::vector<SameArtistRow> rows = db.artists_for_same();
+    std::vector<SamePair> pairs = same_candidates(rows, db.same_decisions(), 150);
+    const size_t kSameBatch = 15;
+    for (size_t from = 0; from < pairs.size() && !cancelled(); from += kSameBatch) {
+      while (o.hold && *o.hold && !cancelled()) sleep_ms(200);
+      if (cancelled()) break;
+      std::vector<SamePair> in(pairs.begin() + (std::ptrdiff_t)from,
+                               pairs.begin() + (std::ptrdiff_t)std::min(pairs.size(), from + kSameBatch));
+      st.current = rows[in[0].a].name + " \xC2\xB7 " + rows[in[0].b].name;
+      report();
+      std::vector<LlmMsg> msgs = {{"system", kSameSystem}, {"user", same_prompt(rows, in)}};
+      LlmOptions lo;
+      lo.json = true;
+      lo.max_tokens = 8000;
+      lo.temperature = 0.1f;
+      LlmConfig cfg = o.llm;
+      LlmReply r = llm_chat(cfg, msgs, lo, cancel);
+      if (r.cancelled) break;
+      if (!r.ok) {
+        log(::t("tag.no_answer", {{"error", r.error}}));
+        break;
+      }
+      std::vector<SameOutput> outs = same_parse(r.text, in.size());
+      for (size_t i = 0; i < in.size(); ++i) {
+        if (!outs[i].ok) continue;  // sin respuesta: se pregunta la próxima
+        const SameArtistRow &a = rows[in[i].a], &b = rows[in[i].b];
+        const SameArtistRow& main = outs[i].main_b ? b : a;
+        const SameArtistRow& other = outs[i].main_b ? a : b;
+        save([&] { return db.save_same(main.norm, other.norm, outs[i].same); });
+        log(outs[i].same ? other.name + " = " + main.name : a.name + " \xE2\x89\xA0 " + b.name);
+      }
+    }
   }
   st.current.clear();
   st.phase = cancelled() ? TagStatus::Cancelled : TagStatus::Done;

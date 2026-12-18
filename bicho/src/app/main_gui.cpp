@@ -2085,6 +2085,9 @@ class App : public WindowHandler {
     std::string n = norm_name(name);
     for (size_t i = 0; i < lib_.bands.size(); ++i)
       if (norm_name(lib_.bands[i].name) == n) return (int)i;
+    for (size_t i = 0; i < lib_.bands.size(); ++i)  // otro nombre del mismo artista
+      for (const std::string& a : lib_.bands[i].aliases)
+        if (norm_name(a) == n) return (int)i;
     return -1;
   }
 
@@ -3373,8 +3376,9 @@ class App : public WindowHandler {
     int total = 0, tagged = 0;
     if (!db.open(db_path_)) return;
     db.tag_counts(total, tagged);
+    bool same = tagged >= total && same_pending(db);  // todas etiquetadas, pero hay nombres para juntar
     db.close();
-    if (tagged >= total) return;
+    if (tagged >= total && !same) return;
     tag_tried_ = true;
     TagOptions o;
     o.llm = c;

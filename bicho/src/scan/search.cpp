@@ -172,6 +172,17 @@ ArtistMatch Searcher::find_artist(const std::string& name) const {
   }
   if (best_i < 0 || best.score < 0.8f) return ArtistMatch();
   const Artist& a = artists_[best_i];
+  // Si es el mismo artista que otro nombre de la colección (artist_same), van todos sus temas, con el
+  // nombre que queda.
+  int band = !a.albums.empty() ? lib_->albums[a.albums[0]].band : !a.tracks.empty() ? lib_->tracks[a.tracks[0]].band : -1;
+  if (band >= 0 && !lib_->bands[band].aliases.empty()) {
+    best.name = lib_->bands[band].name;
+    for (const LibAlbum& al : lib_->albums)
+      if (al.band == band) best.tracks.insert(best.tracks.end(), al.tracks.begin(), al.tracks.end());
+    for (size_t t = 0; t < lib_->tracks.size(); ++t)
+      if (lib_->tracks[t].band == band && lib_->albums[lib_->tracks[t].album].band != band) best.tracks.push_back((int)t);
+    return best;
+  }
   best.name = a.name;
   for (int al : a.albums)
     for (int t : lib_->albums[al].tracks) best.tracks.push_back(t);

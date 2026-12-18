@@ -22,6 +22,7 @@ struct LibTrack {
 // etiquetó todavía.
 struct LibBand {
   std::string name, genres, country, notes;
+  std::vector<std::string> aliases;  // otros nombres del mismo artista en la colección (artist_same)
 };
 
 struct LibAlbum {
