@@ -121,7 +121,11 @@
   "prompt": {
     "placeholder": "pedile algo al bicho...",
     "no_llm": "sin llm",
-    "editing": "editando el pedido · esc cancela"
+    "editing": "editando el pedido · esc cancela",
+    "hint_in_collection": "en tu colección:",
+    "hint_none": "no aparece en tu colección",
+    "hint_albums_one": "({{count}} disco)",
+    "hint_albums_other": "({{count}} discos)"
   },
   "models": {
     "none": "configurá un modelo en ajustes",
@@ -167,7 +171,10 @@
     "llm_down": "{error|No llego al LLM: {{error}}.} Busqué directo en tu colección; revisá [ajustes](bicho:ajustes).",
     "playing_in": "Ya suena en {{player}}.",
     "queued_in": "Lo encolé en {{player}}.",
-    "player_error": "{error|No pude abrir {{player}}: {{error}}.} Revisá la ruta en [ajustes](bicho:ajustes)."
+    "player_error": "{error|No pude abrir {{player}}: {{error}}.} Revisá la ruta en [ajustes](bicho:ajustes).",
+    "done_play": "sonando en {{player}}",
+    "done_queue": "encolado",
+    "done_band": "abierto en el panel"
   },
   "dj": {
     "browse": "Con `{{query}}` encontré:",

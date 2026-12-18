@@ -42,6 +42,8 @@ enum ZoneId {
   Z_MIC,           // el micrófono, al lado de mandar: grabar / cortar
   Z_STT_CANCEL,    // la ✕ del globo mientras pasa a texto
   Z_BRAIN_CANCEL,  // la ✕ al lado del bicho bailando: corta la respuesta
+  Z_HINT_BAND,     // Z_HINT_BAND + i: la banda i de "en tu colección:", abajo del campo del chat (su panel)
+  Z_HINT_BAND_LAST = Z_HINT_BAND + 2,
   Z_WIDGET_OPEN,   // en el widget del escritorio: el bicho, abre la ventana grande
   Z_TAB_NOW,       // la columna: la pestaña "sonando"
   Z_TAB_CHATS,     // y la de los chats
@@ -104,6 +106,7 @@ enum ZoneId {
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
   Z_LIST_SHOW = 400000000,   // Z_LIST_SHOW + mensaje: "5 temas · 18:24" en la respuesta: esa lista, a la columna
   Z_TRACK_PLAY = 500000000,  // Z_TRACK_PLAY + 10000 * mensaje + tema: ese tema en la lista de la columna
+  Z_QUICK = 1500000000,      // Z_QUICK + kQuickMax * mensaje + i: el botón i de abajo de una respuesta
 };
 
 // Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).
@@ -262,6 +265,14 @@ struct AppData {
   int confirm_delete = -1;  // el chat que pide "¿borrar? sí / no"
   int chat_menu = -1;       // el chat con el menú ⋮ abierto (fijar / renombrar / borrar)
   std::string prompt_note;  // arriba a la derecha del prompt: "editando el pedido · esc cancela"
+  // Abajo del campo del chat, mientras se escribe: las bandas de la colección que empiezan con la última
+  // palabra ("en tu colección: Slayer (7 discos)"). hint_on: se muestra; vacío con hint_on: "no aparece".
+  struct HintBand {
+    std::string name;
+    int albums = 0;
+  };
+  std::vector<HintBand> hint_bands;
+  bool hint_on = false;
   int scan_mode = 1, player = 0, source = 0;
   int autostart = 0;  // 1: arranca al prender la compu
   int keep_alive = 0;  // 1: reusar la conexión al LLM entre pedidos

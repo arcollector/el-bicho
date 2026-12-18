@@ -8,6 +8,7 @@
 #include <ctime>
 #include <map>
 #include <cstring>
+#include <set>
 #include <string>
 
 #include "core/config.h"
@@ -372,6 +373,8 @@ class App : public WindowHandler {
     }
     double perf_t0 = perf_ ? now_ms() : 0;
     fill_list_names();
+    update_hint();
+    quick_set_player(monitor_.player_name());
     ui_.draw(canvas_, state_, data_);
     drawn_full_ = true;
     if (perf_) std::fprintf(perf_, "paint full %dx%d %.2f ms\n", w, h, now_ms() - perf_t0), std::fflush(perf_);
@@ -1145,6 +1148,12 @@ class App : public WindowHandler {
     } else if (z >= Z_PLAY && z <= Z_NEXT) {
       PlayerCmd cmd = z == Z_PLAY ? PlayerCmd::Play : z == Z_PAUSE ? PlayerCmd::Pause : z == Z_PREV ? PlayerCmd::Prev : PlayerCmd::Next;
       monitor_.command(cmd);
+    } else if (z >= Z_HINT_BAND && z <= Z_HINT_BAND_LAST) {
+      // "en tu colección: Slayer": su panel, sin tocar lo que se está escribiendo.
+      size_t i = (size_t)(z - Z_HINT_BAND);
+      if (i < data_.hint_bands.size()) open_band(data_.hint_bands[i].name);
+    } else if (z >= Z_QUICK) {
+      quick_action((z - Z_QUICK) / kQuickMax, (z - Z_QUICK) % kQuickMax);
     } else if (z >= Z_TRACK_PLAY) {
       // Un tema de la lista de la columna: va la lista entera y suena desde ese tema (los de antes
       // quedan arriba en el reproductor, para volver).
@@ -1910,6 +1919,7 @@ class App : public WindowHandler {
       if (!more.empty() && !play_tracks(more, !own_play, &err)) b.src += " " + player_error(err);
     }
     b.time = now;
+    b.actions = a.actions;
     if (steps != "[]") b.steps = steps;
     if (a.lines.empty() && !own) {
       b.meta = meta;
@@ -1954,6 +1964,74 @@ class App : public WindowHandler {
       chat.convo.add(tm);
       show_new_list(chat);
     }
+  }
+
+  // "en tu colección:" abajo del campo: las bandas con alguna palabra que empieza con la última que se
+  // escribió (de 2 letras o más), las de más discos primero, hasta 3. Se recalcula si cambió el texto o el índice.
+  void update_hint() {
+    std::string text = data_.prompt.text();
+    if (text == hint_text_ && lib_gen_ == hint_gen_) return;
+    hint_text_ = text;
+    if (lib_gen_ != hint_gen_) {
+      hint_gen_ = lib_gen_;
+      // Discos por banda: los suyos y los compilados donde tiene algún tema (cada disco, una vez).
+      band_albums_.assign(lib_.bands.size(), 0);
+      band_words_.assign(lib_.bands.size(), {});
+      for (const LibAlbum& a : lib_.albums) {
+        std::set<int> bands;
+        if (a.band >= 0) bands.insert(a.band);
+        for (int t : a.tracks)
+          if (lib_.tracks[t].band >= 0) bands.insert(lib_.tracks[t].band);
+        for (int b : bands)
+          if (b < (int)band_albums_.size()) ++band_albums_[b];
+      }
+      for (size_t b = 0; b < lib_.bands.size(); ++b) band_words_[b] = split(norm_name(lib_.bands[b].name), ' ');
+    }
+    data_.hint_bands.clear();
+    std::string last;
+    size_t end = text.find_last_not_of(" \t\r\n");
+    if (end != std::string::npos) {
+      size_t start = text.find_last_of(" \t\r\n", end);
+      start = start == std::string::npos ? 0 : start + 1;
+      last = norm_name(text.substr(start, end + 1 - start));
+    }
+    size_t letters = 0;  // letras, no bytes: una "ñ" sola no alcanza
+    for (unsigned char c : last) letters += (c & 0xC0) != 0x80;
+    data_.hint_on = letters >= 2;
+    if (!data_.hint_on) return;
+    std::vector<int> found;
+    for (size_t b = 0; b < band_words_.size(); ++b)
+      for (const std::string& w : band_words_[b])
+        if (w.compare(0, last.size(), last) == 0) {
+          found.push_back((int)b);
+          break;
+        }
+    std::sort(found.begin(), found.end(), [&](int a, int b) {
+      return band_albums_[a] != band_albums_[b] ? band_albums_[a] > band_albums_[b] : lib_.bands[a].name < lib_.bands[b].name;
+    });
+    for (size_t i = 0; i < found.size() && i < 3; ++i)
+      data_.hint_bands.push_back({lib_.bands[found[i]].name, band_albums_[found[i]]});
+  }
+
+  // Un botón de abajo de una respuesta: pone o encola sus temas, o abre la banda; queda con ✓ y lo que pasó.
+  void quick_action(int msg, int i) {
+    ChatData* chat = side_chat();
+    if (!chat || msg < 0 || msg >= (int)chat->convo.msgs.size()) return;
+    Message& m = chat->convo.msgs[msg];
+    if (i < 0 || i >= (int)m.actions.size()) return;
+    QuickAction& q = m.actions[i];
+    if (q.kind == QuickAction::Band) {
+      open_band(q.artist);
+    } else {
+      std::string err;
+      if (!play_tracks(q.tracks, q.kind == QuickAction::Queue, &err)) {
+        say(player_error(err));
+        return;
+      }
+    }
+    q.done = true;
+    chat->convo.relayout();  // el texto nuevo mide distinto
+    window_invalidate();
   }
 
   // Si lo que suena es la lista del usuario y le sumó temas al final, esos temas (van a la cola, sin cortar).
@@ -3898,6 +3976,11 @@ class App : public WindowHandler {
   PlayerMonitor monitor_;
   std::map<int, Image> covers_;  // tapas ya leídas, por disco
   int lib_gen_ = 1;              // cuántas veces se cargó el índice
+  // Para "en tu colección:" abajo del campo: lo último calculado y, por banda, sus discos y palabras.
+  std::string hint_text_;
+  int hint_gen_ = 0;
+  std::vector<int> band_albums_;
+  std::vector<std::vector<std::string>> band_words_;
   int now_len_s_ = 0, seek_target_ = 0;  // adelantar: cuánto dura el tema y a qué segundo va
   double seek_hold_until_ = 0;
   std::string seek_file_;

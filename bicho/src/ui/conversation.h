@@ -16,6 +16,16 @@ struct MsgTrack {
   std::string name{}, artist{};  // para mostrarlo en dos renglones (sale del índice: no se guarda)
 };
 
+// Un botón debajo de una respuesta, con lo que ofreció el bicho ("poné Syfilis", "encolar Vader +
+// Decapitated", "ver la banda"): un clic lo hace sin escribirlo. Lo propone el LLM (herramienta offer).
+struct QuickAction {
+  enum Kind { Play, Queue, Band } kind = Play;
+  std::string label;              // como lo escribió el LLM, en el idioma del usuario
+  std::string artist;             // Band: la banda (el nombre del índice)
+  std::vector<MsgTrack> tracks;   // Play, Queue: los temas
+  bool done = false;              // ya se clickeó: "✓ sonando en winamp" (no se guarda)
+};
+
 struct Message {
   enum Kind { User, Bicho, Tracks } kind = Bicho;
   std::string src;                  // User: texto plano. Bicho: markup (ver markup.h)
@@ -32,6 +42,7 @@ struct Message {
   double gen_ms = 0;                // cuánto tardó en generarlos: tokens / gen_ms = tok/s
   double total_ms = 0;              // cuánto tardó la respuesta entera, del Enter a la respuesta (0 = no se sabe)
   std::string steps;                // Bicho: las herramientas que usó y lo que devolvieron (JSON, brain_steps_json)
+  std::vector<QuickAction> actions; // Bicho: los botones de abajo del texto (hasta 3)
   // User: el globo mientras pasa a texto lo que dijiste. Bicho: mientras piensa (bailando). Tres puntitos
   // y una ✕, sin texto (no se guarda).
   bool busy = false;
@@ -47,7 +58,16 @@ struct Message {
   float tx = 0, ty = 0;    // dónde empieza el texto, relativo al borde izquierdo y a y (burbuja, sangría)
   float box_w = 0;         // User: ancho de la burbuja. Tracks: de la pastilla
   bool avatar = false;     // primera parte de una respuesta: lleva la carita del bicho a la izquierda
+  struct QuickBox {
+    float x, y, w;         // relativos al borde izquierdo y a y; el alto es kQuickH
+  };
+  std::vector<QuickBox> quick;  // dónde va cada botón de `actions`
 };
+
+// El texto de un botón: lo que escribió el LLM o, ya clickeado, lo que pasó ("sonando en winamp", con el
+// reproductor que se dijo con quick_set_player).
+std::string quick_label(const QuickAction& a);
+void quick_set_player(const std::string& name);
 
 // "5 temas · 18:24" de una lista (sin el tiempo si no se sabe); la del usuario, "tu lista · 5 temas · 18:24".
 std::string list_meta(const Message& m);
@@ -63,6 +83,8 @@ std::string answer_time(double total_ms);
 // Los íconos del pie de cada respuesta: copiar la respuesta, editar el pedido y rehacerlo, borrar los dos.
 // Copiar / editar / borrar van debajo de cada respuesta; copiar / volver a mandar, debajo de cada pedido.
 enum FootAction { FOOT_COPY, FOOT_EDIT, FOOT_DELETE, FOOT_RESEND, FOOT_ACTIONS };
+
+constexpr int kQuickMax = 3;  // botones por respuesta
 
 // Posición de texto en la conversación: mensaje + carácter.
 struct ConvoPos {
@@ -81,6 +103,7 @@ class Conversation {
   int shown_list = -1;       // la lista que está en la columna (su pastilla va en amarillo)
 
   void add(Message m);       // agrega y marca para recalcular (si estaba abajo, sigue abajo)
+  void relayout() { dirty_ = true; }  // cambió algo que mide distinto (el texto de un botón clickeado)
   void clear();
   void remove(int i);        // saca un mensaje (el "pensando…" cuando llega la respuesta)
 
@@ -113,9 +136,9 @@ class Conversation {
   std::string selected_text() const;
 
   // Dibuja en `view` (en píxeles de la ventana). `list_base` + msg: la pastilla de una lista;
-  // `act_base` + FOOT_ACTIONS*msg + acción: los íconos del pie.
+  // `act_base` + FOOT_ACTIONS*msg + acción: los íconos del pie; `quick_base` + kQuickMax*msg + i: los botones.
   void draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int list_base,
-            int act_base) const;
+            int act_base, int quick_base) const;
 
  private:
   void clamp_scroll();

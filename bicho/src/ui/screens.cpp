@@ -19,7 +19,8 @@ constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, I
                    ICON_VOLUME_UP = 0xE050, ICON_VOLUME_OFF = 0xE04F,
                    ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE,
                    ICON_MORE_VERT = 0xE5D4, ICON_ARROW_FORWARD = 0xE5C8, ICON_PIN = 0xF10D, ICON_EDIT = 0xF097,
-                   ICON_DELETE = 0xE92E, ICON_CHEVRON_LEFT = 0xE5CB, ICON_CHEVRON_RIGHT = 0xE5CC, ICON_MIC = 0xE31D, ICON_MORE_HORIZ = 0xE5D3;
+                   ICON_DELETE = 0xE92E, ICON_CHEVRON_LEFT = 0xE5CB, ICON_CHEVRON_RIGHT = 0xE5CC, ICON_MIC = 0xE31D, ICON_MORE_HORIZ = 0xE5D3,
+                   ICON_LIBRARY = 0xE030;
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
@@ -1190,6 +1191,40 @@ struct Painter : Gui {
     }
   }
 
+  // "en tu colección: ▣ Slayer (7 discos) · ▣ Sepultura (6 discos)": las bandas que empiezan con la
+  // última palabra del campo (clic: su panel), o "no aparece en tu colección". Nada si no se escribió.
+  void hint_row(float x, float y, float w) {
+    if (!d.hint_on) return;
+    const float right = x + w;
+    float bl = std::round(baseline_for(ui.mono_sm, y));
+    Ink dim{th.text2, 1.0f, th.text_lut};
+    x += draw_text(cv, ui.mono_sm, x, bl, t("prompt.hint_in_collection"), dim) + SM;
+    if (d.hint_bands.empty()) {
+      draw_text(cv, ui.mono_sm, x, bl, ellipsize(ui.mono_sm, t("prompt.hint_none"), std::max(0.0f, right - x)),
+                Ink{th.text2, 0.75f, th.text_lut});
+      return;
+    }
+    for (size_t i = 0; i < d.hint_bands.size(); ++i) {
+      const AppData::HintBand& b = d.hint_bands[i];
+      std::string count = " " + t("prompt.hint_albums", (int64_t)b.albums);
+      float need = 12 + XS + text_width(ui.mono_sm, b.name) + text_width(ui.mono_sm, count);
+      if (i > 0) {
+        if (x + SM + text_width(ui.mono_sm, "\xC2\xB7") + SM + need > right) break;  // lo que no entra, no va
+        x += SM;
+        x += draw_text(cv, ui.mono_sm, x, bl, "\xC2\xB7", Ink{th.line, 1.0f, th.text_lut}) + SM;
+      }
+      int z = Z_HINT_BAND + (int)i;
+      bool hot = st.hover == z;
+      float x0 = x;
+      Color c = hot ? th.accent : th.text;
+      icon(ICON_LIBRARY, ui.icon_12, x, y + 2, c, hot ? 1.0f : 0.8f);
+      x += 12 + XS;
+      x += draw_text(cv, ui.mono_sm, x, bl, ellipsize(ui.mono_sm, b.name, std::max(0.0f, right - x)), Ink{c, hot ? 1.0f : 0.8f, th.text_lut});
+      x += draw_text(cv, ui.mono_sm, x, bl, count, dim);
+      ui.add_zone(Rect{(int)x0 - 2, (int)y - 2, (int)(x - x0) + 4, 20}, z);
+    }
+  }
+
   void chat() {
     Rect m = main_box();
     float x = m.x, w = m.w;
@@ -1215,7 +1250,11 @@ struct Painter : Gui {
     locked.set_width(fw);
     float ph = shown.height();
     float box_h = std::max(kSend, ph) + 2 * SM + 2;
-    Rect box{(int)x, (int)std::round(m.bottom() - box_h), (int)w, (int)std::round(box_h)};
+    // Abajo de la caja, la fila de "en tu colección:" (gap-1.5 + una línea): el lugar queda siempre, para que
+    // la caja no salte al escribir.
+    constexpr float kHintGap = 6, kHintH = 16;
+    Rect box{(int)x, (int)std::round(m.bottom() - box_h - kHintGap - kHintH), (int)w, (int)std::round(box_h)};
+    hint_row(x + 12, box.bottom() + kHintGap, w - 24);
     cv.fill_round_rect(box, 16, th.raised);
     cv.stroke_round_rect(box, 16, th.line);
     // Editando un pedido: el aviso va sobre la caja, a la derecha.
@@ -1295,7 +1334,7 @@ struct Painter : Gui {
       c.set_view_height((float)view.h);
       // La zona de la conversación va abajo de las que dibuja.
       ui.add_zone(view, Z_CONVO);
-      c.draw(cv, ui, th, view, st.hover, Z_LIST_SHOW, Z_MSG_ACT);
+      c.draw(cv, ui, th, view, st.hover, Z_LIST_SHOW, Z_MSG_ACT, Z_QUICK);
       // Chat vacío con bandas sin etiquetar: el aviso de que etiquetadas contesta mejor, con el link a escanear.
       if (c.msgs.empty() && d.untagged_bands > 0) {
         float ty = (float)view.y + MD;

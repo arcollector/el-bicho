@@ -148,6 +148,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
   <style>
     .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
     .deck-grain {
       background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
       background-size: 130px 130px;
@@ -172,13 +173,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 <body class="bg-dark-surface text-dark-on-surface font-body antialiased">
   <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
 
-    <!-- Windows Titlebar -->
-    <header class="fixed top-0 left-0 right-0 z-30 h-8 bg-dark-surface-container-low flex items-center justify-between pl-gutter-md select-none">
-      <div class="flex items-center gap-gutter-sm">
-        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDPDbKWN1dqajgZABnLbIWNGy0WzEFqfNeYWVOGDuwyz5rnPmbb0g8MD6VtBCYR7tlHgRftO6phjseMK09-S_dfTsQ3L6MKxkYehHo-vS_f1O0Pm_D9a7VvgSgRMMLf_givZiP5BrZEKr5krnyv-g3d1bOP7rFoQ8-Jpe-E_RPay2Q99plkdSzBlOXOoIxExnSOpuKpqsfr-I4RPod8JXT_BbxCNOqQ4IyXVKfCPauPv7QDvNuxOt44on8" alt="Logo El Bicho" class="w-5 h-5 rounded-sm object-cover">
-        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface">el bicho</span>
-      </div>
-
+    <!-- Minimal Custom Titlebar (blends into main background) -->
+    <header class="fixed top-0 left-[364px] right-0 z-30 h-8 bg-dark-surface flex items-center justify-end select-none">
       <div class="flex items-center h-full">
         <button type="button" aria-label="Minimizar" class="w-11 h-full inline-flex items-center justify-center text-dark-on-surface-variant hover:bg-dark-surface-container-high transition-colors duration-state-change">
           <span class="material-symbols-outlined text-body-md" aria-hidden="true">remove</span>
@@ -196,7 +192,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     <div class="flex-1 flex pt-8 min-h-[1024px]" data-stitch-vh="min-h-[1024px]===min-h-screen">
 
       <!-- Floating Left Sidebar Window with 2 Tabs: [Sonando + Playlist] / [Chats] -->
-      <aside class="fixed top-12 bottom-4 left-4 w-[340px] z-20 rounded-2xl border border-dark-outline-variant/35 bg-dark-surface-container-low/95 backdrop-blur-md flex flex-col justify-between overflow-hidden">
+      <aside class="fixed top-4 bottom-4 left-4 w-[340px] z-20 rounded-2xl border border-dark-outline-variant/35 bg-dark-surface-container-low/95 backdrop-blur-md flex flex-col justify-between overflow-hidden">
         <div class="absolute inset-0 pointer-events-none deck-grain" aria-hidden="true"></div>
 
         <div class="relative z-10 flex flex-col flex-1 min-h-0">
@@ -218,7 +214,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <section aria-label="Reproducción actual" class="flex flex-col gap-gutter-md bg-dark-surface-container-high/70 border border-dark-outline-variant/30 rounded-2xl p-gutter-md">
               <div class="flex items-center gap-gutter-md">
                 <div class="w-16 h-16 rounded-xl overflow-hidden shrink-0 shadow-lg bg-dark-surface">
-                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrDPbn-GLK7B8VGoKlSHkDMI_nfbP7Q6VEQjhFVW4F8vXALCMEMxnd5njRHe1Q2lqOpiIVjSNQDX5_r1R3O7zWB_QQWFstw3IVtRac2rZKsmb9uki5bdSxn5IqQkDVm9IIUJbQDKhXD3OAHrUiraskG5dYNFELQbk-5G9lJAMhQ8soAtL9TnIpGZU26yq7zmykRRbOkH_qwHTKPyyT74nbkT3hwjxf7usz0NOB626GfO79nv-5lrwt2AtCMrYkI" onerror="this.onerror=null;this.src=&#39;../../uploads/no-background-1bdb9b.png&#39;;" alt="Carátula Locust Worship" class="w-full h-full object-cover scale-[1.35]">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrDjdGEqgxpZ-k55kM5JvDR7uqStTk9JYtRwRELB90roL-HnD4j9YuSyUeEBD7B6hjqQoy8vdLUPb3mSN6ZYOMywdO6W_Yosd8EJHkabe7Mw11HxJlqIrF70afGjstNdc7pZCFyc7H2PBPW2oUWCXdMlj8m_EedUhHwmcPI9vkBm3PVFl8X_PSB-XK1ijrVTUsWlgX8DVaJ5dF5Tg86Aa3Jnl3PIUBbQ1RAKpUpBLN8QrZNwSdUSa33i-shclJM" onerror="this.onerror=null;this.src=&#39;../../uploads/no-background-1bdb9b.png&#39;;" alt="Carátula Locust Worship" class="w-full h-full object-cover scale-[1.35]">
                 </div>
                 <div class="min-w-0 flex-1 flex flex-col gap-0.5">
                   <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-primary">FLAC · 942 kbps</span>
@@ -336,30 +332,32 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
 
           <!-- SIDEBAR TAB 2: TODOS TUS CHATS -->
-          <div id="side-panel-chats" role="tabpanel" aria-labelledby="side-tab-chats" class="hidden p-gutter-md flex-col gap-gutter-lg flex-1 overflow-y-auto">
-            <a href="../bicho-dj-chat/BichoDjChat.html" class="flex items-center justify-center gap-gutter-xs bg-dark-primary text-dark-on-primary rounded-lg px-3 py-2 font-body text-body-sm font-extrabold hover:opacity-90 transition-opacity duration-state-change">
-              <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
-              <span>nuevo chat</span>
-            </a>
-
-            <nav aria-label="Chats" class="flex flex-col gap-gutter-xs">
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm uppercase tracking-wider text-dark-on-surface-variant pb-1 border-b border-dark-outline-variant/30 mb-1">todos tus chats</span>
-
-              <div class="flex items-center justify-between gap-1 bg-dark-surface-container-high border-l-2 border-dark-primary rounded-r-md">
-                <a href="#" aria-current="page" class="flex-1 min-w-0 py-2 pl-2.5 pr-1 font-body text-body-sm text-dark-on-surface font-semibold truncate">
-                  <span class="material-symbols-outlined text-body-sm text-dark-primary mr-1 align-middle" aria-hidden="true">push_pin</span>as i lay dying / paredes
+          <div id="side-panel-chats" role="tabpanel" aria-labelledby="side-tab-chats" class="hidden p-gutter-md flex-col gap-gutter-md flex-1 overflow-y-auto">
+            <section aria-label="Todos tus chats" class="flex flex-col gap-gutter-sm bg-dark-surface-container-high/50 rounded-2xl p-3">
+              <div class="flex items-center justify-between gap-2 px-1">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant">todos tus chats</span>
+                <a href="../bicho-dj-chat/BichoDjChat.html" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-dark-surface border border-dark-outline-variant/35 font-mono text-mono-sm text-dark-primary hover:border-dark-primary/60 transition-colors duration-state-change shrink-0">
+                  <span class="material-symbols-outlined text-body-sm" aria-hidden="true">add</span>
+                  <span>nuevo chat</span>
                 </a>
               </div>
-              <a href="#" class="py-2 pl-2.5 pr-2 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/50 rounded-r-md truncate">
-                día de lluvia / katatonia
-              </a>
-              <a href="#" class="py-2 pl-2.5 pr-2 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/50 rounded-r-md truncate">
-                icon of evil — origen
-              </a>
-              <a href="#" class="py-2 pl-2.5 pr-2 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/50 rounded-r-md truncate">
-                grind sueco 2006
-              </a>
-            </nav>
+
+              <nav aria-label="Chats" class="flex flex-col gap-0.5">
+                <a href="#" aria-current="page" class="flex items-center gap-1.5 bg-dark-primary-container border-l-2 border-dark-primary rounded-r-md px-2.5 py-1.5 font-body text-body-sm text-dark-on-primary-container font-semibold truncate">
+                  <span class="material-symbols-outlined text-body-sm text-dark-on-primary-container shrink-0" aria-hidden="true">push_pin</span>
+                  <span class="truncate">as i lay dying / paredes</span>
+                </a>
+                <a href="#" class="px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/70 rounded-lg truncate transition-colors duration-state-change">
+                  día de lluvia / katatonia
+                </a>
+                <a href="#" class="px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/70 rounded-lg truncate transition-colors duration-state-change">
+                  icon of evil — origen
+                </a>
+                <a href="#" class="px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-container-high/70 rounded-lg truncate transition-colors duration-state-change">
+                  grind sueco 2006
+                </a>
+              </nav>
+            </section>
           </div>
         </div>
 
@@ -397,7 +395,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <div class="flex items-start gap-gutter-md">
-              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDPDbKWN1dqajgZABnLbIWNGy0WzEFqfNeYWVOGDuwyz5rnPmbb0g8MD6VtBCYR7tlHgRftO6phjseMK09-S_dfTsQ3L6MKxkYehHo-vS_f1O0Pm_D9a7VvgSgRMMLf_givZiP5BrZEKr5krnyv-g3d1bOP7rFoQ8-Jpe-E_RPay2Q99plkdSzBlOXOoIxExnSOpuKpqsfr-I4RPod8JXT_BbxCNOqQ4IyXVKfCPauPv7QDvNuxOt44on8" alt="El Bicho" class="w-10 h-10 rounded-full bg-dark-surface-container-high p-1 object-contain shrink-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDk7fBxQCeAMUciDPRAkzh_6XHe_Ee3WTuKxPSLspkg_fvVr2cb-uW-pOt9DPgpH6sdeyfYJt1knnZbfGtzsFxOzljfvTRxI43wuqHPJqAx2HekZtsaQQXhRcnFdTCrb-iKSQ-odkAno5ISVRuznTb8jVsSTqNSrEUYKlogwMwDa1jGgotqOXZqgytXBw-nFiVNrT3397vMTPjUic6HGS8tJK2ipv_N9mAs_myorbgwUJkNhsqKBAUSd5I" alt="El Bicho" class="w-10 h-10 rounded-full bg-dark-surface-container-high p-1 object-contain shrink-0">
               <div class="flex flex-col gap-gutter-sm flex-1 min-w-0">
                 <p data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant text-pretty max-w-prose">
                   Armé <span class="text-dark-primary font-extrabold">5 clásicos</span> sin intros lentas. No tenés The Powerless Rise, así que Parallels quedó afuera. Ya los tenés cargados en la playlist de la izquierda.
@@ -443,11 +441,25 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <div class="flex items-start gap-gutter-md">
-              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDPDbKWN1dqajgZABnLbIWNGy0WzEFqfNeYWVOGDuwyz5rnPmbb0g8MD6VtBCYR7tlHgRftO6phjseMK09-S_dfTsQ3L6MKxkYehHo-vS_f1O0Pm_D9a7VvgSgRMMLf_givZiP5BrZEKr5krnyv-g3d1bOP7rFoQ8-Jpe-E_RPay2Q99plkdSzBlOXOoIxExnSOpuKpqsfr-I4RPod8JXT_BbxCNOqQ4IyXVKfCPauPv7QDvNuxOt44on8" alt="El Bicho" class="w-10 h-10 rounded-full bg-dark-surface-container-high p-1 object-contain shrink-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDk7fBxQCeAMUciDPRAkzh_6XHe_Ee3WTuKxPSLspkg_fvVr2cb-uW-pOt9DPgpH6sdeyfYJt1knnZbfGtzsFxOzljfvTRxI43wuqHPJqAx2HekZtsaQQXhRcnFdTCrb-iKSQ-odkAno5ISVRuznTb8jVsSTqNSrEUYKlogwMwDa1jGgotqOXZqgytXBw-nFiVNrT3397vMTPjUic6HGS8tJK2ipv_N9mAs_myorbgwUJkNhsqKBAUSd5I" alt="El Bicho" class="w-10 h-10 rounded-full bg-dark-surface-container-high p-1 object-contain shrink-0">
               <div class="flex flex-col gap-gutter-sm flex-1 min-w-0">
                 <p data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant text-pretty max-w-prose">
-                  Icon of Evil: death metal de Wrocław, Polonia (2011, antes se llamaban Evil). Sacado de tu carpeta y del .nfo de Locust Worship. Tenés dos discos más de ellos y Vader / Decapitated.
+                  <a href="#banda-icon-of-evil" class="text-dark-on-surface underline decoration-dark-outline-variant hover:decoration-dark-primary underline-offset-4 transition-colors duration-state-change">Icon of Evil</a>: death metal de Wrocław, Polonia (2011, antes se llamaban Evil). Sacado de tu carpeta y del .nfo de <a href="#disco-locust-worship" class="text-dark-on-surface underline decoration-dark-outline-variant hover:decoration-dark-primary underline-offset-4 transition-colors duration-state-change">Locust Worship</a>. Tenés dos discos más de ellos — ¿querés que te ponga <span class="text-dark-on-surface font-semibold">Syfilis</span> o encolamos <a href="#banda-vader" class="text-dark-on-surface underline decoration-dark-outline-variant hover:decoration-dark-primary underline-offset-4 transition-colors duration-state-change">Vader</a> y <a href="#banda-decapitated" class="text-dark-on-surface underline decoration-dark-outline-variant hover:decoration-dark-primary underline-offset-4 transition-colors duration-state-change">Decapitated</a>?
                 </p>
+                <div class="flex flex-wrap items-center gap-1.5 pt-0.5" aria-label="Acciones rápidas">
+                  <button type="button" data-quick-action="play" data-done-label="sonando en winamp" class="quick-link-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-dark-primary-container border border-dark-primary/40 font-mono text-mono-sm text-dark-on-primary-container hover:bg-dark-primary hover:text-dark-on-primary transition-colors duration-state-change cursor-pointer">
+                    <span class="material-symbols-outlined text-body-sm" aria-hidden="true">play_arrow</span>
+                    <span>poné Syfilis</span>
+                  </button>
+                  <button type="button" data-quick-action="queue" data-done-label="encolado en lista" class="quick-link-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant/40 font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:border-dark-primary/50 transition-colors duration-state-change cursor-pointer">
+                    <span class="material-symbols-outlined text-body-sm" aria-hidden="true">playlist_add</span>
+                    <span>encolar Vader + Decapitated</span>
+                  </button>
+                  <button type="button" data-quick-action="inspect" data-done-label="abierto en panel" class="quick-link-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant/40 font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-on-surface hover:border-dark-primary/50 transition-colors duration-state-change cursor-pointer">
+                    <span class="material-symbols-outlined text-body-sm" aria-hidden="true">library_music</span>
+                    <span>ver la banda</span>
+                  </button>
+                </div>
                 <div class="flex items-start justify-between gap-gutter-md pt-1">
                   <div class="flex items-center gap-2.5 text-dark-on-surface-variant">
                     <button type="button" aria-label="Copiar respuesta" class="p-0.5 hover:text-dark-on-surface transition-colors duration-state-change">
@@ -473,54 +485,76 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
           </div>
 
-          <!-- Prompt Bar -->
-          <form onsubmit="return false;" class="flex items-center justify-between gap-gutter-sm bg-dark-surface-container-high border border-dark-outline-variant/35 rounded-2xl py-2 pr-2 pl-4">
-            <div class="flex items-center gap-gutter-sm flex-1 min-w-0">
-              <label for="dj-prompt" class="sr-only">Pedile algo al bicho</label>
-              <textarea id="dj-prompt" rows="1" placeholder="pedile algo al bicho…" autofocus class="w-full resize-none border-0 bg-transparent text-dark-on-surface font-body text-body-md placeholder:text-dark-on-surface-variant focus:ring-0 p-0"></textarea>
-            </div>
-
-            <div class="relative shrink-0" id="model-combo">
-              <div id="model-menu" role="listbox" aria-label="Modelo" class="hidden absolute bottom-full right-0 mb-3 w-72 border border-dark-outline-variant/35 bg-dark-surface-container-low rounded-xl shadow-2xl py-2">
-                <div role="group" aria-labelledby="grp-ollama">
-                  <div id="grp-ollama" class="px-3.5 pt-1 pb-1.5 flex items-center justify-between font-mono text-mono-sm text-dark-on-surface-variant uppercase tracking-wider">
-                    <span>ollama</span>
-                    <span class="normal-case tracking-normal opacity-75">local</span>
-                  </div>
-                  <button type="button" role="option" aria-selected="true" data-value="qwen3 4B" class="model-option w-full flex items-center justify-between px-3.5 py-2 font-mono text-mono-sm bg-dark-primary-container text-dark-on-primary-container border-l-2 border-dark-primary text-left">
-                    <span class="flex items-center gap-2"><span class="material-symbols-outlined text-body-sm text-dark-primary" aria-hidden="true">check</span><span class="font-medium">qwen3</span></span>
-                    <span class="px-1.5 py-0.5 rounded bg-dark-surface-container-high text-dark-primary">4B</span>
-                  </button>
-                  <button type="button" role="option" aria-selected="false" data-value="gemma3 9B" class="model-option w-full flex items-center justify-between px-3.5 py-2 font-mono text-mono-sm text-dark-on-surface hover:bg-dark-surface-container-high border-l-2 border-transparent text-left">
-                    <span class="flex items-center gap-2"><span class="material-symbols-outlined text-body-sm opacity-0" aria-hidden="true">check</span><span>gemma3</span></span>
-                    <span class="text-dark-on-surface-variant">9B</span>
-                  </button>
-                </div>
-                <div class="my-2 border-t border-dark-outline-variant/35"></div>
-                <div role="group" aria-labelledby="grp-nvidia">
-                  <div id="grp-nvidia" class="px-3.5 pt-1 pb-1.5 flex items-center justify-between font-mono text-mono-sm text-dark-on-surface-variant uppercase tracking-wider">
-                    <span>nvidia</span>
-                    <span class="normal-case tracking-normal opacity-75">api</span>
-                  </div>
-                  <button type="button" role="option" aria-selected="false" data-value="qwen2.5 32B" class="model-option w-full flex items-center justify-between px-3.5 py-2 font-mono text-mono-sm text-dark-on-surface hover:bg-dark-surface-container-high border-l-2 border-transparent text-left">
-                    <span class="flex items-center gap-2"><span class="material-symbols-outlined text-body-sm opacity-0" aria-hidden="true">check</span><span>qwen2.5</span></span>
-                    <span class="text-dark-on-surface-variant">32B</span>
-                  </button>
-                </div>
+          <!-- Prompt Bar + Instant Local Band Hint -->
+          <div class="flex flex-col gap-1.5">
+            <form onsubmit="return false;" class="flex items-center justify-between gap-gutter-sm bg-dark-surface-container-high border border-dark-outline-variant/35 rounded-2xl py-2 pr-2 pl-4">
+              <div class="flex items-center gap-gutter-sm flex-1 min-w-0">
+                <label for="dj-prompt" class="sr-only">Pedile algo al bicho</label>
+                <textarea id="dj-prompt" rows="1" placeholder="pedile algo al bicho…" autofocus class="w-full resize-none border-0 bg-transparent text-dark-on-surface font-body text-body-md placeholder:text-dark-on-surface-variant focus:ring-0 p-0">poneme algo de slay</textarea>
               </div>
 
-              <button type="button" id="model-trigger" aria-haspopup="listbox" aria-expanded="false" class="inline-flex items-center gap-1.5 font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-on-surface transition-colors duration-state-change cursor-pointer border border-dark-outline-variant/35 rounded-lg px-2.5 py-1.5">
-                <span id="model-label">qwen3 4B</span>
-                <span id="model-chevron" class="material-symbols-outlined text-body-sm" aria-hidden="true">expand_more</span>
-              </button>
-            </div>
+              <div class="relative shrink-0" id="model-combo">
+                <div id="model-menu" role="listbox" aria-label="Modelo" class="hidden absolute bottom-full right-0 mb-3 w-72 border border-dark-outline-variant/35 bg-dark-surface-container-low rounded-xl shadow-2xl py-2">
+                  <div role="group" aria-labelledby="grp-ollama">
+                    <div id="grp-ollama" class="px-3.5 pt-1 pb-1.5 flex items-center justify-between font-mono text-mono-sm text-dark-on-surface-variant uppercase tracking-wider">
+                      <span>ollama</span>
+                      <span class="normal-case tracking-normal opacity-75">local</span>
+                    </div>
+                    <button type="button" role="option" aria-selected="true" data-value="qwen3 4B" class="model-option w-full flex items-center justify-between px-3.5 py-2 font-mono text-mono-sm bg-dark-primary-container text-dark-on-primary-container border-l-2 border-dark-primary text-left">
+                      <span class="flex items-center gap-2"><span class="material-symbols-outlined text-body-sm text-dark-primary" aria-hidden="true">check</span><span class="font-medium">qwen3</span></span>
+                      <span class="px-1.5 py-0.5 rounded bg-dark-surface-container-high text-dark-primary">4B</span>
+                    </button>
+                    <button type="button" role="option" aria-selected="false" data-value="gemma3 9B" class="model-option w-full flex items-center justify-between px-3.5 py-2 font-mono text-mono-sm text-dark-on-surface hover:bg-dark-surface-container-high border-l-2 border-transparent text-left">
+                      <span class="flex items-center gap-2"><span class="material-symbols-outlined text-body-sm opacity-0" aria-hidden="true">check</span><span>gemma3</span></span>
+                      <span class="text-dark-on-surface-variant">9B</span>
+                    </button>
+                  </div>
+                  <div class="my-2 border-t border-dark-outline-variant/35"></div>
+                  <div role="group" aria-labelledby="grp-nvidia">
+                    <div id="grp-nvidia" class="px-3.5 pt-1 pb-1.5 flex items-center justify-between font-mono text-mono-sm text-dark-on-surface-variant uppercase tracking-wider">
+                      <span>nvidia</span>
+                      <span class="normal-case tracking-normal opacity-75">api</span>
+                    </div>
+                    <button type="button" role="option" aria-selected="false" data-value="qwen2.5 32B" class="model-option w-full flex items-center justify-between px-3.5 py-2 font-mono text-mono-sm text-dark-on-surface hover:bg-dark-surface-container-high border-l-2 border-transparent text-left">
+                      <span class="flex items-center gap-2"><span class="material-symbols-outlined text-body-sm opacity-0" aria-hidden="true">check</span><span>qwen2.5</span></span>
+                      <span class="text-dark-on-surface-variant">32B</span>
+                    </button>
+                  </div>
+                </div>
 
-            <button type="submit" aria-label="Enviar" class="w-9 h-9 rounded-xl bg-dark-primary text-dark-on-primary inline-flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity duration-state-change cursor-pointer">
-              <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
-            </button>
-          </form>
+                <button type="button" id="model-trigger" aria-haspopup="listbox" aria-expanded="false" class="inline-flex items-center gap-1.5 font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-on-surface transition-colors duration-state-change cursor-pointer border border-dark-outline-variant/35 rounded-lg px-2.5 py-1.5">
+                  <span id="model-label">qwen3 4B</span>
+                  <span id="model-chevron" class="material-symbols-outlined text-body-sm" aria-hidden="true">expand_more</span>
+                </button>
+              </div>
+
+              <button type="submit" aria-label="Enviar" class="w-9 h-9 rounded-xl bg-dark-primary text-dark-on-primary inline-flex items-center justify-center shrink-0 hover:opacity-90 transition-opacity duration-state-change cursor-pointer">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+              </button>
+            </form>
+
+            <!-- Instant Local Collection Hint -->
+            <div id="band-hint-bar" aria-live="polite" class="px-3 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-mono-sm text-dark-on-surface-variant">
+              <span>en tu colección:</span>
+              <span id="band-hint-matches" class="inline-flex flex-wrap items-center gap-x-2">
+                <button type="button" data-band-fill="Slayer" class="inline-flex items-center gap-1 text-dark-on-surface/80 hover:text-dark-primary transition-colors duration-state-change cursor-pointer"><span class="material-symbols-outlined text-body-sm" aria-hidden="true">library_music</span><span>Slayer <span class="text-dark-on-surface-variant">(7 discos)</span></span></button>
+              </span>
+            </div>
+          </div>
         </div>
       </main>
+
+      <!-- Right-Side Band Panel (opens on band hint / link click without touching prompt input) -->
+      <aside id="band-drawer" hidden aria-label="Panel de banda" class="hidden fixed top-8 right-0 bottom-0 w-[400px] z-30 border-l border-dark-outline-variant/35 bg-dark-surface-container-lowest flex-col overflow-hidden">
+        <div class="flex items-center justify-between gap-gutter-md px-gutter-lg pt-gutter-md pb-gutter-sm">
+          <h2 id="band-drawer-name" data-design-text-token="title-lg" class="font-body text-title-lg text-dark-on-surface truncate">Slayer</h2>
+          <button type="button" id="band-drawer-close" aria-label="Cerrar panel de banda" class="p-1 text-dark-on-surface-variant hover:text-dark-on-surface transition-colors duration-state-change cursor-pointer shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div id="band-drawer-body" class="flex-1 overflow-y-auto px-gutter-lg pb-gutter-xl flex flex-col gap-gutter-lg"></div>
+      </aside>
     </div>
   </div>
 
@@ -635,6 +669,180 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           menu.classList.add('hidden');
           trigger.setAttribute('aria-expanded', 'false');
           chevron.textContent = 'expand_more';
+        });
+      });
+
+      const localBands = [
+        { name: 'Slayer', albums: 7 },
+        { name: 'As I Lay Dying', albums: 5 },
+        { name: 'Icon of Evil', albums: 3 },
+        { name: 'Vader', albums: 9 },
+        { name: 'Decapitated', albums: 6 },
+        { name: 'Katatonia', albums: 8 },
+        { name: 'Cattle Decapitation', albums: 5 },
+        { name: 'Sepultura', albums: 6 },
+        { name: 'Morbid Angel', albums: 4 },
+        { name: 'Linkin Park', albums: 3 }
+      ];
+
+      const promptEl = document.getElementById('dj-prompt');
+      const hintBar = document.getElementById('band-hint-bar');
+      const hintMatches = document.getElementById('band-hint-matches');
+
+      function updateBandHint() {
+        if (!promptEl || !hintBar || !hintMatches) return;
+        const raw = promptEl.value.trim();
+        if (!raw) {
+          hintBar.classList.add('hidden');
+          return;
+        }
+        const words = raw.toLowerCase().split(/\s+/).filter(Boolean);
+        const lastWord = words[words.length - 1];
+        if (!lastWord || lastWord.length < 2) {
+          hintBar.classList.add('hidden');
+          return;
+        }
+        const matches = localBands.filter((b) => {
+          const bandWords = b.name.toLowerCase().split(/\s+/);
+          return bandWords.some((bw) => bw.startsWith(lastWord));
+        }).slice(0, 3);
+
+        hintBar.classList.remove('hidden');
+        if (matches.length === 0) {
+          hintMatches.innerHTML = '<span class="text-dark-on-surface-variant/75">no aparece en tu colección</span>';
+          return;
+        }
+        hintMatches.innerHTML = matches.map((m) =>
+          '<button type="button" data-band-fill="' + m.name + '" class="inline-flex items-center gap-1 text-dark-on-surface/80 hover:text-dark-primary transition-colors duration-state-change cursor-pointer">' +
+          '<span class="material-symbols-outlined text-body-sm" aria-hidden="true">library_music</span>' +
+          '<span>' + m.name + ' <span class="text-dark-on-surface-variant">(' + m.albums + ' discos)</span></span></button>'
+        ).join('<span class="text-dark-outline-variant">·</span>');
+      }
+
+      if (promptEl) {
+        promptEl.addEventListener('input', updateBandHint);
+      }
+
+      const bandCatalog = {
+        'Slayer': {
+          tags: 'thrash metal · speed metal · Huntington Park, CA',
+          summary: 'Banda estadounidense de thrash metal formada en 1981 por Jeff Hanneman y Kerry King.',
+          wiki: 'Slayer fue uno de los cuatro grandes del thrash metal junto a Metallica, Megadeth y Anthrax. Su disco Reign in Blood (1986) marcó el estándar de velocidad y agresión del género.',
+          albums: [
+            ['1986', 'Reign in Blood', 'FLAC · 10 temas'],
+            ['1988', 'South of Heaven', 'FLAC · 10 temas'],
+            ['1990', 'Seasons in the Abyss', 'FLAC · 10 temas'],
+            ['1985', 'Hell Awaits', 'MP3 320 · 7 temas']
+          ],
+          discogs: [
+            ['1994', 'Divine Intervention'],
+            ['1998', 'Diabolus in Musica'],
+            ['2001', 'God Hates Us All']
+          ]
+        },
+        'Icon of Evil': {
+          tags: 'death metal · crust · Wrocław, Polonia',
+          summary: 'Banda polaca de death metal formada en 2011 (antes conocida como Evil).',
+          wiki: 'Icon of Evil mezcla death metal crudo de la escuela sueca con bases D-beat y letras apocalípticas. Editaron Locust Worship en 2014.',
+          albums: [
+            ['2014', 'Locust Worship', 'FLAC · 8 temas'],
+            ['2012', 'Syfilis', 'FLAC · 9 temas'],
+            ['2011', 'The Plague', 'MP3 320 · 6 temas']
+          ],
+          discogs: [
+            ['2016', 'Split w/ Anticult']
+          ]
+        }
+      };
+
+      const bandDrawer = document.getElementById('band-drawer');
+      const bandDrawerName = document.getElementById('band-drawer-name');
+      const bandDrawerBody = document.getElementById('band-drawer-body');
+      const bandDrawerClose = document.getElementById('band-drawer-close');
+
+      function openBandDrawer(bandName) {
+        if (!bandDrawer || !bandDrawerName || !bandDrawerBody) return;
+        const info = bandCatalog[bandName] || {
+          tags: 'colección local',
+          summary: 'Artista indexado en tu disco rígido.',
+          wiki: 'Sin ficha descargada todavía.',
+          albums: [['HDD', 'Discografía local', 'FLAC / MP3']],
+          discogs: []
+        };
+        bandDrawerName.textContent = bandName;
+        bandDrawerBody.innerHTML =
+          '<div class="flex flex-col gap-gutter-sm">' +
+            '<span class="font-mono text-mono-sm text-dark-on-surface-variant">' + info.tags + '</span>' +
+            '<p class="font-body text-body-sm text-dark-on-surface-variant text-pretty">' + info.summary + '</p>' +
+            '<button type="button" class="self-start inline-flex items-center gap-1 font-mono text-mono-sm text-dark-primary hover:underline underline-offset-4 cursor-pointer pt-1">' +
+              '<span class="material-symbols-outlined text-body-sm" aria-hidden="true">play_arrow</span>' +
+              '<span>play all</span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="border-t border-dark-outline-variant/30 pt-gutter-md flex flex-col gap-gutter-xs">' +
+            '<span class="font-mono text-mono-sm text-dark-on-surface-variant uppercase tracking-wider">WIKIPEDIA</span>' +
+            '<p class="font-body text-body-sm text-dark-on-surface-variant text-pretty">' + info.wiki + '</p>' +
+            '<a href="#wikipedia" class="font-mono text-mono-sm text-dark-primary hover:underline underline-offset-4 self-start pt-1">read on wikipedia</a>' +
+          '</div>' +
+          '<div class="border-t border-dark-outline-variant/30 pt-gutter-md flex flex-col gap-gutter-sm">' +
+            '<span class="font-mono text-mono-sm text-dark-on-surface-variant uppercase tracking-wider">YOUR ALBUMS (' + info.albums.length + ')</span>' +
+            '<div class="flex flex-col gap-1.5">' +
+              info.albums.map(([year, title, spec]) =>
+                '<button type="button" class="flex items-baseline justify-between gap-2 text-left py-1 hover:text-dark-primary transition-colors duration-state-change cursor-pointer">' +
+                  '<span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums shrink-0">' + year + '</span>' +
+                  '<span class="font-body text-body-sm text-dark-on-surface flex-1 truncate">' + title + '</span>' +
+                  '<span class="font-mono text-mono-sm text-dark-on-surface-variant shrink-0">' + spec + '</span>' +
+                '</button>'
+              ).join('') +
+            '</div>' +
+          '</div>' +
+          (info.discogs.length ? (
+            '<div class="border-t border-dark-outline-variant/30 pt-gutter-md flex flex-col gap-gutter-sm">' +
+              '<span class="font-mono text-mono-sm text-dark-on-surface-variant uppercase tracking-wider">ON DISCOGS, NOT IN YOUR COLLECTION (' + info.discogs.length + ')</span>' +
+              '<div class="flex flex-col gap-1">' +
+                info.discogs.map(([year, title]) =>
+                  '<div class="flex items-baseline gap-3 font-body text-body-sm text-dark-on-surface-variant">' +
+                    '<span class="font-mono text-mono-sm tabular-nums shrink-0">' + year + '</span>' +
+                    '<span class="truncate">' + title + '</span>' +
+                  '</div>'
+                ).join('') +
+              '</div>' +
+            '</div>'
+          ) : '');
+        bandDrawer.hidden = false;
+        bandDrawer.classList.remove('hidden');
+        bandDrawer.classList.add('flex');
+      }
+
+      if (bandDrawerClose && bandDrawer) {
+        bandDrawerClose.addEventListener('click', () => {
+          bandDrawer.hidden = true;
+          bandDrawer.classList.add('hidden');
+          bandDrawer.classList.remove('flex');
+        });
+      }
+
+      if (hintMatches) {
+        hintMatches.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-band-fill]');
+          if (!btn) return;
+          openBandDrawer(btn.getAttribute('data-band-fill'));
+        });
+      }
+
+      document.querySelectorAll('.quick-link-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const action = btn.getAttribute('data-quick-action');
+          if (action === 'inspect') {
+            openBandDrawer('Icon of Evil');
+          }
+          const done = btn.getAttribute('data-done-label');
+          if (!done) return;
+          const icon = btn.querySelector('.material-symbols-outlined');
+          const labelSpan = btn.querySelector('span:last-child');
+          if (icon) icon.textContent = 'check';
+          if (labelSpan) labelSpan.textContent = done;
+          btn.classList.add('border-dark-primary', 'text-dark-primary');
         });
       });
     })();

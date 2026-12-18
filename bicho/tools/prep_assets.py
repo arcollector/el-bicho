@@ -31,6 +31,8 @@ ICONS = {
     "expand_more": 0xE5CF,
     "more_vert": 0xE5D4,
     "pause": 0xE034,
+    "playlist_add": 0xE03B,
+    "library_music": 0xE030,
     "play_arrow": 0xE037,
     "push_pin": 0xF10D,
     "refresh": 0xE5D5,

@@ -780,7 +780,7 @@ void selftest_scan() {
     }
     std::string tt = chat_title_from("dame grindcore!!!!!!!!!!!!!!!!!!!!");
     expect(tt == "dame grindcore!!!!!!!!!!!!!!!!!!!!", "chat title: the request as typed", tt);
-    expect(brain_tool_count() == 8, "the LLM tools parse (valid JSON)", std::to_string(brain_tool_count()));
+    expect(brain_tool_count() == 9, "the LLM tools parse (valid JSON)", std::to_string(brain_tool_count()));
 #ifndef _WIN32
     {
       // Arrancar con el sistema: el .desktop aparece y se va (en una carpeta de prueba, no la del usuario).
@@ -1058,7 +1058,7 @@ int selftest() {
     d.side_tab = 0;
     ui.draw(scv, sst, d);
     expect((ui.zone(Z_PLAY) || ui.zone(Z_PAUSE)) && ui.zone(Z_VOLUME) && ui.zone(Z_SEEK) && ui.zone(Z_TRACK_PLAY + 20000) && ui.zone(Z_TRACK_MODES + 4) &&
-               ui.zone(Z_LIST_SHOW + 2) && !ui.zone(Z_NEW_CHAT), "side column: now playing");
+               (hh < 700 || ui.zone(Z_LIST_SHOW + 2)) && !ui.zone(Z_NEW_CHAT), "side column: now playing");  // en 484, la pastilla queda arriba, fuera de la vista
     const Zone *lv = ui.zone(Z_LIST_VIEW), *nav = ui.zone(Z_SCAN);
     expect(lv && nav && lv->r.h >= 46 && lv->r.bottom() < nav->r.y, "side column: the list fits");
     d.side_tab = 1;
@@ -1263,6 +1263,12 @@ int render_mock(int argc, char** argv) {
   }
   data.mic_button = 1;  // los de fábrica: atrás, y se manda solo
   data.mic_send = 1;
+  // Lo que se está escribiendo en el mock: "poneme algo de slay" y abajo, "en tu colección: Slayer (7 discos)".
+  if (st.screen == Screen::Chat && !menu && !voice && !thinking && !widget) {
+    data.prompt.set_text("poneme algo de slay");
+    data.hint_on = true;
+    data.hint_bands = {{"Slayer", 7}};
+  }
   data.mic_hold = 1;
   if (thinking && !data.chats.empty()) {
     Message u;

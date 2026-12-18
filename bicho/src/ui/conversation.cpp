@@ -28,6 +28,11 @@ constexpr uint32_t kFootIcons[FOOT_ACTIONS] = {0xE14D /* content_copy */, 0xF097
 constexpr uint32_t ICON_SPEED = 0xE9E4, ICON_TOLL = 0xE8E0, ICON_TIMER = 0xE425;
 constexpr int kFootIcon = 16, kFootIconGap = 8, kFootGap = 16, kFootStatGap = 12;
 constexpr int kFootLine2 = 2;  // entre las dos líneas del pie
+// Los botones de abajo de una respuesta (mock: px-2.5 py-1 rounded-lg border, gap-1.5, ícono + mono-sm).
+constexpr uint32_t ICON_PLAY = 0xE037, ICON_PLAYLIST_ADD = 0xE03B, ICON_LIBRARY = 0xE030, ICON_CHECK = 0xE668;
+constexpr float kQuickH = 26, kQuickPadX = 10, kQuickIcon = 14, kQuickGap = 6, kQuickTop = 10;
+
+std::string g_player;  // "winamp": para "sonando en winamp"
 
 }  // namespace
 
@@ -134,6 +139,18 @@ float gap_between(const Message& a, const Message& b) {
 
 }  // namespace
 
+void quick_set_player(const std::string& name) { g_player = name; }
+
+std::string quick_label(const QuickAction& a) {
+  if (!a.done) return a.label;
+  switch (a.kind) {
+    case QuickAction::Play: return t("answer.done_play", {{"player", g_player}});
+    case QuickAction::Queue: return t("answer.done_queue");
+    case QuickAction::Band: return t("answer.done_band");
+  }
+  return a.label;
+}
+
 void Conversation::add(Message m) {
   bool stick = msgs.empty() || at_bottom();
   msgs.push_back(std::move(m));
@@ -207,6 +224,21 @@ void Conversation::layout(const Ui& ui, float width) {
         m.ty = 0;
         m.text_h = m.h = m.lay.height;
         if (m.busy) m.text_h = m.h = kAvatar;  // el bicho bailando, los puntitos y la ✕
+        // Los botones, debajo del texto, de izquierda a derecha; los que no entran, al renglón de abajo.
+        m.quick.clear();
+        if (!m.busy && !m.actions.empty()) {
+          float qx = 0, qy = m.h + kQuickTop;
+          for (size_t q = 0; q < m.actions.size() && q < (size_t)kQuickMax; ++q) {
+            float w = std::ceil(2 * (1 + kQuickPadX) + kQuickIcon + XS + text_width(ui.mono_sm, quick_label(m.actions[q])));
+            if (qx > 0 && qx + w > bicho_w) {
+              qx = 0;
+              qy += kQuickH + kQuickGap;
+            }
+            m.quick.push_back({kIndent + qx, qy, w});
+            qx += w + kQuickGap;
+          }
+          m.h = qy + kQuickH;
+        }
         break;
       case Message::Tracks:
         // La lista está en la columna: acá va una pastilla que la muestra.
@@ -370,7 +402,7 @@ std::string Conversation::selected_text() const {
 // --- Dibujo ------------------------------------------------------------------------
 
 void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, int hover_zone, int list_base,
-                        int act_base) const {
+                        int act_base, int quick_base) const {
   cv.push_clip(view);
   int64_t now = (int64_t)std::time(nullptr);
   ConvoPos a = std::min(anchor, caret), b = std::max(anchor, caret);
@@ -458,6 +490,30 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, z);
     }
     draw_rich(cv, m.rich, m.lay, x + m.tx, top + m.ty, d);
+
+    // Los botones: el primero, si pone música, en amarillo (bg-primary-container); los otros, grises.
+    // Clickeado: ✓ y lo que pasó, con borde amarillo.
+    for (size_t q = 0; q < m.quick.size() && q < m.actions.size(); ++q) {
+      const QuickAction& qa = m.actions[q];
+      const Message::QuickBox& qb = m.quick[q];
+      Rect r{(int)std::round(x + qb.x), (int)std::round(top + qb.y), (int)qb.w, (int)kQuickH};
+      int zone = quick_base + kQuickMax * k + (int)q;
+      bool hot = hover_zone == zone, primary = q == 0 && qa.kind == QuickAction::Play;
+      Color fg = qa.done || primary ? th.accent_fg : hot ? th.text : th.text2;
+      cv.fill_round_rect(r, 8, primary ? th.accent_bg : th.raised);
+      cv.stroke_round_rect(r, 8, qa.done || hot ? th.accent : primary ? th.accent : th.line, 1.0f,
+                           qa.done || hot ? 1.0f : primary ? 0.4f : 1.0f);
+      uint32_t ic = qa.done ? ICON_CHECK : qa.kind == QuickAction::Play ? ICON_PLAY
+                                         : qa.kind == QuickAction::Queue ? ICON_PLAYLIST_ADD : ICON_LIBRARY;
+      float ix = r.x + 1 + kQuickPadX;
+      const Glyph& g = ui.icon_14.font->glyph(ic, ui.icon_14.size, 0);
+      if (!g.bmp.empty())
+        cv.blend_mask((int)ix + ((int)kQuickIcon - g.w) / 2, r.y + (r.h - g.h) / 2, g.bmp.data(), g.w, g.h, g.w, fg, 1.0f);
+      draw_text(cv, ui.mono_sm, ix + kQuickIcon + XS, std::round(baseline_for(ui.mono_sm, r.y + (kQuickH - 16) / 2)),
+                quick_label(qa), Ink{fg, 1.0f, th.text_lut});
+      Rect hit = r.intersect(view);
+      if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, zone);
+    }
 
     if (m.foot_y >= 0 && m.kind == Message::User) {
       // Copiar · volver a mandar, alineados con el borde derecho del globo.
