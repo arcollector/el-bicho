@@ -35,7 +35,9 @@ enum ZoneId {
   Z_SCAN_GO,       // "✓ escaneado ⟳" a la derecha del folder: escanear (de nuevo)
   Z_TAG_GO,        // el botón "etiquetar" en la sección de las bandas: las que faltan, ya
   Z_TAG_MODEL,     // la pastilla del modelo para etiquetar (abre el mismo menú que el del chat)
-  Z_TAG_AGAIN,     // "re-etiquetar todo ⟳": borra lo que decidió el LLM y etiqueta de nuevo (dos clics)
+  Z_TAG_AGAIN,     // "⚠ re-etiquetar todo" (abajo, aparte): abre la pregunta
+  Z_TAG_AGAIN_YES, // "sí, re-etiquetar": borra lo que decidió el LLM
+  Z_TAG_AGAIN_NO,  // "cancelar"
   Z_ND_SCAN,       // "✓ escaneado ⟳" a la derecha de navidrome: bajar el catálogo
   Z_ND_OFF,        // la × de navidrome en ajustes: se desconecta y se van sus discos
   Z_SEND,          // el botón amarillo de mandar, al lado del campo del chat
@@ -147,7 +149,8 @@ struct ScanView {
   bool band_error = false;      // band_counters es un error
   // A la derecha del título, sin nada corriendo: "etiquetar ⟳" si falta alguna, "✓ etiquetado" si no.
   bool band_busy = false, band_pending = false;
-  bool retag_confirm = false;    // ya se hizo un clic en "re-etiquetar todo": el segundo lo hace
+  bool retag_confirm = false;    // abierta la pregunta "¿borrar los N tags y empezar de cero?"
+  int retag_tags = 0;            // las bandas etiquetadas (lo que se borraría); 0 = no se ofrece
 };
 
 // Lo que suena, para la tarjeta de la columna y el widget.

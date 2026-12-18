@@ -20,7 +20,7 @@ constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, I
                    ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE,
                    ICON_MORE_VERT = 0xE5D4, ICON_ARROW_FORWARD = 0xE5C8, ICON_PIN = 0xF10D, ICON_EDIT = 0xF097,
                    ICON_DELETE = 0xE92E, ICON_CHEVRON_LEFT = 0xE5CB, ICON_CHEVRON_RIGHT = 0xE5CC, ICON_MIC = 0xE31D, ICON_MORE_HORIZ = 0xE5D3,
-                   ICON_LIBRARY = 0xE030;
+                   ICON_LIBRARY = 0xE030, ICON_WARNING = 0xE002;
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
@@ -1533,12 +1533,6 @@ struct Painter : Gui {
       header(sv.band_title, sv.band_percent);
     } else {
       float done_w = action(ui.mono_sm, ui.icon_12, x + w, y, t("scan.tagged"), ICON_CHECK, 0, 0);
-      // A su izquierda, "re-etiquetar todo ⟳" (con el modelo de la pastilla). El primer clic pregunta.
-      if (!(sv.scanning || sv.nd_scanning)) {
-        done_w += MD;
-        done_w += action(ui.mono_sm, ui.icon_12, x + w - done_w, y, t(sv.retag_confirm ? "scan.retag_sure" : "scan.retag_all"), 0,
-                         ICON_REFRESH, Z_TAG_AGAIN, sv.retag_confirm ? &th.error : nullptr);
-      }
       text(ui.mono_sm_bold, x, y, ellipsize(ui.mono_sm_bold, sv.band_title, w - done_w - MD), th.text);
       y += 16;
     }
@@ -1570,6 +1564,38 @@ struct Painter : Gui {
          sv.band_error ? th.error : th.text2);
     y += kBtnH + SM;
     text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_current, w), sv.band_error ? th.error : th.text);
+    // Aparte, abajo de una raya: "⚠ re-etiquetar todo". El clic pregunta "¿borrar los 1.897 tags y empezar
+    // de cero?" con [sí, re-etiquetar] [cancelar]; sí borra lo que decidió el LLM y queda esperando "etiquetar".
+    if (!sv.band_busy && !busy && sv.retag_tags > 0) {
+      y += 16 + MD;
+      hline((int)x, (int)y, (int)w, th.line);
+      y += 1 + SM;
+      const Color kErrBg = 0x930009, kErrFg = 0xFFDAD5;  // error-container / on-error-container del mock
+      if (!sv.retag_confirm) {
+        bool hot_r = st.hover == Z_TAG_AGAIN;
+        std::string lbl = t("scan.retag_all");
+        float lw = 13 + 6 + std::ceil(text_width(ui.mono_sm, lbl));
+        icon(ICON_WARNING, ui.icon_12, x, y + 2, th.error);
+        text(ui.mono_sm, x + 13 + 6, y + 4, lbl, hot_r ? th.error : th.text2);
+        ui.add_zone(Rect{(int)x - 2, (int)y, (int)lw + 4, 24}, Z_TAG_AGAIN);
+      } else {
+        // Los dos botones a la derecha (py-1: 24 de alto), la pregunta a la izquierda en rojo.
+        std::string yes = t("scan.retag_yes"), no = t("scan.retag_no");
+        float no_w = std::ceil(text_width(ui.mono_sm, no)) + 16, yes_w = std::ceil(text_width(ui.mono_sm, yes)) + 20;
+        Rect rno{(int)(x + w - no_w), (int)y, (int)no_w, 24};
+        Rect ryes{rno.x - 8 - (int)yes_w, (int)y, (int)yes_w, 24};
+        bool hot_y = st.hover == Z_TAG_AGAIN_YES, hot_n = st.hover == Z_TAG_AGAIN_NO;
+        cv.fill_round_rect(ryes, 8, kErrBg, hot_y ? 0.9f : 1.0f);
+        cv.stroke_round_rect(ryes, 8, th.error, 1.0f, 0.4f);
+        text(ui.mono_sm, ryes.x + 10.0f, y + 4, yes, kErrFg);
+        text(ui.mono_sm, rno.x + 8.0f, y + 4, no, hot_n ? th.text : th.text2);
+        ui.add_zone(ryes, Z_TAG_AGAIN_YES);
+        ui.add_zone(rno, Z_TAG_AGAIN_NO);
+        icon(ICON_WARNING, ui.icon_12, x, y + 6, th.error);
+        std::string q = t("scan.retag_question", {{"count", num((int64_t)sv.retag_tags)}});
+        text(ui.mono_sm, x + 13 + 6, y + 4, ellipsize(ui.mono_sm, q, ryes.x - SM - (x + 13 + 6)), th.error);
+      }
+    }
     if (open) model_menu((float)pill.right(), (float)pill.y, (float)(d.title_h + MD));
   }
 

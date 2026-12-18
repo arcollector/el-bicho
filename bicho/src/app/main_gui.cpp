@@ -1005,7 +1005,7 @@ class App : public WindowHandler {
   }
 
   void click(int z) {
-    if (z != Z_TAG_AGAIN) data_.scan.retag_confirm = false;  // "¿seguro?" solo hasta el próximo clic
+    if (z != Z_TAG_AGAIN && z != Z_TAG_AGAIN_YES) data_.scan.retag_confirm = false;  // un clic afuera la cierra
     if (z == Z_SERIAL_GO) {
       activate_serial();
       return;
@@ -1108,20 +1108,20 @@ class App : public WindowHandler {
     } else if (z == Z_ND_SCAN) {
       remote_error_.clear();
       start_remote_sync(false);
-    } else if (z == Z_TAG_AGAIN) {
-      // Re-etiquetar todo con el modelo elegido: lo que decidió el LLM (géneros, países, notas y nombres
-      // juntados) se borra y se hace de nuevo. Lo corregido a mano queda. Primer clic: "¿seguro?".
-      if (!data_.scan.retag_confirm) {
-        data_.scan.retag_confirm = true;
-      } else if (!tagger_.busy() && !scanner_.busy()) {
-        data_.scan.retag_confirm = false;
+    } else if (z == Z_TAG_AGAIN || z == Z_TAG_AGAIN_NO) {
+      data_.scan.retag_confirm = z == Z_TAG_AGAIN;  // abre o cierra "¿borrar los N tags...?"
+      window_invalidate();
+    } else if (z == Z_TAG_AGAIN_YES) {
+      // Re-etiquetar todo: lo que decidió el LLM (géneros, países, notas y nombres juntados) se borra y
+      // queda esperando "etiquetar" (con el modelo que se elija). Lo corregido a mano queda.
+      data_.scan.retag_confirm = false;
+      if (!tagger_.busy() && !scanner_.busy()) {
         Db db;
         if (db.open(db_path_) && db.reset_llm_tags()) {
           db.close();
-          tag_tried_ = false;
+          tag_tried_ = true;  // no arranca solo: espera el botón
           tag_error_.clear();
           load_library();
-          maybe_tag();
         }
       }
       band_view();
@@ -3461,6 +3461,7 @@ class App : public WindowHandler {
     v.band_current = tag_error_;
     v.band_error = !tag_error_.empty();
     v.band_pending = tagged < total;
+    v.retag_tags = tagged;
     data_.untagged_bands = total - tagged;
     if (scanner_.busy() && tagged < total) {
       v.band_current = t("scan.bands_after");

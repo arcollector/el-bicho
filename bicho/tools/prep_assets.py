@@ -45,6 +45,7 @@ ICONS = {
     "toll": 0xE8E0,
     "volume_off": 0xE04F,
     "volume_up": 0xE050,
+    "warning": 0xE002,
 }
 
 
