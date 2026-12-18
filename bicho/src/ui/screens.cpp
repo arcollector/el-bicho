@@ -1129,20 +1129,6 @@ struct Painter : Gui {
     }
   }
 
-  // En la barra de título propia, a la izquierda: el chat abierto (con el alfiler si está fijado).
-  void title_chat() {
-    if (!d.title_h || st.screen != Screen::Chat || st.active_chat < 0 || st.active_chat >= (int)d.chats.size()) return;
-    const ChatData& c = d.chats[st.active_chat];
-    float x = (float)main_left() + MD, y = (d.title_h - 22) / 2.0f;
-    float room = std::min(280.0f, cv.width() - 3 * 42.0f - MD - x);
-    if (c.pinned) {
-      icon(ICON_PIN, ui.icon_14, x, (d.title_h - 14) / 2.0f, th.accent);
-      x += 14 + 6;
-      room -= 14 + 6;
-    }
-    if (room > 24) text(ui.body_md_medium, x, y, ellipsize(ui.body_md_medium, c.title, room), th.text);
-  }
-
   // Caja del contenido principal: max-w-2xl centrada, px-8 py-8.
   Rect main_box() {
     int W = cv.width(), H = cv.height();
@@ -1377,7 +1363,18 @@ struct Painter : Gui {
 
     if (st.active_chat >= 0 && st.active_chat < (int)d.chats.size()) {
       Conversation& c = d.chats[st.active_chat].convo;
-      Rect view{(int)x, m.y, (int)w, std::max(0, box.y - (compact() ? LG : SECTION) - m.y)};
+      // Arriba, el chat abierto: el alfiler si está fijado y el nombre (Nunito 600, 15), con una raya abajo.
+      const ChatData& open = d.chats[st.active_chat];
+      float hx = x;
+      if (open.pinned) {
+        icon(ICON_PIN, ui.icon_14, hx, m.y + 4.0f, th.accent);
+        hx += 14 + SM;
+      }
+      text(ui.body_md_medium, hx, (float)m.y, ellipsize(ui.body_md_medium, open.title, x + w - hx), th.text);
+      int head = 22 + 12;
+      hline((int)x, m.y + head, (int)w, th.line);
+      head += 1 + MD;
+      Rect view{(int)x, m.y + head, (int)w, std::max(0, box.y - (compact() ? LG : SECTION) - m.y - head)};
       c.shown_list = d.chats[st.active_chat].shown_list();
       c.layout(ui, w);
       c.set_view_height((float)view.h);
@@ -2106,7 +2103,6 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
     case Screen::Settings: p.settings(); break;
     case Screen::License: case Screen::Restore: break;
   }
-  p.title_chat();
   if (data.band.open) p.band_panel();
   else if (data.album.open) p.album_panel();
   p.window_buttons();
