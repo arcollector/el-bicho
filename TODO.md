@@ -134,7 +134,17 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
   - [x] Lista de seriales bloqueados (`kBlocked` en `license.cpp`), vacía por ahora.
   - [x] El bicho que se entrega sin los datos de muestra (los chats del mock y sus textos van en `bicho-demo`, solo para las pruebas) y sin `bicho-cli` en el zip ni en los .tar.gz.
   - [ ] **itch.io:** armar la página, subir el bicho, y en Distribute → External keys → "Other" pegar una tanda de `bicho-keygen make`. Después, la URL en `kBuyUrl` (`license.cpp`): mientras esté vacía, el botón "comprar el bicho" no aparece.
-  - [ ] Precio.
+  - [ ] **Server de activaciones** (decidido 2026-12-18: el serial solo, sin internet, no alcanza):
+    - [ ] BiCHO le manda el serial y un número de la PC (del hardware; nada personal: ni chats, ni qué escucha, ni la colección).
+    - [ ] El server mira que el serial exista, no esté bloqueado y en cuántas PCs se activó (propuesta: hasta 3).
+    - [ ] Devuelve un permiso firmado para esa PC que vence en 30 días; BiCHO lo verifica sin internet y lo renueva solo antes de que venza. Sin internet sigue andando hasta que vence.
+    - [ ] Bloquear un serial filtrado desde el server, sin sacar versión nueva. Ver cuántas activaciones hay.
+    - [ ] Los seriales siguen saliendo de `bicho-keygen make` (los mismos que se pegan en itch.io): el server tiene la lista; no habla con itch.io.
+    - [ ] En C++ con SQLite, como BiCHO. Primero, la prueba local en Docker; después, un VPS chico (Hetzner, unos 4-5 euros por mes, o DigitalOcean) con dominio propio.
+    - [ ] En XP: anda (el HTTPS va adentro del bicho).
+    - [ ] Decidir: cuántas PCs por serial y cada cuánto renueva (propuesta: 3 y 30 días).
+    - [ ] Descartado: "entrar con itch.io" (OAuth). En XP el navegador no abre itch.io y no alcanzaba.
+  - [ ] Precio: propuesta 9,99 dólares, pago único, con "pagar más si querés"; itch.io se queda 10 % (elegible, de 0 a 100 %) y el cobro de la tarjeta, unos 0,30 + 2,9 %: de 10 dólares quedan unos 8,40 antes de mandarlos a Payoneer o PayPal.
   - [ ] Probar la pantalla del serial en XP y en el Windows de verdad (en Linux bajo Xvfb, `bicho/tools/test_serial.sh`, anda).
   - [ ] EULA y licencias completas en `LICENCIAS.txt`.
 - [ ] **Fase 10 — la base de bandas en un server propio:**
