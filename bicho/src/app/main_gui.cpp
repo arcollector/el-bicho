@@ -2009,7 +2009,7 @@ class App : public WindowHandler {
     std::sort(found.begin(), found.end(), [&](int a, int b) {
       return band_albums_[a] != band_albums_[b] ? band_albums_[a] > band_albums_[b] : lib_.bands[a].name < lib_.bands[b].name;
     });
-    for (size_t i = 0; i < found.size() && i < 3; ++i)
+    for (size_t i = 0; i < found.size() && i < 1; ++i)  // una sola: la de más discos
       data_.hint_bands.push_back({lib_.bands[found[i]].name, band_albums_[found[i]]});
     data_.hint_on = !data_.hint_bands.empty();  // sin ninguna, no se muestra nada
   }

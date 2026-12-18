@@ -1245,11 +1245,7 @@ struct Painter : Gui {
     locked.set_width(fw);
     float ph = shown.height();
     float box_h = std::max(kSend, ph) + 2 * SM + 2;
-    // Abajo de la caja, la fila de "en tu colección:" (gap-1.5 + una línea): el lugar queda siempre, para que
-    // la caja no salte al escribir.
-    constexpr float kHintGap = 6, kHintH = 16;
-    Rect box{(int)x, (int)std::round(m.bottom() - box_h - kHintGap - kHintH), (int)w, (int)std::round(box_h)};
-    hint_row(x + 12, box.bottom() + kHintGap, w - 24);
+    Rect box{(int)x, (int)std::round(m.bottom() - box_h), (int)w, (int)std::round(box_h)};
     cv.fill_round_rect(box, 16, th.raised);
     cv.stroke_round_rect(box, 16, th.line);
     // Editando un pedido: el aviso va sobre la caja, a la derecha.
@@ -1259,6 +1255,8 @@ struct Painter : Gui {
       float nw = text_width(ui.mono_sm, note);
       text(ui.mono_sm, x + w - nw, box.y - XS - 16, note, th.accent);
     }
+    // Sobre la caja, a la izquierda, "en tu colección:" con la banda (en lo que deja el aviso).
+    hint_row(x + 12, box.y - XS - 16, w - 24 - (note.empty() ? 0 : text_width(ui.mono_sm, note) + MD));
     float cy = box.y + box.h / 2.0f;
     if (busy) locked.draw(cv, fx, std::round(cy - ph / 2), th, false, false);
     else field(Z_PROMPT, fx, std::round(cy - ph / 2), fw);
