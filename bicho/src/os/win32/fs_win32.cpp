@@ -384,14 +384,17 @@ std::string temp_dir() {
 
 namespace {
 const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const wchar_t* kRunName = L"El Bicho Musical";
+const wchar_t* kRunName = L"BiCHO";
+const wchar_t* kOldRunName = L"El Bicho Musical";  // el nombre de antes (hasta 2026-12-18)
 }  // namespace
 
 bool autostart_enabled() {
   HKEY k;
   if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) return false;
   bool on = RegQueryValueExW(k, kRunName, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+  bool old = !on && RegQueryValueExW(k, kOldRunName, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
   RegCloseKey(k);
+  if (old) return set_autostart(true);  // el valor viejo pasa al nombre nuevo
   return on;
 }
 
@@ -410,12 +413,15 @@ bool set_autostart(bool on) {
     r = RegDeleteValueW(k, kRunName);
     if (r == ERROR_FILE_NOT_FOUND) r = ERROR_SUCCESS;
   }
+  RegDeleteValueW(k, kOldRunName);
   RegCloseKey(k);
   return r == ERROR_SUCCESS;
 }
 
 namespace {
-const wchar_t* kAppKey = L"Software\\El Bicho Musical";
+// Al revés, para que no diga de quién es.
+const wchar_t* kAppKey = L"Software\\ochib";
+const wchar_t* kOldAppKey = L"Software\\El Bicho Musical";  // la de antes (un día, 2026-12-18): se borra
 }  // namespace
 
 std::string app_value(const char* name) {
@@ -440,6 +446,7 @@ bool set_app_value(const char* name, const std::string& value) {
   std::wstring v = widen(value);
   LONG r = RegSetValueExW(k, widen(name).c_str(), 0, REG_SZ, (const BYTE*)v.c_str(), (DWORD)((v.size() + 1) * sizeof(wchar_t)));
   RegCloseKey(k);
+  RegDeleteKeyW(HKEY_CURRENT_USER, kOldAppKey);
   return r == ERROR_SUCCESS;
 }
 

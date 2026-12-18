@@ -14,8 +14,8 @@ BEGIN
   BEGIN
     BLOCK "0c0a04b0"
     BEGIN
-      VALUE "ProductName", "El Bicho Musical"
-      VALUE "FileDescription", "El Bicho Musical"
+      VALUE "ProductName", "BiCHO"
+      VALUE "FileDescription", "BiCHO"
       VALUE "FileVersion", BICHO_VERSION_STR
       VALUE "ProductVersion", BICHO_VERSION_STR
       VALUE "OriginalFilename", "bicho.exe"

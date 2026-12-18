@@ -5,7 +5,7 @@ Es un monorepo: cada carpeta de la raíz es un proyecto.
 | Carpeta | Qué es |
 |---|---|
 | `gui/` | Los widgets: lienzo, fuentes, texto, imágenes, campo de texto, botones, pestañas, barra de progreso, zonas clickeables. Es una librería compartida (`gui.dll` / `libgui.so`) y no sabe nada del bicho. Los colores le llegan en un `Theme`, las fuentes en `TextStyle` y los íconos como códigos de carácter. La idea es reusarla en otros programas. Headers en `gui/include/gui/`. |
-| `bicho/` | El Bicho Musical: el programa, sus assets, tests, herramientas y `plan.md` (el plan y las decisiones). |
+| `bicho/` | BiCHO: el programa, sus assets, tests, herramientas y `plan.md` (el plan y las decisiones). |
 
 En la raíz quedan las cosas de todos: `CMakeLists.txt` (compila los dos proyectos), `build.sh`, `docker/` (la imagen de compilación) y `cmake/` (el toolchain de XP).
 

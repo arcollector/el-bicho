@@ -91,7 +91,7 @@ class App : public WindowHandler {
   bool init(bool demo) {
     if (!ui_.init()) return false;
     demo_ = demo;
-    if (!demo_) data_.version = std::string("bicho ") + kBichoVersion;  // el demo no: las capturas no cambian
+    if (!demo_) data_.version = std::string("BiCHO ") + kBichoVersion;  // el demo no: las capturas no cambian
     std::string dir = data_dir();
     cfg_.load(join_path(dir, "bicho.ini"));
     i18n_init(exe_dir(), cfg_.lang);
@@ -141,7 +141,7 @@ class App : public WindowHandler {
   // --- El serial y la prueba ---------------------------------------------------
 
   // Las fechas de la prueba (el primer arranque y la más nueva que vio) quedan en bicho.ini, en bicho.db y
-  // en el registro: vale el primer arranque más viejo y la fecha más nueva (borrar uno no la reinicia, y
+  // en el registro (ochib: "a" y "b"): vale el primer arranque más viejo y la fecha más nueva (borrar uno no la reinicia, y
   // atrasar el reloj no regala días).
   void trial_start() {
     int64_t now = (int64_t)std::time(nullptr);
@@ -154,7 +154,7 @@ class App : public WindowHandler {
     Db db;
     bool db_ok = db.open(db_path_);
     if (db_ok) take(db.meta("trial_since"), db.meta("trial_seen"));
-    take(app_value("TrialSince"), app_value("TrialSeen"));
+    take(app_value("a"), app_value("b"));
     if (since <= 0) since = now;
     trial_seen_ = seen;
     save_trial(since, seen, db_ok ? &db : nullptr);
@@ -167,8 +167,8 @@ class App : public WindowHandler {
       if (db->meta("trial_since") != s) db->set_meta("trial_since", s);
       if (db->meta("trial_seen") != n) db->set_meta("trial_seen", n);
     }
-    if (app_value("TrialSince") != s) set_app_value("TrialSince", s);
-    if (app_value("TrialSeen") != n) set_app_value("TrialSeen", n);
+    if (app_value("a") != s) set_app_value("a", s);
+    if (app_value("b") != n) set_app_value("b", n);
     if (cfg_.trial_since != since || cfg_.trial_seen != seen) {
       cfg_.trial_since = since;
       cfg_.trial_seen = seen;
@@ -3877,7 +3877,7 @@ int run(int argc, char** argv) {
   spec.h = 700;
   spec.min_w = 760;
   spec.min_h = 484;
-  spec.title = "El Bicho Musical";
+  spec.title = "BiCHO";
   spec.app_id = "bicho";
   spec.own_title = true;
   spec.place = app.place();

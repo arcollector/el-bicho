@@ -1,4 +1,4 @@
-# El Bicho Musical. Se compila desde la raíz del monorepo (usa la librería gui de ../gui).
+# BiCHO. Se compila desde la raíz del monorepo (usa la librería gui de ../gui).
 cmake_minimum_required(VERSION 3.16)
 project(bicho C CXX)
 

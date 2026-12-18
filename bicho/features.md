@@ -1,4 +1,4 @@
-# El Bicho Musical: todo lo que hace
+# BiCHO: todo lo que hace
 
 Un DJ con el que charlás (escribiendo o hablando), adentro de tu reproductor. Le pedís música como a un amigo ("dame grindcore!!!", "algo argentino", "¿de dónde son estos?") y él busca en tu colección, la pone en Winamp o Audacious y te contesta.
 

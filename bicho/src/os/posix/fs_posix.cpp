@@ -372,7 +372,7 @@ bool set_autostart(bool on) {
   if (!on) return !file_info(f).exists || remove_file(f);
   if (!make_dirs(path_parent(f))) return false;
   std::string exe = join_path(exe_dir(), "bicho");
-  return write_file_atomic(f, "[Desktop Entry]\nType=Application\nName=El Bicho Musical\nExec=\"" + exe +
+  return write_file_atomic(f, "[Desktop Entry]\nType=Application\nName=BiCHO\nExec=\"" + exe +
                                   "\"\nX-GNOME-Autostart-enabled=true\n");
 }
 

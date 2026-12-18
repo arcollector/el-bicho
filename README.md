@@ -5,7 +5,7 @@ Dos proyectos, cada uno en su carpeta:
 | Carpeta | Qué es | Leer |
 |---|---|---|
 | [`gui/`](gui/) | Librería de widgets propia (`gui.dll` / `libgui.so`): lienzo, fuentes, texto, campo de texto, botones, pestañas, barra de progreso. No sabe nada del bicho. | [gui/README.md](gui/README.md) |
-| [`bicho/`](bicho/) | **El Bicho Musical**: asistente de música con LLM para Windows XP y Linux, de código cerrado y con seriales. | [bicho/plan.md](bicho/plan.md) |
+| [`bicho/`](bicho/) | **BiCHO**: asistente de música con LLM para Windows XP y Linux, de código cerrado y con seriales. | [bicho/plan.md](bicho/plan.md) |
 
 `gui/` nunca usa nada de `bicho/`. El bicho usa `gui` como cualquier otro programa.
 

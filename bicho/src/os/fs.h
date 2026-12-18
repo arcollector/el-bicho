@@ -79,12 +79,12 @@ std::string exe_dir();
 std::string data_dir();
 std::string home_dir();
 
-// Arrancar con el sistema: en Windows, el valor "El Bicho Musical" en HKCU\...\Run; en Linux,
+// Arrancar con el sistema: en Windows, el valor "BiCHO" en HKCU\...\Run; en Linux,
 // ~/.config/autostart/bicho.desktop. Apunta a este ejecutable.
 bool autostart_enabled();
 bool set_autostart(bool on);
 
-// Un dato suelto del bicho fuera de su carpeta: en Windows, en HKCU\Software\El Bicho Musical (la prueba
+// Un dato suelto del bicho fuera de su carpeta: en Windows, en HKCU\Software\ochib, que no dice de quién es (la prueba
 // guarda ahí sus fechas, además de en bicho.ini y bicho.db). En Linux no hay: vacío y false.
 std::string app_value(const char* name);
 bool set_app_value(const char* name, const std::string& value);

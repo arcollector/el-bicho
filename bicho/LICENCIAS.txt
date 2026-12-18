@@ -1,4 +1,4 @@
-El Bicho Musical usa estos componentes de terceros. Van compilados adentro del programa.
+BiCHO usa estos componentes de terceros. Van compilados adentro del programa.
 
 TagLib 2.3.2 (lectura de tags)
   https://taglib.org

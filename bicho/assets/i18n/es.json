@@ -252,14 +252,14 @@
   },
   "serial": {
     "title": "se terminó la prueba",
-    "body": "Los 14 días de prueba ya pasaron. Para seguir usando el bicho, pegá acá el serial que te dieron al comprarlo.",
+    "body": "Los 14 días de prueba ya pasaron. Para seguir usando BiCHO, pegá acá el serial que te dieron al comprarlo.",
     "activate": "activar",
-    "buy": "comprar el bicho",
+    "buy": "comprar BiCHO",
     "trial_one": "prueba: queda {{count}} día",
     "trial_other": "prueba: quedan {{count}} días",
     "trial_over": "prueba terminada",
     "registered": "registrado · n.º {{n}}",
-    "malformed": "eso no es un serial del bicho: fijate que esté entero",
+    "malformed": "eso no es un serial de BiCHO: fijate que esté entero",
     "bad": "ese serial no es válido",
     "blocked": "ese serial fue bloqueado (se filtró en internet)",
     "empty": "pegá el serial primero"

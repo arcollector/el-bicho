@@ -1,4 +1,4 @@
-# Plan de implementación: El Bicho Musical (versión fea mínima)
+# Plan de implementación: BiCHO (antes "El Bicho Musical"; versión fea mínima)
 
 Basado en [brainstorm_bicho_musical.md](brainstorm_bicho_musical.md) y en los mocks [el_bicho_dj_cola_winamp.html](mockups/el_bicho_dj_cola_winamp.html) (chat), [el_bicho_leyendo_tu_hdd.html](mockups/el_bicho_leyendo_tu_hdd.html) (escanear) y [el_bicho_ajustes.html](mockups/el_bicho_ajustes.html) (ajustes). El objetivo es que funcione esto, en Windows XP y en Linux, **con la ventana de los mocks desde el primer día**:
 

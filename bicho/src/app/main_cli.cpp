@@ -2134,7 +2134,7 @@ int main(int argc, char** argv) {
   if (argc < 2) return usage();
   i18n_init("", "en");  // la consola habla en inglés (el selftest prueba los textos en español aparte)
   if (!std::strcmp(argv[1], "--version")) {
-    std::printf("bicho %s\n", kBichoVersion);
+    std::printf("BiCHO %s\n", kBichoVersion);
     return 0;
   }
   if (!std::strcmp(argv[1], "render-mock")) return render_mock(argc, argv);

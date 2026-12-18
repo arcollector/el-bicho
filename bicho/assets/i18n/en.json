@@ -252,14 +252,14 @@
   },
   "serial": {
     "title": "the trial is over",
-    "body": "Your 14-day trial has ended. To keep using el bicho, paste here the serial you got when you bought it.",
+    "body": "Your 14-day trial has ended. To keep using BiCHO, paste here the serial you got when you bought it.",
     "activate": "activate",
-    "buy": "buy el bicho",
+    "buy": "buy BiCHO",
     "trial_one": "trial: {{count}} day left",
     "trial_other": "trial: {{count}} days left",
     "trial_over": "trial over",
     "registered": "registered · #{{n}}",
-    "malformed": "that is not an el bicho serial: check it is complete",
+    "malformed": "that is not a BiCHO serial: check it is complete",
     "bad": "that serial is not valid",
     "blocked": "that serial was blocked (it leaked online)",
     "empty": "paste the serial first"
