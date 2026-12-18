@@ -1327,7 +1327,7 @@ struct Painter : Gui {
       c.set_view_height((float)view.h);
       // La zona de la conversación va abajo de las que dibuja.
       ui.add_zone(view, Z_CONVO);
-      c.draw(cv, ui, th, view, st.hover, Z_LIST_SHOW, Z_MSG_ACT, Z_QUICK);
+      c.draw(cv, ui, th, view, st.hover, Z_LIST_SHOW, Z_MSG_ACT);
       // Chat vacío con bandas sin etiquetar: el aviso de que etiquetadas contesta mejor, con el link a escanear.
       if (c.msgs.empty() && d.untagged_bands > 0) {
         float ty = (float)view.y + MD;

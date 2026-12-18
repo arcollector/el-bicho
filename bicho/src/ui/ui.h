@@ -106,7 +106,6 @@ enum ZoneId {
   Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
   Z_LIST_SHOW = 400000000,   // Z_LIST_SHOW + mensaje: "5 temas · 18:24" en la respuesta: esa lista, a la columna
   Z_TRACK_PLAY = 500000000,  // Z_TRACK_PLAY + 10000 * mensaje + tema: ese tema en la lista de la columna
-  Z_QUICK = 1500000000,      // Z_QUICK + kQuickMax * mensaje + i: el botón i de abajo de una respuesta
 };
 
 // Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).

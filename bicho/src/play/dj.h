@@ -13,7 +13,6 @@ struct DjAnswer {
   std::vector<MsgTrack> play;
   int start_s = -1;                 // el primero arranca en ese segundo (un momento guardado)
   bool show_only = false;           // la lista va a la pantalla pero no suena (la herramienta show)
-  std::vector<QuickAction> actions; // los botones que ofreció el LLM (herramienta offer), debajo del texto
 };
 
 // `player` es el nombre del reproductor, para la respuesta ("Ya suena en Winamp").

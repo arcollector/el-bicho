@@ -73,46 +73,6 @@ std::string tracks_to_json(const Message& m) {
   return j.dump();
 }
 
-// Los botones de una respuesta: [{"k":"play","l":"poné Syfilis","a":"","play":[{p,t,d}...]}].
-std::string actions_to_json(const Message& m) {
-  Json arr = Json::array();
-  for (const QuickAction& q : m.actions) {
-    Json o = Json::object();
-    o.set("k", q.kind == QuickAction::Play ? "play" : q.kind == QuickAction::Queue ? "queue" : "band");
-    o.set("l", q.label);
-    if (!q.artist.empty()) o.set("a", q.artist);
-    Json play = Json::array();
-    for (const MsgTrack& t : q.tracks) {
-      Json p = Json::object();
-      p.set("p", t.path);
-      p.set("t", t.title);
-      p.set("d", t.duration_s);
-      play.push(p);
-    }
-    if (!q.tracks.empty()) o.set("play", play);
-    arr.push(o);
-  }
-  return arr.dump();
-}
-
-void actions_from_json(const std::string& s, Message& m) {
-  Json j;
-  if (s.empty() || !Json::parse(s, j)) return;
-  for (size_t i = 0; i < j.size(); ++i) {
-    const Json& o = j[i];
-    QuickAction q;
-    std::string k = o["k"].str();
-    q.kind = k == "queue" ? QuickAction::Queue : k == "band" ? QuickAction::Band : QuickAction::Play;
-    q.label = o["l"].str();
-    q.artist = o["a"].str();
-    for (size_t t = 0; t < o["play"].size(); ++t) {
-      const Json& p = o["play"][t];
-      q.tracks.push_back({p["p"].str(), p["t"].str(), p["d"].integer()});
-    }
-    m.actions.push_back(std::move(q));
-  }
-}
-
 void tracks_from_json(const std::string& s, Message& m) {
   Json j;
   if (!Json::parse(s, j)) return;
@@ -140,7 +100,7 @@ bool ChatStore::open(const std::string& db_path, std::string* err) {
     while (q && q.step_row()) cols.push_back(q.col_text(1));
   }
   const char* add[][2] = {{"meta", "TEXT"}, {"tokens", "INTEGER"}, {"gen_ms", "REAL"}, {"steps", "TEXT"}, {"total_ms", "REAL"},
-                          {"tokens_in", "INTEGER"}, {"actions", "TEXT"}};
+                          {"tokens_in", "INTEGER"}};
   for (const auto& c : add) {
     if (std::find(cols.begin(), cols.end(), c[0]) != cols.end()) continue;
     std::string sql = std::string("ALTER TABLE messages ADD COLUMN ") + c[0] + " " + c[1];
@@ -207,8 +167,8 @@ bool ChatStore::remove(int64_t chat) {
 bool ChatStore::add(int64_t chat, Message& m) {
   if (!db_.is_open() || !chat) return false;
   Q q(db_.raw(),
-      "INSERT INTO messages(chat_id, role, text, tracks_json, created_at, meta, tokens, gen_ms, steps, total_ms, tokens_in, "
-      "actions) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      "INSERT INTO messages(chat_id, role, text, tracks_json, created_at, meta, tokens, gen_ms, steps, total_ms, tokens_in) "
+      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   if (!q) return false;
   if (!m.time) m.time = now_s();
   q.i64(1, chat);
@@ -224,7 +184,6 @@ bool ChatStore::add(int64_t chat, Message& m) {
   if (!m.steps.empty()) q.text(9, m.steps);
   if (m.total_ms > 0) sqlite3_bind_double(q.s, 10, m.total_ms);
   if (m.tokens_in > 0) q.i64(11, m.tokens_in);
-  if (!m.actions.empty()) q.text(12, actions_to_json(m));
   if (!q.run()) return false;
   m.db_id = sqlite3_last_insert_rowid(db_.raw());
   Q u(db_.raw(), "UPDATE chats SET updated_at = ? WHERE id = ?");
@@ -267,8 +226,8 @@ bool ChatStore::set_mode(int64_t msg_id, int mode) {
 std::vector<Message> ChatStore::load(int64_t chat) {
   std::vector<Message> out;
   Q q(db_.raw(),
-      "SELECT id, role, text, tracks_json, created_at, meta, tokens, gen_ms, steps, total_ms, tokens_in, actions "
-      "FROM messages WHERE chat_id = ? ORDER BY id");
+      "SELECT id, role, text, tracks_json, created_at, meta, tokens, gen_ms, steps, total_ms, tokens_in FROM messages "
+      "WHERE chat_id = ? ORDER BY id");
   if (!q) return out;
   q.i64(1, chat);
   while (q.step_row()) {
@@ -287,7 +246,6 @@ std::vector<Message> ChatStore::load(int64_t chat) {
     else m.kind = Message::Bicho;
     if (m.kind == Message::Tracks) tracks_from_json(q.col_text(3), m);
     else m.src = q.col_text(2);
-    if (m.kind == Message::Bicho) actions_from_json(q.col_text(11), m);
     out.push_back(std::move(m));
   }
   return out;

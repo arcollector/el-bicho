@@ -33,7 +33,6 @@ const char* kTools = R"J([
 {"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> <its title>, album:<albums.id> <its title> (the whole album) or moment:<moments.id> (a saved moment: its song starts at that second). The title is checked against the id"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
 {"type":"function","function":{"name":"show","description":"Show a list of songs on screen without playing it: the user plays it or queues it from there. For when the user asks to find, search or list songs instead of asking to hear them. Same items or query as play.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> <its title> or album:<albums.id> <its title>"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are listed in that order"}}}}},
 {"type":"function","function":{"name":"playlist","description":"The playlist the user is building with you in this chat. It stays as it is from one request to the next until the user changes it: searching, showing or playing other songs does not touch it. After each call it is shown on screen. set: it becomes exactly the given songs, in that order (to start it, keep only some, reorder, or empty it by giving none); add: the given songs go at the end; remove: the given songs are taken out; show: put it on screen again, unchanged; play: play it from the start. set, add, remove and show make no sound.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["set","add","remove","show","play"]},"items":{"type":"array","items":{"type":"string"},"description":"For set, add and remove: song:<tracks.id> <its title> or album:<albums.id> <its title>. The title is checked against the id"},"query":{"type":"string","description":"Instead of items: an SQLite SELECT whose first column is tracks.id"}},"required":["action"]}}},
-{"type":"function","function":{"name":"offer","description":"Put buttons under your answer, one for each thing you are offering to do next (at most 3), so the user does it with one click instead of typing. A button can only play, queue, or open a band's page in this app; anything else (YouTube, showing a list, a question) is not a button, write it in your answer. A new call replaces the buttons of the one before. Nothing happens until the user clicks.","parameters":{"type":"object","properties":{"actions":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string","description":"2 to 5 words, all in the language of your answer (the verb too: not the English words play or queue unless you answer in English), saying exactly what the button does, like a command that matches do and names what it plays: play Syfilis, queue Vader + Decapitated, see Slayer. For the list you just showed, say so (play this list), never a number of songs it does not have"},"do":{"type":"string","enum":["play","queue","band"],"description":"play: play it now, replacing what is playing; queue: add it after what is playing; band: open that band's page"},"items":{"type":"array","items":{"type":"string"},"description":"For play and queue: song:<tracks.id> <its title>, album:<albums.id> <its title>, or shown: exactly the songs you showed or played in this answer (a query again, above all with RANDOM, would give other songs). At most 100 songs"},"query":{"type":"string","description":"For play and queue, instead of items: an SQLite SELECT whose first column is tracks.id"},"artist":{"type":"string","description":"For band: the band's name as it is in the collection. Only a band the answer is about, not one picked out of a list of many"}},"required":["label","do"]}}},"required":["actions"]}}},
 {"type":"function","function":{"name":"player","description":"Control the music player.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop"]}},"required":["command"]}}},
 {"type":"function","function":{"name":"save_moment","description":"Save the moment of what is playing now: the song and the second it is at. For when the user says this part is great, or wants to remember it.","parameters":{"type":"object","properties":{"note":{"type":"string","description":"What the user said about it, as they said it"}},"required":["note"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
@@ -49,7 +48,6 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - When they ask what they have by a band, look in tracks.artist, not only in albums: many bands are only on compilations.
 - The same album (or band) can be both in the user's folders and on their Navidrome server (albums.root). If what they ask for is in both, ask once which one they want, then stick to that choice for the rest of the chat.
 - When the user says yes to something you offered, the ids are in your earlier tool results: play them right away, without searching again.
-- Whenever your answer shows songs or names albums or bands the user has, or ends by offering music or asking which one to play, first call offer with buttons for the next steps the user would likely take (play the album or songs you showed, queue them, open the band's page), then write your answer: the user clicks a button instead of typing. Don't offer what you already did.
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - You are a music assistant, nothing else. If the user asks for something that has nothing to do with music (code, homework, recipes...), don't do it: say so in a friendly, playful way and steer back to their music.
@@ -139,7 +137,6 @@ struct Tools {
   bool show_only = false;          // lo último fue show: la lista no suena
   std::vector<int> own;            // la lista del usuario, como va quedando
   std::vector<std::string> used;  // herramientas usadas, en orden (para el modo)
-  std::vector<QuickAction> offered;  // los botones de abajo de la respuesta (la última llamada a offer)
   const std::atomic<bool>* cancel = nullptr;
 
   std::string call(const std::string& name, const Json& args) {
@@ -149,7 +146,6 @@ struct Tools {
     if (name == "show") return play(args["items"], args["query"].str(), true);
     if (name == "playlist") return playlist(args["action"].str(), args["items"], args["query"].str());
     if (name == "player") return player(args["command"].str());
-    if (name == "offer") return offer(args["actions"]);
     if (name == "save_moment") return save_moment(args["note"].str());
     if (name == "wikipedia") return wikipedia(args["query"].str(), args["lang"].str());
     if (name == "correct_band")
@@ -389,91 +385,6 @@ struct Tools {
     if (st) sqlite3_finalize(st);
     sqlite3_close(h);
     return out;
-  }
-
-  // Los temas de items (song:, album:) y/o de una consulta, sin repetir y hasta kMaxPlay. Devuelve el
-  // error para el LLM, o "".
-  // "shown": los que se mostraron (o pusieron) en esta respuesta, esos mismos. `left`: los que no entraron.
-  std::string collect(const Json& items, const std::string& query, std::vector<int>& tracks, size_t* left = nullptr) {
-    std::set<int> seen;
-    auto add = [&](int t) {
-      if (!seen.insert(t).second) return;
-      if (tracks.size() < kMaxPlay) tracks.push_back(t);
-      else if (left) ++*left;
-    };
-    if (!trim(query).empty()) {
-      std::vector<int64_t> ids;
-      std::string err = query_ids(query, ids);
-      if (!err.empty()) return err;
-      for (int64_t id : ids)
-        if (lib.track_index(id) >= 0) add(lib.track_index(id));
-    }
-    for (size_t i = 0; i < items.size(); ++i) {
-      std::string it = items[i].str();
-      int64_t n;
-      if (it.compare(0, 5, "shown") == 0) {  // "shown", "shown:"
-        if (playing.empty()) return "nothing was shown or played in this answer yet";
-        for (int t : playing) add(t);
-        continue;
-      }
-      if ((n = id_of(it, "album:")) >= 0 && lib.album_index(n) >= 0) {
-        for (int t : lib.albums[lib.album_index(n)].tracks) add(t);
-      } else if ((n = id_of(it, "song:")) >= 0 && lib.track_index(n) >= 0) {
-        add(lib.track_index(n));
-      } else {
-        return "unknown item " + it;
-      }
-    }
-    return tracks.empty() ? "no songs (give items or a query)" : "";
-  }
-
-  // Los botones de abajo de la respuesta: cada uno queda listo (los temas, o la banda) para cuando se clickee.
-  std::string offer(const Json& acts) {
-    std::vector<QuickAction> out;
-    std::string skipped, labels, counts;
-    for (size_t i = 0; i < acts.size() && out.size() < (size_t)kQuickMax; ++i) {
-      const Json& a = acts[i];
-      QuickAction q;
-      q.label = trim(a["label"].str());
-      std::string what = lower_ascii(trim(a["do"].str()));
-      std::string name = q.label.empty() ? "button " + std::to_string(i + 1) : "\"" + q.label + "\"";
-      std::string err;
-      if (q.label.empty()) {
-        err = "it has no label";
-      } else if (what == "band") {
-        ArtistMatch am = se.find_artist(a["artist"].str());
-        if (am.name.empty()) err = "no band called \"" + a["artist"].str() + "\" in the collection";
-        q.kind = QuickAction::Band;
-        q.artist = am.name;
-      } else if (what == "play" || what == "queue") {
-        q.kind = what == "play" ? QuickAction::Play : QuickAction::Queue;
-        err = wrong_titles(a["items"]);
-        std::vector<int> tracks;
-        size_t left = 0;
-        if (err.empty()) err = collect(a["items"], a["query"].str(), tracks, &left);
-        DjAnswer tmp;
-        if (err.empty()) dj_fill(lib, tracks, tmp);
-        q.tracks = tmp.play;
-        // Lo que hace de verdad, para que la etiqueta no prometa otra cosa.
-        if (err.empty())
-          counts += (counts.empty() ? "" : ", ") + name + " has " + std::to_string(tracks.size()) + " songs" +
-                    (left ? " (" + std::to_string(left) + " more did not fit: a button holds at most " + std::to_string(kMaxPlay) + ")" : "");
-      } else {
-        err = "do must be play, queue or band";
-      }
-      if (!err.empty()) {
-        skipped += (skipped.empty() ? "" : "; ") + name + ": " + err;
-        continue;
-      }
-      labels += (labels.empty() ? "" : ", ") + q.label;
-      out.push_back(std::move(q));
-    }
-    offered = out;
-    if (out.empty()) return "No buttons were made" + (skipped.empty() ? std::string(": give actions") : ": " + skipped) + ".";
-    return "Buttons ready under your answer: " + labels + (counts.empty() ? "" : ". " + counts) +
-           (skipped.empty() ? "" : ". Left out " + skipped) +
-           (counts.find(" did not fit") != std::string::npos ? ". If a label promises more songs than its button has, call offer again with all the buttons fixed" : "") +
-           ". Nothing happens until the user clicks one.";
   }
 
   // `only_show`: la lista va a la pantalla sin sonar (la herramienta show).
@@ -938,7 +849,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   else
     msgs.push_back({"user", req.text});
 
-  Tools run{lib, se, req, res, {}, -1, false, false, req.playlist, {}, {}, cancel};
+  Tools run{lib, se, req, res, {}, -1, false, false, req.playlist, {}, cancel};
   LlmOptions o;
   o.tools = &tools;
   o.max_tokens = 6000;  // los que razonan gastan buena parte en eso
@@ -1033,14 +944,11 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
                    (c.name == "playlist" && out.compare(0, 9, "Playlist ") == 0 &&
                     out.find(". Not found: ") == std::string::npos && out.find(". Already in it: ") == std::string::npos &&
                     out.find(" were left out") == std::string::npos) ||
-                   (c.name == "player" && out.compare(0, 7, "Unknown") != 0) ||
-                   (c.name == "offer" && out.compare(0, 14, "Buttons ready ") == 0 && out.find(". Left out ") == std::string::npos);
+                   (c.name == "player" && out.compare(0, 7, "Unknown") != 0);
       if (!clean) final_now = false;
       // Una lista nueva o rehecha puede quedar a medias (faltaba sumar lo otro que pidió): que la
       // mire antes de terminar. Sumar, sacar, mostrar y poner, no: ahí no hay nada que repasar.
       if (c.name == "playlist" && lower_ascii(trim(c.args["action"].str())) == "set") final_now = false;
-      // Los botones van debajo de un texto: si todavía no lo escribió, una vuelta más para que lo escriba.
-      if (c.name == "offer" && trim(r.text).empty()) final_now = false;
     }
     if (final_now) {
       text = r.text;
@@ -1055,7 +963,6 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     res.answer.show_only = run.show_only;
   }
   if (res.own_changed) dj_fill(lib, run.own, res.own);
-  res.answer.actions = run.offered;
   res.mode = run.used.empty() ? "chat" : "";
   for (size_t i = 0; i < run.used.size(); ++i) res.mode += (i ? "+" : "") + run.used[i];
   text = strip_ids(clean_answer(text));

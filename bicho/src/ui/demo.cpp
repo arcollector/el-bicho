@@ -63,19 +63,9 @@ void demo_fill(AppData& d, const Ui& ui) {
   t0.total_ms = 19400;
   c0.add(t0);
   c0.add(user("Che, alto tema el que est\xC3\xA1 sonando, \xC2\xBF" "de d\xC3\xB3nde son estos forros?"));
-  Message b0 = bicho("[Icon of Evil](bicho:artist/Icon%20of%20Evil): death metal de Wroc\xC5\x82" "aw, Polonia (2011, antes "
-                     "se llamaban Evil). Sacado de tu carpeta y del .nfo de [Locust Worship](bicho:album/1). Ten\xC3\xA9s "
-                     "dos discos m\xC3\xA1s de ellos \xE2\x80\x94 \xC2\xBFquer\xC3\xA9s que te ponga **Syfilis** o encolamos "
-                     "[Vader](bicho:artist/Vader) y [Decapitated](bicho:artist/Decapitated)?");
-  // Los botones que ofreció (herramienta offer).
-  QuickAction qa_play, qa_queue, qa_band;
-  qa_play.label = "pon\xC3\xA9 Syfilis";
-  qa_queue.kind = QuickAction::Queue;
-  qa_queue.label = "encolar Vader + Decapitated";
-  qa_band.kind = QuickAction::Band;
-  qa_band.label = "ver la banda";
-  qa_band.artist = "Icon of Evil";
-  b0.actions = {qa_play, qa_queue, qa_band};
+  Message b0 = bicho("Icon of Evil: death metal de Wroc\xC5\x82" "aw, Polonia (2011, antes se llamaban Evil). Sacado de tu "
+                     "carpeta y del .nfo de Locust Worship. Ten\xC3\xA9s dos discos m\xC3\xA1s de ellos y Vader / "
+                     "Decapitated.");
   b0.meta = "nvidia \xC2\xB7 qwen2.5 32B \xC2\xB7 23:44";
   b0.tokens = 212;
   b0.tokens_in = 9870;

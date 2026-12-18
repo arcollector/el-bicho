@@ -170,10 +170,7 @@
     "llm_down": "{error|Can't reach the LLM: {{error}}.} I searched your collection directly; check [settings](bicho:ajustes).",
     "playing_in": "Now playing in {{player}}.",
     "queued_in": "Queued in {{player}}.",
-    "player_error": "{error|Couldn't open {{player}}: {{error}}.} Check the path in [settings](bicho:ajustes).",
-    "done_play": "playing in {{player}}",
-    "done_queue": "queued",
-    "done_band": "open in the panel"
+    "player_error": "{error|Couldn't open {{player}}: {{error}}.} Check the path in [settings](bicho:ajustes)."
   },
   "dj": {
     "browse": "For `{{query}}` I found:",

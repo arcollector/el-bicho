@@ -374,7 +374,6 @@ class App : public WindowHandler {
     double perf_t0 = perf_ ? now_ms() : 0;
     fill_list_names();
     update_hint();
-    quick_set_player(monitor_.player_name());
     ui_.draw(canvas_, state_, data_);
     drawn_full_ = true;
     if (perf_) std::fprintf(perf_, "paint full %dx%d %.2f ms\n", w, h, now_ms() - perf_t0), std::fflush(perf_);
@@ -1152,8 +1151,6 @@ class App : public WindowHandler {
       // "en tu colección: Slayer": su panel, sin tocar lo que se está escribiendo.
       size_t i = (size_t)(z - Z_HINT_BAND);
       if (i < data_.hint_bands.size()) open_band(data_.hint_bands[i].name);
-    } else if (z >= Z_QUICK) {
-      quick_action((z - Z_QUICK) / kQuickMax, (z - Z_QUICK) % kQuickMax);
     } else if (z >= Z_TRACK_PLAY) {
       // Un tema de la lista de la columna: va la lista entera y suena desde ese tema (los de antes
       // quedan arriba en el reproductor, para volver).
@@ -1924,7 +1921,6 @@ class App : public WindowHandler {
       if (!more.empty() && !play_tracks(more, !own_play, &err)) b.src += " " + player_error(err);
     }
     b.time = now;
-    b.actions = a.actions;
     if (steps != "[]") b.steps = steps;
     if (a.lines.empty() && !own) {
       b.meta = meta;
@@ -2050,27 +2046,6 @@ class App : public WindowHandler {
     f.set_text(text.substr(0, start) + name);
     update_hint();
     return true;
-  }
-
-  // Un botón de abajo de una respuesta: pone o encola sus temas, o abre la banda; queda con ✓ y lo que pasó.
-  void quick_action(int msg, int i) {
-    ChatData* chat = side_chat();
-    if (!chat || msg < 0 || msg >= (int)chat->convo.msgs.size()) return;
-    Message& m = chat->convo.msgs[msg];
-    if (i < 0 || i >= (int)m.actions.size()) return;
-    QuickAction& q = m.actions[i];
-    if (q.kind == QuickAction::Band) {
-      open_band(q.artist);
-    } else {
-      std::string err;
-      if (!play_tracks(q.tracks, q.kind == QuickAction::Queue, &err)) {
-        say(player_error(err));
-        return;
-      }
-    }
-    q.done = true;
-    chat->convo.relayout();  // el texto nuevo mide distinto
-    window_invalidate();
   }
 
   // Si lo que suena es la lista del usuario y le sumó temas al final, esos temas (van a la cola, sin cortar).
