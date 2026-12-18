@@ -66,6 +66,8 @@ class FileWriter {
 bool rename_file(const std::string& from, const std::string& to);
 // Escribe en un temporal y lo renombra encima: si se corta la luz queda el archivo viejo o el nuevo, nunca uno a medias.
 bool write_file_atomic(const std::string& path, const std::string& data);
+// Agrega al final (lo crea si no existe). Para registros de texto.
+bool append_file(const std::string& path, const std::string& data);
 bool make_dirs(const std::string& path);
 bool remove_file(const std::string& path);
 // Borra una carpeta con todo adentro (para los tests). No sigue symlinks.

@@ -76,6 +76,33 @@ double now_ms() {
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// Al abrir el bicho, antes de tocar nada: una copia de bicho.db y bicho.ini en backups/AAAAMMDD-HHMMSS
+// (por si se corta la luz y queda algo roto). Quedan las últimas kBackups.
+constexpr int kBackups = 10;
+void backup_data(const std::string& dir) {
+  std::string root = join_path(dir, "backups");
+  std::time_t now = std::time(nullptr);
+  char name[32] = {};
+  if (std::tm* tm = std::localtime(&now)) std::strftime(name, sizeof name, "%Y%m%d-%H%M%S", tm);
+  std::string to = join_path(root, name);
+  bool any = false;
+  for (const char* f : {"bicho.db", "bicho.ini"}) {
+    std::string data;
+    if (!read_file(join_path(dir, f), data)) continue;
+    if (!any && !make_dirs(to)) return;
+    any = true;
+    write_file_atomic(join_path(to, f), data);
+  }
+  if (!any) return;
+  std::vector<DirEntry> all;
+  if (!list_dir(root, all)) return;
+  std::vector<std::string> names;
+  for (const DirEntry& e : all)
+    if (e.is_dir && e.name.size() == 15 && e.name[8] == '-') names.push_back(e.name);
+  std::sort(names.begin(), names.end());
+  for (size_t i = 0; i + kBackups < names.size(); ++i) remove_tree(join_path(root, names[i]));
+}
+
 class App : public WindowHandler {
  public:
   // El hilo del cerebro lee el índice: hay que cortarlo antes de que se destruya.
@@ -94,6 +121,7 @@ class App : public WindowHandler {
     demo_ = demo;
     if (!demo_) data_.version = std::string("BiCHO ") + kBichoVersion;  // el demo no: las capturas no cambian
     std::string dir = data_dir();
+    if (!demo_) backup_data(dir);
     cfg_.load(join_path(dir, "bicho.ini"));
     i18n_init(exe_dir(), cfg_.lang);
     if (!cfg_.ca_file.empty()) https_set_ca_file(cfg_.ca_file);

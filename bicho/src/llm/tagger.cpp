@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <ctime>
 #include <map>
 #include <set>
@@ -11,6 +12,7 @@
 #include "core/json.h"
 #include "core/strutil.h"
 #include "llm/brain.h"
+#include "os/fs.h"
 #include "scan/db.h"
 #include "scan/discogs.h"
 
@@ -275,16 +277,46 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
   int done0 = -1;        // las etiquetadas al empezar a preguntarle al LLM (para cuánto falta)
   auto report = [&] {
     st.ms = ms_before + since();
+    st.sess_ms = since();
     if (done0 >= 0 && st.done > done0 && st.total > st.done)
       st.eta_ms = since() / (st.done - done0) * (st.total - st.done);
     if (progress) progress(st);
   };
-  auto count = [&](const LlmReply& r) {
-    if (!r.ok) return;
+  // Cada pedido al LLM queda también en un texto al lado del índice (tagging.log), uno por línea.
+  const std::string log_path = (path_parent(db_path).empty() ? std::string(".") : path_parent(db_path)) + "/tagging.log";
+  auto stamp = [] {
+    std::time_t now = std::time(nullptr);
+    char buf[32] = {};
+    if (std::tm* tm = std::localtime(&now)) std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S", tm);
+    return std::string(buf);
+  };
+  auto file_log = [&](const std::string& s) { append_file(log_path, stamp() + "  " + s + "\n"); };
+  auto secs = [](double ms) {
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%.1f s", ms / 1000.0);
+    return std::string(buf);
+  };
+  bool logged = false;  // la línea de arranque, recién con el primer pedido
+  auto count = [&](const LlmReply& r, const char* step, size_t n, double took) {
+    if (!logged) {
+      logged = true;
+      file_log("--- " + st.label + "  start  [" + std::to_string(st.done) + "/" + std::to_string(st.total) + " tagged]");
+    }
+    if (!r.ok) {
+      if (!r.cancelled) file_log(st.label + "  " + step + "  " + std::to_string(n) + " in batch  " + secs(took) + "  ERROR " + r.error);
+      return;
+    }
     ++st.llm_calls;
     st.tokens_in += r.tokens_in;
     st.tokens_out += r.tokens_out;
     st.gen_ms += r.gen_ms;
+    ++st.sess_calls;
+    st.sess_in += r.tokens_in;
+    st.sess_out += r.tokens_out;
+    st.sess_gen_ms += r.gen_ms;
+    file_log(st.label + "  " + step + "  " + std::to_string(n) + " in batch  " + secs(took) + " (gen " + secs(r.gen_ms) +
+             ")  " + std::to_string(r.tokens_in) + " in / " + std::to_string(r.tokens_out) + " out tokens  [" +
+             std::to_string(st.done) + "/" + std::to_string(st.total) + " tagged]");
   };
   Db db;
   std::string err;
@@ -398,8 +430,9 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
         lo.max_tokens = 12000;  // los que razonan (nemotron) gastan una parte en eso
         lo.temperature = 0.1f;
         LlmConfig cfg = o.llm;
+        double t_ask = since();
         LlmReply r = llm_chat(cfg, msgs, lo, cancel);
-        count(r);
+        count(r, "tag", b - a, since() - t_ask);
         if (r.ok) persist();
         if (r.cancelled) return true;
         if (!r.ok && r.empty) {
@@ -465,8 +498,9 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
       lo.max_tokens = 8000;
       lo.temperature = 0.1f;
       LlmConfig cfg = o.llm;
+      double t_ask = since();
       LlmReply r = llm_chat(cfg, msgs, lo, cancel);
-      count(r);
+      count(r, "same-artist", in.size(), since() - t_ask);
       if (r.ok) persist();
       if (r.cancelled) break;
       if (!r.ok) {
@@ -486,6 +520,14 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
   }
   st.current.clear();
   st.phase = cancelled() ? TagStatus::Cancelled : TagStatus::Done;
+  if (logged) {
+    st.ms = ms_before + since();
+    file_log(std::string("--- ") + (st.phase == TagStatus::Done ? "done" : "stopped") + "  [" + std::to_string(st.done) + "/" +
+             std::to_string(st.total) + " tagged]  this stretch: " + std::to_string(st.sess_calls) + " requests, " +
+             secs(since()) + ", " + std::to_string(st.sess_in) + " in / " + std::to_string(st.sess_out) +
+             " out tokens  |  whole pass: " + std::to_string(st.llm_calls) + " requests, " + secs(st.ms) + ", " +
+             std::to_string(st.tokens_in) + " in / " + std::to_string(st.tokens_out) + " out tokens");
+  }
   // Terminó todo: lo gastado pasa a "la última pasada" y la próxima empieza de cero.
   if (st.phase == TagStatus::Done && use_llm && st.llm_calls > 0) {
     int left_all = 0, left_tagged = 0;

@@ -196,6 +196,16 @@ bool write_file_atomic(const std::string& path, const std::string& data) {
   return ok;
 }
 
+bool append_file(const std::string& path, const std::string& data) {
+  HANDLE h = CreateFileW(long_path(path).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+                         FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  DWORD put = 0;
+  bool ok = data.empty() || (WriteFile(h, data.data(), (DWORD)data.size(), &put, nullptr) && put == data.size());
+  CloseHandle(h);
+  return ok;
+}
+
 bool make_dirs(const std::string& path) {
   std::string p = clean_path(path);
   if (p.empty()) return false;

@@ -181,6 +181,24 @@ bool write_file_atomic(const std::string& path, const std::string& data) {
   return ok;
 }
 
+bool append_file(const std::string& path, const std::string& data) {
+  int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+  if (fd < 0) return false;
+  size_t off = 0;
+  bool ok = true;
+  while (off < data.size()) {
+    ssize_t n = write(fd, data.data() + off, data.size() - off);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      ok = false;
+      break;
+    }
+    off += (size_t)n;
+  }
+  close(fd);
+  return ok;
+}
+
 bool make_dirs(const std::string& path) {
   std::string p = clean_path(path);
   if (p.empty()) return false;

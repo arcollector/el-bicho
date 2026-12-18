@@ -73,6 +73,9 @@ struct TagStatus {
   std::string label;          // con qué modelo ("nvidia · deepseek-flash")
   int64_t run_start = 0;      // cuándo empezó la pasada (hora unix)
   double eta_ms = -1;         // cuánto falta, a la velocidad de esta sesión (-1 = todavía no se sabe)
+  // Lo de este tramo solo (desde que se abrió el bicho esta vez); sess_ms = lo que lleva.
+  int sess_calls = 0, sess_in = 0, sess_out = 0;
+  double sess_gen_ms = 0, sess_ms = 0;
   bool busy() const { return phase == Running; }
   int percent() const { return total ? done * 100 / total : 0; }
 };
