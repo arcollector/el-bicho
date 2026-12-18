@@ -66,6 +66,9 @@ struct TagStatus {
   std::string current;       // la banda que se está mirando
   std::string error;         // Failed: sin LLM (lo que falta queda para la próxima)
   std::vector<std::string> log;  // paso a paso (bicho-cli etiquetar -v)
+  // Lo que gastó el LLM en esta pasada (para "38 s · 94 tok/s · 142.810 → 18.450 tokens").
+  int llm_calls = 0, tokens_in = 0, tokens_out = 0;
+  double gen_ms = 0, ms = 0;  // ms: lo que tardó la pasada entera
   bool busy() const { return phase == Running; }
   int percent() const { return total ? done * 100 / total : 0; }
 };

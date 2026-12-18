@@ -3412,6 +3412,15 @@ class App : public WindowHandler {
       tag_busy_ = false;
       tagger_.wait();
       tag_error_ = s.phase == TagStatus::Failed ? s.error : "";
+      // Lo que gastó el LLM, para la línea de abajo de "etiquetar" (como el pie de una respuesta del chat).
+      if (s.llm_calls > 0) {
+        LlmConfig c = tag_llm();
+        Db db;
+        if (db.open(db_path_))
+          db.set_meta("tag_last", model_label(c, ollama_size(c.model)) + "\t" + std::to_string((int64_t)std::time(nullptr)) + "\t" +
+                                      std::to_string((int64_t)s.ms) + "\t" + std::to_string((int64_t)s.gen_ms) + "\t" +
+                                      std::to_string(s.tokens_in) + "\t" + std::to_string(s.tokens_out));
+      }
       // Sin LLM: no se insiste hasta el próximo escaneo (o la próxima vez que se abra).
       if (s.phase == TagStatus::Failed) tag_tried_ = true;
       load_library();  // los géneros y países nuevos
@@ -3448,9 +3457,24 @@ class App : public WindowHandler {
     }
     // Sin nada corriendo: lo que hay en el índice y, si falló la última pasada, por qué.
     int total = 0, tagged = 0;
+    std::string last;
     if (file_info(db_path_).exists) {
       Db db;
-      if (db.open(db_path_)) db.tag_counts(total, tagged);
+      if (db.open(db_path_)) {
+        db.tag_counts(total, tagged);
+        last = db.meta("tag_last");
+      }
+    }
+    // La última pasada con el LLM: "nvidia · deepseek-flash", cuándo, cuánto tardó y los tokens.
+    std::vector<std::string> f = split(last, '\t');
+    v.tag_model.clear();
+    if (f.size() == 6) {
+      v.tag_model = f[0];
+      v.tag_time = std::atoll(f[1].c_str());
+      v.tag_ms = std::atof(f[2].c_str());
+      v.tag_gen_ms = std::atof(f[3].c_str());
+      v.tag_in = std::atoi(f[4].c_str());
+      v.tag_out = std::atoi(f[5].c_str());
     }
     v.band_title = t("scan.bands");
     v.band_progress = total ? (float)tagged / total : 0;

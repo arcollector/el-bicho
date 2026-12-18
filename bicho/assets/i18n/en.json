@@ -233,8 +233,6 @@
     "tagged": "tagged",
     "retag_all": "re-tag everything",
     "retag_question": "delete the {{count}} tags and start over?",
-    "retag_yes": "yes, re-tag",
-    "retag_no": "cancel",
     "files": "files",
     "files_busy": "scanning files",
     "counting": "counting folders… {{n}}",

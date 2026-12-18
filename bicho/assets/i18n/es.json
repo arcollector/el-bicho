@@ -233,8 +233,6 @@
     "tagged": "etiquetado",
     "retag_all": "re-etiquetar todo",
     "retag_question": "¿borrar los {{count}} tags y empezar de cero?",
-    "retag_yes": "sí, re-etiquetar",
-    "retag_no": "cancelar",
     "files": "archivos",
     "files_busy": "escaneando archivos",
     "counting": "contando carpetas… {{n}}",

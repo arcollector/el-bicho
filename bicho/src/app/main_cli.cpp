@@ -1296,6 +1296,12 @@ int render_mock(int argc, char** argv) {
   // En escanear: "⚠ re-etiquetar todo" (con BICHO_RETAG, la pregunta abierta).
   data.scan.retag_tags = 1949;
   data.scan.retag_confirm = std::getenv("BICHO_RETAG") != nullptr;
+  data.scan.tag_model = "nvidia \xC2\xB7 deepseek-flash";  // la última pasada con el LLM
+  data.scan.tag_time = (int64_t)std::time(nullptr) - 5 * 60;
+  data.scan.tag_ms = 38400;
+  data.scan.tag_gen_ms = 196300;
+  data.scan.tag_in = 142810;
+  data.scan.tag_out = 18450;
   if (!data.mic_ok) data.settings_err[SS_VOICE] = t("mic.none");
   if (!data.voice_local_ok) data.voice_engine = 1;
   for (const VoiceModel& m : voice_models()) {

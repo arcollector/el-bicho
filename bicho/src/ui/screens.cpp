@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,8 @@ constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, I
                    ICON_REFRESH = 0xE5D5, ICON_CLOSE = 0xE5CD, ICON_EXPAND_MORE = 0xE5CF, ICON_EXPAND_LESS = 0xE5CE,
                    ICON_MORE_VERT = 0xE5D4, ICON_ARROW_FORWARD = 0xE5C8, ICON_PIN = 0xF10D, ICON_EDIT = 0xF097,
                    ICON_DELETE = 0xE92E, ICON_CHEVRON_LEFT = 0xE5CB, ICON_CHEVRON_RIGHT = 0xE5CC, ICON_MIC = 0xE31D, ICON_MORE_HORIZ = 0xE5D3,
-                   ICON_LIBRARY = 0xE030, ICON_WARNING = 0xE002;
+                   ICON_LIBRARY = 0xE030, ICON_WARNING = 0xE002, ICON_TIMER = 0xE425,
+                   ICON_SPEED = 0xE9E4, ICON_TOLL = 0xE8E0;
 
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
@@ -1448,7 +1450,12 @@ struct Painter : Gui {
     bool nd = !sv.nd_url.empty();  // navidrome solo si está configurado en ajustes
     float h1 = 24 + LG + kRow + (nd ? MD + kRow : 0);
     float h2_fixed = 16 + MD + 4 + MD + 16 + MD + XS;
-    float h3 = bands ? SECTION + 1 + MD + 16 + MD + 4 + MD + kBtnH + SM + 16 : 0;
+    // Bandas: raya, título, barra, contadores, el modelo y "etiquetar", la que se mira, lo que gastó la
+    // última pasada (si hubo) y "re-etiquetar todo" (si hay algo etiquetado).
+    float h3 = bands ? SECTION + 1 + MD + 16 + MD + 4 + MD + 16 + MD + kBtnH + SM + 16 + SM +
+                           (!sv.band_busy && !sv.tag_model.empty() ? 16 + XS + 16 + SM : 0) +
+                           (sv.retag_tags > 0 ? 1 + SM + 16 : 0)
+                     : 0;
     // El registro muestra lo que entra (hasta 8); el bloque no salta mientras se llena.
     int fit = (int)std::floor((m.h - h1 - SECTION - h2_fixed - h3 + XS) / (16 + XS));
     int rows = std::clamp(fit, 1, 8);
@@ -1539,20 +1546,17 @@ struct Painter : Gui {
     y += MD;
     bar(sv.band_progress);
     y += MD;
-    // El botón amarillo (rounded-lg, px-3.5 py-1.5) y, a su izquierda, la pastilla del modelo (como la del chat).
+    // Como en el mock: los contadores; abajo, a la izquierda, la pastilla del modelo (como la del chat) y el
+    // botón amarillo (rounded-lg, px-3.5 py-1.5); y abajo, lo que gastó la última pasada con el LLM.
+    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_counters, w), sv.band_error ? th.error : th.text2);
+    y += 16 + MD;
     bool busy = sv.band_busy || sv.scanning || sv.nd_scanning;
-    std::string go = t("scan.tag");
-    float bw = std::ceil(text_width(ui.body_sm_bold, go)) + 28;
-    Rect btn{(int)(x + w - bw), (int)y, (int)bw, (int)kBtnH};
-    cv.fill_round_rect(btn, 8, th.accent, busy ? 0.4f : st.hover == Z_TAG_GO ? 0.9f : 1.0f);
-    text(ui.body_sm_bold, btn.x + 14.0f, y + (kBtnH - 18) / 2.0f, go, th.on_accent);
-    if (!busy) ui.add_zone(btn, Z_TAG_GO);
     const ModelPicker& mp = d.models;
     bool open = mp.open && mp.for_tag;
     std::string label = sv.tag_label.empty() ? "?" : sv.tag_label;
     float label_w = text_width(ui.mono_sm, label);
     float pill_w = std::ceil(10 + label_w + 6 + 13 + 10);
-    Rect pill{btn.x - SM - (int)pill_w, (int)y + 1, (int)pill_w, 28};
+    Rect pill{(int)x, (int)y + 1, (int)pill_w, 28};
     bool hot = st.hover == Z_TAG_MODEL;
     Color lc = open || hot ? th.text : th.text2;
     cv.stroke_round_rect(pill, 8, open ? th.accent : th.line);
@@ -1560,43 +1564,57 @@ struct Painter : Gui {
     text(ui.mono_sm, pill.x + 10.0f, ly, label, open ? th.accent : lc);
     icon(open ? ICON_EXPAND_LESS : ICON_EXPAND_MORE, ui.icon_12, pill.x + 10 + label_w + 6, ly + 2, open ? th.accent : lc);
     ui.add_zone(pill, Z_TAG_MODEL);
-    text(ui.mono_sm, x, y + (kBtnH - 16) / 2.0f, ellipsize(ui.mono_sm, sv.band_counters, pill.x - MD - x),
-         sv.band_error ? th.error : th.text2);
+    std::string go = t("scan.tag");
+    float bw = std::ceil(text_width(ui.body_sm_bold, go)) + 28;
+    Rect btn{pill.right() + SM, (int)y, (int)bw, (int)kBtnH};
+    cv.fill_round_rect(btn, 8, th.accent, busy ? 0.4f : st.hover == Z_TAG_GO ? 0.9f : 1.0f);
+    text(ui.body_sm_bold, btn.x + 14.0f, y + (kBtnH - 18) / 2.0f, go, th.on_accent);
+    if (!busy) ui.add_zone(btn, Z_TAG_GO);
     y += kBtnH + SM;
-    text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_current, w), sv.band_error ? th.error : th.text);
-    // Aparte, abajo de una raya: "⚠ re-etiquetar todo". El clic pregunta "¿borrar los 1.897 tags y empezar
-    // de cero?" con [sí, re-etiquetar] [cancelar]; sí borra lo que decidió el LLM y queda esperando "etiquetar".
+    // La banda que se está mirando, o por qué falló.
+    if (!sv.band_current.empty()) {
+      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.band_current, w), sv.band_error ? th.error : th.text);
+      y += 16 + SM;
+    }
+    // "nvidia · deepseek-flash · hace 5 minutos" y "⏱ 38 s en responder  ⚡ 94 tok/s  ◎ 142.810 → 18.450 tokens".
+    if (!sv.band_busy && !sv.tag_model.empty()) {
+      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.tag_model + " \xC2\xB7 " + time_ago(sv.tag_time, (int64_t)std::time(nullptr)), w),
+           th.text2);
+      y += 16 + XS;
+      std::vector<std::pair<uint32_t, std::string>> stats;
+      std::string took = answer_time(sv.tag_ms), rate = tok_rate(sv.tag_out, sv.tag_gen_ms);
+      if (!took.empty()) stats.push_back({ICON_TIMER, took});
+      if (!rate.empty()) stats.push_back({ICON_SPEED, rate});
+      if (sv.tag_in || sv.tag_out) stats.push_back({ICON_TOLL, tok_count(sv.tag_in, sv.tag_out)});
+      float sx = x;
+      for (size_t s = 0; s < stats.size(); ++s) {
+        icon(stats[s].first, ui.icon_12, sx, y + 2, th.text2);
+        sx += 12 + XS;
+        sx += text(ui.mono_sm, sx, y, stats[s].second, th.text2) + MD;
+      }
+      y += 16 + SM;
+    }
+    // Aparte, abajo de una raya: "⚠ re-etiquetar todo". El clic pregunta, como al borrar un chat,
+    // "⚠ ¿borrar los 1.949 tags y empezar de cero? sí no"; sí borra lo que decidió el LLM y queda
+    // esperando "etiquetar".
     if (!sv.band_busy && !busy && sv.retag_tags > 0) {
-      y += 16 + MD;
       hline((int)x, (int)y, (int)w, th.line);
       y += 1 + SM;
-      const Color kErrBg = 0x930009, kErrFg = 0xFFDAD5;  // error-container / on-error-container del mock
+      icon(ICON_WARNING, ui.icon_12, x, y + 2, th.error);  // como el ícono de "en tu colección:"
+      float tx = x + 12 + XS;
       if (!sv.retag_confirm) {
         bool hot_r = st.hover == Z_TAG_AGAIN;
-        std::string lbl = t("scan.retag_all");
-        float lw = 13 + 6 + std::ceil(text_width(ui.mono_sm, lbl));
-        icon(ICON_WARNING, ui.icon_12, x, y + 2, th.error);
-        text(ui.mono_sm, x + 13 + 6, y + 4, lbl, hot_r ? th.error : th.text2);
-        ui.add_zone(Rect{(int)x - 2, (int)y, (int)lw + 4, 24}, Z_TAG_AGAIN);
+        float lw = text(ui.mono_sm, tx, y, t("scan.retag_all"), hot_r ? th.error : th.text2);
+        ui.add_zone(Rect{(int)x - 2, (int)y - 2, (int)(tx + lw - x) + 4, 20}, Z_TAG_AGAIN);
       } else {
-        // Los dos botones a la derecha (py-1: 24 de alto), la pregunta a la izquierda en rojo.
-        std::string yes = t("scan.retag_yes"), no = t("scan.retag_no");
-        float no_w = std::ceil(text_width(ui.mono_sm, no)) + 16, yes_w = std::ceil(text_width(ui.mono_sm, yes)) + 20;
-        Rect rno{(int)(x + w - no_w), (int)y, (int)no_w, 24};
-        Rect ryes{rno.x - 8 - (int)yes_w, (int)y, (int)yes_w, 24};
-        bool hot_y = st.hover == Z_TAG_AGAIN_YES, hot_n = st.hover == Z_TAG_AGAIN_NO;
-        cv.fill_round_rect(ryes, 8, kErrBg, hot_y ? 0.9f : 1.0f);
-        cv.stroke_round_rect(ryes, 8, th.error, 1.0f, 0.4f);
-        text(ui.mono_sm, ryes.x + 10.0f, y + 4, yes, kErrFg);
-        text(ui.mono_sm, rno.x + 8.0f, y + 4, no, hot_n ? th.text : th.text2);
-        ui.add_zone(ryes, Z_TAG_AGAIN_YES);
-        ui.add_zone(rno, Z_TAG_AGAIN_NO);
-        icon(ICON_WARNING, ui.icon_12, x, y + 6, th.error);
         std::string q = t("scan.retag_question", {{"count", num((int64_t)sv.retag_tags)}});
-        text(ui.mono_sm, x + 13 + 6, y + 4, ellipsize(ui.mono_sm, q, ryes.x - SM - (x + 13 + 6)), th.error);
+        tx += text(ui.mono_sm, tx, y, q, th.text) + MD;
+        // "no / sí", igual que en ajustes (Z_TAG_AGAIN_NO y, a continuación, Z_TAG_AGAIN_YES).
+        Gui::modes(ui.mono_sm, tx, std::round(baseline_for(ui.mono_sm, y)), {t("common.no"), t("common.yes")}, -1, false, Z_TAG_AGAIN_NO);
       }
     }
-    if (open) model_menu((float)pill.right(), (float)pill.y, (float)(d.title_h + MD));
+    // El menú abre hacia la izquierda de su borde derecho: con la pastilla a la izquierda, que empiece en x.
+    if (open) model_menu(std::max((float)pill.right(), x + 288), (float)pill.y, (float)(d.title_h + MD));
   }
 
   // "✓ escaneado ⟳" alineado a la derecha en (right, top). Devuelve el ancho (0 si no hay nada).

@@ -1,6 +1,7 @@
 #include "llm/tagger.h"
 
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <set>
 #include <tuple>
@@ -267,8 +268,17 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
     st.log.push_back(s);
     if (st.log.size() > 400) st.log.erase(st.log.begin());
   };
+  const auto t0 = std::chrono::steady_clock::now();
   auto report = [&] {
+    st.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (progress) progress(st);
+  };
+  auto count = [&](const LlmReply& r) {
+    if (!r.ok) return;
+    ++st.llm_calls;
+    st.tokens_in += r.tokens_in;
+    st.tokens_out += r.tokens_out;
+    st.gen_ms += r.gen_ms;
   };
   Db db;
   std::string err;
@@ -356,6 +366,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
         lo.temperature = 0.1f;
         LlmConfig cfg = o.llm;
         LlmReply r = llm_chat(cfg, msgs, lo, cancel);
+        count(r);
         if (r.cancelled) return true;
         if (!r.ok && r.empty) {
           if (b - a > 1) {
@@ -421,6 +432,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
       lo.temperature = 0.1f;
       LlmConfig cfg = o.llm;
       LlmReply r = llm_chat(cfg, msgs, lo, cancel);
+      count(r);
       if (r.cancelled) break;
       if (!r.ok) {
         log(::t("tag.no_answer", {{"error", r.error}}));
