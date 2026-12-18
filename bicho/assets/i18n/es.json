@@ -136,7 +136,7 @@
     "small": "modelo chico ({{size}}): puede contestar cualquier cosa"
   },
   "side": {
-    "now": "sonando",
+    "now": "listas del chat",
     "chats": "chats"
   },
   "list": {

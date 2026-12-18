@@ -27,6 +27,7 @@ constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, I
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
 constexpr int kMainMax = 672, kChatRow = 30;
+constexpr int kColGap = 12;  // entre las dos tarjetas de la columna (lo que suena y las pestañas)
 
 // `b` con esa opacidad sobre `a`, ya mezclado (las cajas translúcidas del mock).
 Color over(Color a, Color b, float k) {
@@ -83,12 +84,18 @@ struct Painter : Gui {
 
   static int now_card_h(bool small) { return 2 * (1 + (small ? 12 : MD)) + 64 + 2 * (small ? 10 : MD) + 24 + (small ? 28 : 32); }
 
+  // El alto de la tarjeta de arriba de la columna (lo que suena, sola).
+  int now_split() const { return now_card_h(compact()); }
+
   // Lo que suena (rounded-2xl p-md): la tapa, el formato, el tema y la banda; el avance; los botones y el volumen.
-  void now_card(const Rect& r, bool small) {
+  // framed: con su fondo y borde; sin, va sobre la tarjeta de la columna (el fondo ya está).
+  void now_card(const Rect& r, bool small, bool framed = true) {
     const NowView& now = d.now;
     bool idle = now.title.empty();
-    cv.fill_round_rect(r, 16, card_bg());
-    cv.stroke_round_rect(r, 16, th.line, 1.0f, 0.5f);
+    if (framed) {
+      cv.fill_round_rect(r, 16, card_bg());
+      cv.stroke_round_rect(r, 16, th.line, 1.0f, 0.5f);
+    }
     const int pad = 1 + (small ? 12 : MD), gap = small ? 10 : MD;
     constexpr int kCover = 64;
     int x = r.x + pad, w = r.w - 2 * pad, y = r.y + pad;
@@ -978,10 +985,14 @@ struct Painter : Gui {
     cv.fill_rect(Rect{track.x, by, track.w, bh}, th.line);
   }
 
-  // La columna: dos pestañas ("sonando", con la lista, y los chats) y, abajo, escanear y ajustes.
+  // La columna, en dos tarjetas: arriba lo que suena (siempre a la vista) y abajo dos pestañas ("chats" y las
+  // listas del chat) y, al fondo, escanear y ajustes.
   void sidebar() {
-    const Rect c = column();
+    const Rect col = column();
     const bool small = compact();
+    const int split = now_split();
+    now_card(Rect{col.x, col.y, col.w, split}, small, false);
+    const Rect c{col.x, col.y + split + kColGap, col.w, col.h - split - kColGap};
     const int pad = small ? 10 : MD, x = c.x + 1 + MD, w = c.w - 2 * (1 + MD);
     int y = c.y + 1 + pad;
 
@@ -991,12 +1002,14 @@ struct Painter : Gui {
     cv.stroke_round_rect(tabs, 12, th.line, 1.0f, 0.5f);
     int tw = (w - 2 * 5 - XS) / 2;
     for (int i = 0; i < 2; ++i) {
+      // A la izquierda "chats" (side_tab 1), a la derecha las listas del chat (side_tab 0).
       Rect b{i ? tabs.right() - 5 - tw : tabs.x + 5, tabs.y + 5, tw, 28};
-      int z = i ? Z_TAB_CHATS : Z_TAB_NOW;
-      bool on = d.side_tab == i;
+      int z = i ? Z_TAB_NOW : Z_TAB_CHATS;
+      bool on = d.side_tab == (i ? 0 : 1);
       if (on) cv.fill_round_rect(b, 8, th.accent);
-      std::string label = t(i ? "side.chats" : "side.now");
+      std::string label = t(i ? "side.now" : "side.chats");
       const TextStyle& s = on ? ui.mono_sm_bold : ui.mono_sm;
+      label = ellipsize(s, label, b.w - 2.0f * SM);  // en una columna angosta no entra entera
       text(s, std::round(b.x + (b.w - text_width(s, label)) / 2), b.y + 6.0f, label, on ? th.on_accent : st.hover == z ? th.text : th.text2);
       ui.add_zone(b, z);
     }
@@ -1029,9 +1042,6 @@ struct Painter : Gui {
     }
 
     if (d.side_tab == 0) {
-      Rect card{x, y, w, now_card_h(small)};
-      now_card(card, small);
-      y = card.bottom() + (small ? 12 : LG);
       playlist(Rect{x, y, w, bottom - pad - y});
     } else {
       chats_tab(x, y, w, bottom - pad);
@@ -1117,6 +1127,20 @@ struct Painter : Gui {
       }
       ui.add_zone(b, z);
     }
+  }
+
+  // En la barra de título propia, a la izquierda: el chat abierto (con el alfiler si está fijado).
+  void title_chat() {
+    if (!d.title_h || st.screen != Screen::Chat || st.active_chat < 0 || st.active_chat >= (int)d.chats.size()) return;
+    const ChatData& c = d.chats[st.active_chat];
+    float x = (float)main_left() + MD, y = (d.title_h - 16) / 2.0f;
+    float room = std::min(280.0f, cv.width() - 3 * 42.0f - MD - x);
+    if (c.pinned) {
+      icon(ICON_PIN, ui.icon_14, x, (d.title_h - 14) / 2.0f, th.accent);
+      x += 14 + 6;
+      room -= 14 + 6;
+    }
+    if (room > 24) text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, c.title, room), th.text2);
   }
 
   // Caja del contenido principal: max-w-2xl centrada, px-8 py-8.
@@ -1965,15 +1989,24 @@ struct Painter : Gui {
 void Ui::draw_marquee(Canvas& cv, const UiState& s, AppData& data) {
   if (marquee_.w <= 0) return;
   Painter p{{cv, theme(s), zones_, s.hover}, *this, s, data};
-  cv.fill_rect(marquee_, p.card_bg());
+  // Lo de atrás, tal cual el fondo (la tarjeta de la columna, con su grano).
+  Rect m = marquee_;
+  if (back_.width() == cv.width() && back_.height() == cv.height()) {
+    for (int y = std::max(0, m.y); y < std::min(cv.height(), m.bottom()); ++y)
+      std::copy_n(back_.pixels() + (size_t)y * cv.width() + std::max(0, m.x), std::max(0, std::min(cv.width(), m.right()) - std::max(0, m.x)),
+                  cv.pixels() + (size_t)y * cv.width() + std::max(0, m.x));
+  } else {
+    cv.fill_rect(m, theme(s).sidebar);
+  }
   p.now_title(marquee_);
 }
 
-void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col) {
+void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col, int split) {
   const int W = cv.width(), H = cv.height();
   if (back_.width() != W || back_.height() != H || col.x != back_col_.x || col.y != back_col_.y || col.w != back_col_.w ||
-      col.h != back_col_.h) {
+      col.h != back_col_.h || split != back_split_) {
     back_col_ = col;
+    back_split_ = split;
     // El grano: un mosaico fijo de -1, 0 y 1, que además disimula los escalones del degradado.
     constexpr int T = 128;
     static int8_t grain[T * T];
@@ -2017,16 +2050,26 @@ void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col) {
       std::copy_n(back_.pixels(), (size_t)W * H, cv.pixels());
       return;
     }
-    back_.fill_round_rect(col, 16, th.sidebar);
-    for (int y = col.y + 8; y < col.bottom() - 8; ++y) {
-      uint32_t* row = back_.pixels() + (size_t)y * W;
-      const int8_t* g = grain + (y % T) * T;
-      for (int x = col.x + 8; x < col.right() - 8 && x < W; ++x) {
-        int n = g[x % T];
-        row[x] = put((int)color_r(th.sidebar) + n) << 16 | put((int)color_g(th.sidebar) + n) << 8 | put((int)color_b(th.sidebar) + n);
-      }
+    // split > 0: dos tarjetas, la de arriba (lo que suena) de ese alto y, a kColGap, la de abajo.
+    std::vector<Rect> cards;
+    if (split > 0) {
+      cards.push_back(Rect{col.x, col.y, col.w, split});
+      cards.push_back(Rect{col.x, col.y + split + kColGap, col.w, col.h - split - kColGap});
+    } else {
+      cards.push_back(col);
     }
-    back_.stroke_round_rect(col, 16, th.line, 1.0f, 0.5f);
+    for (const Rect& r : cards) {
+      back_.fill_round_rect(r, 16, th.sidebar);
+      for (int y = r.y + 8; y < r.bottom() - 8; ++y) {
+        uint32_t* row = back_.pixels() + (size_t)y * W;
+        const int8_t* g = grain + (y % T) * T;
+        for (int x = r.x + 8; x < r.right() - 8 && x < W; ++x) {
+          int n = g[x % T];
+          row[x] = put((int)color_r(th.sidebar) + n) << 16 | put((int)color_g(th.sidebar) + n) << 8 | put((int)color_b(th.sidebar) + n);
+        }
+      }
+      back_.stroke_round_rect(r, 16, th.line, 1.0f, 0.5f);
+    }
   }
   std::copy_n(back_.pixels(), (size_t)W * H, cv.pixels());
 }
@@ -2048,7 +2091,7 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   marquee_ = Rect{};
   Painter p{{cv, th, zones_, s.hover}, *this, s, data};
   const bool alone = s.screen == Screen::License || s.screen == Screen::Restore;  // sin la columna ni nada más
-  backdrop(cv, th, alone ? Rect{} : p.column());
+  backdrop(cv, th, alone ? Rect{} : p.column(), alone ? 0 : p.now_split());
   p.watermark(alone ? 0 : p.main_left());
   if (alone) {
     if (s.screen == Screen::Restore) p.restore();
@@ -2063,6 +2106,7 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
     case Screen::Settings: p.settings(); break;
     case Screen::License: case Screen::Restore: break;
   }
+  p.title_chat();
   if (data.band.open) p.band_panel();
   else if (data.album.open) p.album_panel();
   p.window_buttons();

@@ -405,9 +405,10 @@ class Ui {
 
  private:
   // El fondo de la ventana (el degradado de abajo y la columna, con su grano): se arma una vez por tamaño.
-  void backdrop(Canvas& cv, const Theme& th, const Rect& column);
+  void backdrop(Canvas& cv, const Theme& th, const Rect& column, int split = 0);
   Canvas back_;
   Rect back_col_;  // la columna con la que se armó (sin columna: la pantalla del serial)
+  int back_split_ = 0;  // el alto de la tarjeta de arriba (lo que suena); 0 = una sola
 };
 
 // Datos de muestra: el chat del mock, uno con formato y links, y uno con 300 mensajes.

@@ -136,7 +136,7 @@
     "small": "small model ({{size}}): may answer anything"
   },
   "side": {
-    "now": "playing",
+    "now": "chat playlists",
     "chats": "chats"
   },
   "list": {

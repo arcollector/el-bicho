@@ -1109,7 +1109,8 @@ int selftest() {
     expect(lv && nav && lv->r.h >= 46 && lv->r.bottom() < nav->r.y, "side column: the list fits");
     d.side_tab = 1;
     ui.draw(scv, sst, d);
-    expect(ui.zone(Z_NEW_CHAT) && ui.zone(Z_CHAT_ROW) && ui.zone(Z_SCAN) && !ui.zone(Z_PLAY) && !ui.zone(Z_PAUSE), "side column: chats");
+    expect(ui.zone(Z_NEW_CHAT) && ui.zone(Z_CHAT_ROW) && ui.zone(Z_SCAN) && (ui.zone(Z_PLAY) || ui.zone(Z_PAUSE)) && !ui.zone(Z_LIST_VIEW),
+           "side column: chats (and what plays, above, always)");
     d.side_tab = 0;
   }
   // La barra de título propia: los botones contra el borde, y nada del chat debajo de ellos.
