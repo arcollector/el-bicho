@@ -1,4 +1,4 @@
-# El Bicho Musical: brainstorming
+# BiCHO: brainstorming
 
 > Un LLM (local o externo) que conoce **tu** colección de música, te entiende cuando le hablás como a un amigo y le pasa lo elegido a Winamp.
 >
