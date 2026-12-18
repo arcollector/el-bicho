@@ -231,6 +231,8 @@
     "scanned": "scanned",
     "tag": "Do tagging",
     "tagged": "tagged",
+    "retag_all": "re-tag everything",
+    "retag_sure": "sure? everything is redone (click again)",
     "files": "files",
     "files_busy": "scanning files",
     "counting": "counting folders… {{n}}",

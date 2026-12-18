@@ -161,6 +161,9 @@ class Db {
   void tag_counts(int& total, int& tagged);
   // Mismo artista escrito distinto. Los artistas con temas; las decisiones ya tomadas (a, b, same);
   // guardar una (same: `main` es el nombre que queda; si no, el orden no importa).
+  // "re-etiquetar todo": borra lo que decidió el LLM (géneros, país, notas, nombres juntados); lo
+  // corregido a mano queda.
+  bool reset_llm_tags();
   std::vector<SameArtistRow> artists_for_same();
   std::vector<std::tuple<std::string, std::string, bool>> same_decisions();
   bool save_same(const std::string& main_norm, const std::string& other_norm, bool same);

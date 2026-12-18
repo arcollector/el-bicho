@@ -1533,6 +1533,12 @@ struct Painter : Gui {
       header(sv.band_title, sv.band_percent);
     } else {
       float done_w = action(ui.mono_sm, ui.icon_12, x + w, y, t("scan.tagged"), ICON_CHECK, 0, 0);
+      // A su izquierda, "re-etiquetar todo ⟳" (con el modelo de la pastilla). El primer clic pregunta.
+      if (!(sv.scanning || sv.nd_scanning)) {
+        done_w += MD;
+        done_w += action(ui.mono_sm, ui.icon_12, x + w - done_w, y, t(sv.retag_confirm ? "scan.retag_sure" : "scan.retag_all"), 0,
+                         ICON_REFRESH, Z_TAG_AGAIN, sv.retag_confirm ? &th.error : nullptr);
+      }
       text(ui.mono_sm_bold, x, y, ellipsize(ui.mono_sm_bold, sv.band_title, w - done_w - MD), th.text);
       y += 16;
     }

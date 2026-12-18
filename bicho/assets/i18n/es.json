@@ -231,6 +231,8 @@
     "scanned": "escaneado",
     "tag": "etiquetar",
     "tagged": "etiquetado",
+    "retag_all": "re-etiquetar todo",
+    "retag_sure": "¿seguro? se rehace todo (clic de nuevo)",
     "files": "archivos",
     "files_busy": "escaneando archivos",
     "counting": "contando carpetas… {{n}}",

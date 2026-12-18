@@ -1005,6 +1005,7 @@ class App : public WindowHandler {
   }
 
   void click(int z) {
+    if (z != Z_TAG_AGAIN) data_.scan.retag_confirm = false;  // "¿seguro?" solo hasta el próximo clic
     if (z == Z_SERIAL_GO) {
       activate_serial();
       return;
@@ -1107,6 +1108,24 @@ class App : public WindowHandler {
     } else if (z == Z_ND_SCAN) {
       remote_error_.clear();
       start_remote_sync(false);
+    } else if (z == Z_TAG_AGAIN) {
+      // Re-etiquetar todo con el modelo elegido: lo que decidió el LLM (géneros, países, notas y nombres
+      // juntados) se borra y se hace de nuevo. Lo corregido a mano queda. Primer clic: "¿seguro?".
+      if (!data_.scan.retag_confirm) {
+        data_.scan.retag_confirm = true;
+      } else if (!tagger_.busy() && !scanner_.busy()) {
+        data_.scan.retag_confirm = false;
+        Db db;
+        if (db.open(db_path_) && db.reset_llm_tags()) {
+          db.close();
+          tag_tried_ = false;
+          tag_error_.clear();
+          load_library();
+          maybe_tag();
+        }
+      }
+      band_view();
+      window_invalidate();
     } else if (z == Z_TAG_GO) {
       // Etiquetar ya, aunque la última pasada haya fallado.
       tag_tried_ = false;

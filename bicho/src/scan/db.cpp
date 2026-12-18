@@ -732,3 +732,9 @@ bool Db::save_same(const std::string& main_norm, const std::string& other_norm, 
   q.i64(3, same ? 1 : 0);
   return q.run();
 }
+
+bool Db::reset_llm_tags() {
+  return exec("UPDATE artists SET genres = NULL, country = NULL, notes = NULL, tagged_at = NULL, tag_v = NULL "
+              "WHERE locked = 0") &&
+         exec("DELETE FROM artist_same");
+}
