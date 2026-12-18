@@ -310,6 +310,7 @@ struct AppData {
   int mic_button = 0;   // el botón del mouse para hablar: 0 ninguno, 1 atrás, 2 adelante, 3 ruedita
   int voice_engine = 0;  // 0: whisper en esta máquina, 1: Google (Gemini)
   bool voice_google_ok = true;
+  bool voice_local_ok = true;  // false: Windows de 32 bits, sin whisper (ni la elección ni los modelos)
   int untagged_bands = 0;  // bandas sin etiquetar: un chat vacío avisa que etiquetadas contesta mejor  // hay api key de google (si no, "google" va grisado)
   int mic_send = 0;     // 1: lo dicho con ese botón se manda solo
   int mic_hold = 0;     // 1: el micrófono del chat graba mientras está apretado; 0: un clic graba, otro corta

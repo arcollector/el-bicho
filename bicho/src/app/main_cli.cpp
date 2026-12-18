@@ -1242,8 +1242,12 @@ int render_mock(int argc, char** argv) {
   data.buy = true;
   for (size_t i = 0; i < i18n_languages().size(); ++i)
     if (i18n_languages()[i].code == i18n_lang()) data.language = (int)i;
-  // Voz a texto: small bajado y en uso, medium bajando.
+  // Voz a texto: small bajado y en uso, medium bajando. BICHO_NO_WHISPER: como en Windows de 32 bits
+  // (la voz solo por Google: ni "whisper / google" ni los modelos).
+  data.voice_local_ok = !std::getenv("BICHO_NO_WHISPER");
+  if (!data.voice_local_ok) data.voice_engine = 1;
   for (const VoiceModel& m : voice_models()) {
+    if (!data.voice_local_ok) break;
     AppData::VoiceRow r;
     r.name = m.id;
     r.size = m.mb < 1000 ? num(m.mb) + " MB" : num1(m.mb / 1000.0) + " GB";

@@ -66,9 +66,17 @@ bool voice_model_ready(const std::string& data_dir, const VoiceModel& m) {
   return fi.exists && !fi.is_dir && fi.size > 0;
 }
 
+bool voice_local_possible() {
+#ifdef _WIN32
+  return windows_is_64bit();
+#else
+  return true;
+#endif
+}
+
 std::string voice_helper(std::string* why) {
 #ifdef _WIN32
-  if (!windows_is_64bit()) {
+  if (!voice_local_possible()) {
     if (why) *why = t("voice.needs_64");
     return "";
   }

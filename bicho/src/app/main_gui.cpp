@@ -3395,16 +3395,18 @@ class App : public WindowHandler {
     data_.mic_button = cfg_.voice_button == "back" ? 1 : cfg_.voice_button == "forward" ? 2 : cfg_.voice_button == "middle" ? 3 : 0;
     data_.mic_send = cfg_.voice_send ? 1 : 0;
     // Sin api key de google no se puede elegir google; si estaba elegido, vuelve a whisper.
+    // Sin whisper (Windows de 32 bits) va siempre por Google: ni la elección ni los modelos.
+    data_.voice_local_ok = voice_local_possible();
     data_.voice_google_ok = !cfg_.google_key.empty();
-    if (!data_.voice_google_ok && cfg_.voice_engine == "google") {
+    if (data_.voice_local_ok && !data_.voice_google_ok && cfg_.voice_engine == "google") {
       cfg_.voice_engine = "local";
       cfg_.save();
     }
-    data_.voice_engine = cfg_.voice_engine == "google" ? 1 : 0;
+    data_.voice_engine = voice_google() ? 1 : 0;
     data_.mic_hold = cfg_.voice_hold ? 1 : 0;
     data_.voice.clear();
     const std::vector<VoiceModel>& ms = voice_models();
-    for (size_t i = 0; i < ms.size(); ++i) {
+    for (size_t i = 0; i < ms.size() && data_.voice_local_ok; ++i) {
       const VoiceModel& m = ms[i];
       AppData::VoiceRow r;
       r.name = m.id;
@@ -3421,9 +3423,12 @@ class App : public WindowHandler {
       data_.voice.push_back(r);
     }
     std::string why;
-    if (voice_helper(&why).empty()) data_.settings_err[SS_VOICE] = why;
+    if (data_.voice_local_ok && voice_helper(&why).empty()) data_.settings_err[SS_VOICE] = why;
     else data_.settings_err[SS_VOICE] = voice_err_;
   }
+
+  // La voz va por Google: elegido en ajustes, o porque whisper no puede correr acá (Windows de 32 bits).
+  bool voice_google() const { return cfg_.voice_engine == "google" || !voice_local_possible(); }
 
   void voice_click(int z) {
     int i = (z - Z_VOICE) / VOICE_ACTIONS, a = (z - Z_VOICE) % VOICE_ACTIONS;
@@ -3544,7 +3549,7 @@ class App : public WindowHandler {
       stt_.reset(new SttJob);
       SttJob* j = stt_.get();
       j->pcm.swap(pcm);
-      j->google = cfg_.voice_engine == "google";
+      j->google = voice_google();
       if (j->google) {
         j->key = cfg_.google_key;
         j->model = voice_google_model(cfg_.google_models);
@@ -3596,7 +3601,7 @@ class App : public WindowHandler {
     // Sin modelo (o sin bicho-whisper): a ajustes, a la sección de voz.
     const VoiceModel* m = voice_model(cfg_.voice_model);
     std::string why;
-    bool google = cfg_.voice_engine == "google";
+    bool google = voice_google();
     if (google && cfg_.google_key.empty()) why = t("voice.need_google_key");
     if (demo_ || (google ? cfg_.google_key.empty() : !m || !voice_model_ready(data_folder(), *m) || voice_helper(&why).empty())) {
       voice_err_ = why.empty() ? t("voice.pick_model") : why;

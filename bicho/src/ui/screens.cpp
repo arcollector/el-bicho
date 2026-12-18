@@ -1760,16 +1760,18 @@ struct Painter : Gui {
       modes(x + w, bl, opts, active, true, group, off);
       y += 16;
     };
-    // Google, grisado si no hay api key de google (y abajo, qué falta).
-    option(t("settings.voice_engine"), {t("settings.voice_local"), t("settings.voice_google")}, d.voice_engine,
-           MG_VOICE_ENGINE, d.voice_google_ok ? 0 : 2);
+    // Google, grisado si no hay api key de google (y abajo, qué falta). Sin whisper (Windows de 32 bits)
+    // no hay nada que elegir: va por Google y solo queda el aviso si falta la clave.
+    if (d.voice_local_ok)
+      option(t("settings.voice_engine"), {t("settings.voice_local"), t("settings.voice_google")}, d.voice_engine,
+             MG_VOICE_ENGINE, d.voice_google_ok ? 0 : 2);
     if (!d.voice_google_ok) {
-      y += XS;
+      if (d.voice_local_ok) y += XS;
       std::string s = t("settings.voice_google_key");
       text(ui.mono_sm, x + w - text_width(ui.mono_sm, s), y, s, th.text2);
       y += 16;
     }
-    y += SM;
+    if (d.voice_local_ok || !d.voice_google_ok) y += SM;  // si no quedó nada arriba, no hace falta el espacio
     option(t("settings.mic_hold"), {t("settings.mic_hold_click"), t("settings.mic_hold_hold")}, d.mic_hold, MG_MIC_HOLD);
     y += SM;
     option(t("settings.mic_button"),

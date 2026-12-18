@@ -23,6 +23,10 @@ bool voice_model_ready(const std::string& data_dir, const VoiceModel& m);
 // está o si no puede correr (Windows de 32 bits: bicho-whisper es de 64); `why` dice cuál.
 std::string voice_helper(std::string* why = nullptr);
 
+// Si en esta máquina puede correr whisper (no en Windows de 32 bits): si no, la voz va solo por Google
+// y en ajustes no aparecen ni "whisper / google" ni los modelos.
+bool voice_local_possible();
+
 // Baja el modelo (a <archivo>.part y lo renombra al terminar). `done` y `total` van mostrando el avance.
 bool voice_download(const std::string& data_dir, const VoiceModel& m, std::atomic<int64_t>* done,
                     std::atomic<int64_t>* total, const std::atomic<bool>* cancel, std::string* err);
