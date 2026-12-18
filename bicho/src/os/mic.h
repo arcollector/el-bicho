@@ -24,5 +24,9 @@ class Mic {
   Impl* p_;
 };
 
+// Si hay dónde grabar, sin abrir nada (barato: se pregunta cada unos segundos, por si enchufan uno).
+// Sin micrófono no se muestran sus botones ni se engancha el botón del mouse para hablar.
+bool mic_present();
+
 // El audio como .wav (PCM de 16 bits, mono), para bicho-whisper.
 std::string wav_bytes(const std::vector<int16_t>& pcm, int rate = 16000);

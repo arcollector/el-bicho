@@ -7,6 +7,7 @@
 #include <cstdlib>
 
 #include "core/i18n.h"
+#include "os/fs.h"
 #include "os/mic.h"
 #include "os/thread.h"
 
@@ -68,6 +69,19 @@ Mic::~Mic() {
 
 bool Mic::recording() const { return p_->pcm != nullptr; }
 float Mic::level() const { return p_->level / 1000.0f; }
+
+// Una entrada de ALSA (/dev/snd/pcmC0D0c: la "c" es de captura) o, si no, PulseAudio / PipeWire andando:
+// por ellos puede haber un micrófono Bluetooth que ALSA no muestra, así que ahí se supone que hay.
+bool mic_present() {
+  std::vector<DirEntry> snd;
+  if (list_dir("/dev/snd", snd))
+    for (const DirEntry& e : snd)
+      if (e.name.compare(0, 4, "pcmC") == 0 && !e.name.empty() && e.name.back() == 'c') return true;
+  const char* run = std::getenv("XDG_RUNTIME_DIR");
+  if (!run || !*run) return false;
+  std::string r = run;
+  return file_info(r + "/pulse/native").exists || file_info(r + "/pipewire-0").exists;
+}
 
 bool Mic::start(std::string* err) {
   if (p_->pcm) return true;

@@ -90,6 +90,11 @@ Mic::~Mic() {
 bool Mic::recording() const { return p_->h != nullptr; }
 float Mic::level() const { return p_->level / 1000.0f; }
 
+bool mic_present() {
+  const WinMM& w = winmm();
+  return w.ok && w.num() > 0;
+}
+
 bool Mic::start(std::string* err) {
   if (p_->h) return true;
   const WinMM& w = winmm();

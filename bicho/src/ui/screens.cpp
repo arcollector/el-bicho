@@ -293,11 +293,14 @@ struct Painter : Gui {
     Rect bb = box(r - kBtn, Z_WIDGET_OPEN, false);
     const Image& face = ui.avatar;
     if (!face.empty()) cv.draw_image(face, bb.x + (kBtn - face.w) / 2, bb.y + (kBtn - face.h) / 2, face.w / 2);
-    r -= kBtn + XS;
-    Rect mb = box(r - kBtn, Z_MIC, rec);
-    icon_centered(ICON_MIC, ui.icon_15_semibold, mb, rec ? th.on_accent : st.hover == Z_MIC ? th.accent : th.text2,
-                  stt ? 0.4f : 1.0f);
     r -= kBtn;
+    if (d.mic_ok) {  // sin micrófono, no va
+      r -= XS;
+      Rect mb = box(r - kBtn, Z_MIC, rec);
+      icon_centered(ICON_MIC, ui.icon_15_semibold, mb, rec ? th.on_accent : st.hover == Z_MIC ? th.accent : th.text2,
+                    stt ? 0.4f : 1.0f);
+      r -= kBtn;
+    }
 
     // Anterior, play / pausa, siguiente, con una raya antes del micrófono (mx-1). Grabando, no van.
     if (!rec && !busy) {
@@ -494,11 +497,14 @@ struct Painter : Gui {
     Rect bb = box(b - kBtn, Z_WIDGET_OPEN, false);
     const Image& face = ui.avatar;
     if (!face.empty()) cv.draw_image(face, bb.x + (kBtn - face.w) / 2, bb.y + (kBtn - face.h) / 2, face.w / 2);
-    b -= kBtn + XS;
-    Rect mb = box(b - kBtn, Z_MIC, rec);
-    icon_centered(ICON_MIC, ui.icon_15_semibold, mb, rec ? th.on_accent : st.hover == Z_MIC ? th.accent : th.text2,
-                  stt ? 0.4f : 1.0f);
     b -= kBtn;
+    if (d.mic_ok) {  // sin micrófono, no va
+      b -= XS;
+      Rect mb = box(b - kBtn, Z_MIC, rec);
+      icon_centered(ICON_MIC, ui.icon_15_semibold, mb, rec ? th.on_accent : st.hover == Z_MIC ? th.accent : th.text2,
+                    stt ? 0.4f : 1.0f);
+      b -= kBtn;
+    }
 
     // Arriba del micrófono, de abajo hacia arriba: la raya, el volumen (abajo = más fuerte: es la acostada girada), el parlante
     // y siguiente / play-pausa / anterior.
@@ -1195,8 +1201,9 @@ struct Painter : Gui {
     float label_w = text_width(ui.mono_sm, label);
     constexpr float kSend = 36, kPillH = 28;
     float pill_w = std::ceil(10 + label_w + 6 + 13 + 10);  // px-2.5, gap-1.5, ícono body-sm
-    // El micrófono va a la izquierda de todo; el campo, entre él y la pastilla del modelo.
-    float fx = x + 1 + SM + kSend + SM;
+    // El micrófono va a la izquierda de todo; el campo, entre él y la pastilla del modelo (sin micrófono,
+    // el campo empieza en la punta, con pl-4).
+    float fx = d.mic_ok ? x + 1 + SM + kSend + SM : x + 1 + MD;
     float fw = x + w - SM - kSend - SM - pill_w - SM - fx;
     // Pasando a texto: el campo queda bloqueado, con "transcribiendo…" (lo escrito vuelve al terminar),
     // el modelo apagado y la ✕ en lugar de mandar.
@@ -1242,7 +1249,9 @@ struct Painter : Gui {
     // pasando a texto, tres puntitos amarillos que titilan uno detrás del otro.
     Rect micr{box.x + 1 + SM, send.y, (int)kSend, (int)kSend};
     bool mic_hot = st.hover == Z_MIC;
-    if (d.mic == AppData::MicState::Recording) {
+    if (!d.mic_ok) {
+      // Sin micrófono: no hay botón.
+    } else if (d.mic == AppData::MicState::Recording) {
       cv.fill_round_rect(micr, 12, th.accent_bg);
       cv.fill_round_rect(micr, 12, th.accent, 0.15f + 0.6f * std::min(1.0f, d.mic_level * 3));
       cv.stroke_round_rect(micr, 12, th.accent);
@@ -1264,7 +1273,7 @@ struct Painter : Gui {
       cv.stroke_round_rect(micr, 12, mic_hot ? th.text2 : th.line);
       icon_centered(ICON_MIC, ui.icon_15_semibold, micr, mic_hot ? th.text : th.text2);
     }
-    if (!busy) ui.add_zone(micr, Z_MIC);
+    if (!busy && d.mic_ok) ui.add_zone(micr, Z_MIC);
 
     // La pastilla del modelo (borde, rounded-lg, px-2.5 py-1.5).
     Rect pill{send.x - SM - (int)pill_w, (int)std::round(cy - kPillH / 2), (int)pill_w, (int)kPillH};
@@ -1749,67 +1758,72 @@ struct Painter : Gui {
     divider();
 
     // 6. Voz a texto (el micrófono del chat): los modelos de whisper, para bajar y elegir cuál se usa.
-    std::vector<std::string> vlangs{t("settings.voice_auto")};
-    for (const Language& l : i18n_languages()) vlangs.push_back(l.name);
-    header(t("settings.voice"), vlangs, d.voice_lang, MG_VOICE_LANG, SS_VOICE);
-    y += MD;
-    // El botón del mouse para hablar (mantener apretado, desde cualquier programa) y si se manda solo.
-    auto option = [&](const std::string& label, const std::vector<std::string>& opts, int active, int group, uint32_t off = 0) {
-      float bl = std::round(baseline_for(ui.mono_sm, y));
-      draw_text(cv, ui.mono_sm, x, bl, label, ink(th.text2));
-      modes(x + w, bl, opts, active, true, group, off);
-      y += 16;
-    };
-    // Google, grisado si no hay api key de google (y abajo, qué falta). Sin whisper (Windows de 32 bits)
-    // no hay nada que elegir: va por Google y solo queda el aviso si falta la clave.
-    if (d.voice_local_ok)
-      option(t("settings.voice_engine"), {t("settings.voice_local"), t("settings.voice_google")}, d.voice_engine,
-             MG_VOICE_ENGINE, d.voice_google_ok ? 0 : 2);
-    if (!d.voice_google_ok) {
-      if (d.voice_local_ok) y += XS;
-      std::string s = t("settings.voice_google_key");
-      text(ui.mono_sm, x + w - text_width(ui.mono_sm, s), y, s, th.text2);
-      y += 16;
-    }
-    if (d.voice_local_ok || !d.voice_google_ok) y += SM;  // si no quedó nada arriba, no hace falta el espacio
-    option(t("settings.mic_hold"), {t("settings.mic_hold_click"), t("settings.mic_hold_hold")}, d.mic_hold, MG_MIC_HOLD);
-    y += SM;
-    option(t("settings.mic_button"),
-           {t("settings.mic_none"), t("settings.mic_back"), t("settings.mic_forward"), t("settings.mic_middle")},
-           d.mic_button, MG_MIC_BUTTON);
-    y += SM;
-    option(t("settings.mic_send"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.mic_send, MG_MIC_SEND);
-    y += MD;
-    for (size_t i = 0; i < d.voice.size(); ++i) {
-      const AppData::VoiceRow& v = d.voice[i];
-      int za = Z_VOICE + VOICE_ACTIONS * (int)i;
-      // A la derecha, lo que se puede hacer: bajar / cancelar, usar / en uso, borrar.
-      float right = x + w;
-      auto put = [&](const std::string& s, int z, Color c) {
-        float lw = text_width(ui.mono_sm, s);
-        right -= lw;
-        bool hot = z && st.hover == z;
-        text(ui.mono_sm, right, y, s, hot ? th.text : c);
-        if (z) ui.add_zone(Rect{(int)right - 2, (int)y - 2, (int)lw + 4, 20}, z);
-        right -= MD;
+    // Sin micrófono: solo el título, con "no hay micrófono" (va en settings_err); nada para elegir.
+    if (!d.mic_ok) {
+      header(t("settings.voice"), {}, 0, -1, SS_VOICE);
+    } else {
+      std::vector<std::string> vlangs{t("settings.voice_auto")};
+      for (const Language& l : i18n_languages()) vlangs.push_back(l.name);
+      header(t("settings.voice"), vlangs, d.voice_lang, MG_VOICE_LANG, SS_VOICE);
+      y += MD;
+      // El botón del mouse para hablar (mantener apretado, desde cualquier programa) y si se manda solo.
+      auto option = [&](const std::string& label, const std::vector<std::string>& opts, int active, int group, uint32_t off = 0) {
+        float bl = std::round(baseline_for(ui.mono_sm, y));
+        draw_text(cv, ui.mono_sm, x, bl, label, ink(th.text2));
+        modes(x + w, bl, opts, active, true, group, off);
+        y += 16;
       };
-      if (v.downloading) {
-        put(t("settings.voice_cancel"), za + VOICE_CANCEL, th.text2);
-        put(v.status, 0, th.accent);
-      } else if (!v.ready) {
-        put(t("settings.voice_get"), za + VOICE_GET, th.accent);
-      } else {
-        put(t("settings.voice_delete"), za + VOICE_DEL, th.text2);
-        if (v.selected) put(t("settings.voice_in_use"), 0, th.accent);
-        else put(t("settings.voice_use"), za + VOICE_USE, th.accent);
+      // Google, grisado si no hay api key de google (y abajo, qué falta). Sin whisper (Windows de 32 bits)
+      // no hay nada que elegir: va por Google y solo queda el aviso si falta la clave.
+      if (d.voice_local_ok)
+        option(t("settings.voice_engine"), {t("settings.voice_local"), t("settings.voice_google")}, d.voice_engine,
+               MG_VOICE_ENGINE, d.voice_google_ok ? 0 : 2);
+      if (!d.voice_google_ok) {
+        if (d.voice_local_ok) y += XS;
+        std::string s = t("settings.voice_google_key");
+        text(ui.mono_sm, x + w - text_width(ui.mono_sm, s), y, s, th.text2);
+        y += 16;
       }
-      // A la izquierda: nombre (recomendado) · peso · para qué sirve.
-      float nx = x + text(ui.mono_sm, x, y, v.name, v.selected ? th.accent : v.ready ? th.text : th.text2);
-      if (v.recommended) nx += text(ui.mono_sm, nx, y, " " + t("settings.voice_recommended"), th.accent);
-      std::string rest = " · " + v.size + " · " + v.desc;
-      float room = right - nx;
-      if (room > 0) text(ui.mono_sm, nx, y, ellipsize(ui.mono_sm, rest, room), th.text2);
-      y += 16 + (i + 1 < d.voice.size() ? XS : 0);
+      if (d.voice_local_ok || !d.voice_google_ok) y += SM;  // si no quedó nada arriba, no hace falta el espacio
+      option(t("settings.mic_hold"), {t("settings.mic_hold_click"), t("settings.mic_hold_hold")}, d.mic_hold, MG_MIC_HOLD);
+      y += SM;
+      option(t("settings.mic_button"),
+             {t("settings.mic_none"), t("settings.mic_back"), t("settings.mic_forward"), t("settings.mic_middle")},
+             d.mic_button, MG_MIC_BUTTON);
+      y += SM;
+      option(t("settings.mic_send"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.mic_send, MG_MIC_SEND);
+      y += MD;
+      for (size_t i = 0; i < d.voice.size(); ++i) {
+        const AppData::VoiceRow& v = d.voice[i];
+        int za = Z_VOICE + VOICE_ACTIONS * (int)i;
+        // A la derecha, lo que se puede hacer: bajar / cancelar, usar / en uso, borrar.
+        float right = x + w;
+        auto put = [&](const std::string& s, int z, Color c) {
+          float lw = text_width(ui.mono_sm, s);
+          right -= lw;
+          bool hot = z && st.hover == z;
+          text(ui.mono_sm, right, y, s, hot ? th.text : c);
+          if (z) ui.add_zone(Rect{(int)right - 2, (int)y - 2, (int)lw + 4, 20}, z);
+          right -= MD;
+        };
+        if (v.downloading) {
+          put(t("settings.voice_cancel"), za + VOICE_CANCEL, th.text2);
+          put(v.status, 0, th.accent);
+        } else if (!v.ready) {
+          put(t("settings.voice_get"), za + VOICE_GET, th.accent);
+        } else {
+          put(t("settings.voice_delete"), za + VOICE_DEL, th.text2);
+          if (v.selected) put(t("settings.voice_in_use"), 0, th.accent);
+          else put(t("settings.voice_use"), za + VOICE_USE, th.accent);
+        }
+        // A la izquierda: nombre (recomendado) · peso · para qué sirve.
+        float nx = x + text(ui.mono_sm, x, y, v.name, v.selected ? th.accent : v.ready ? th.text : th.text2);
+        if (v.recommended) nx += text(ui.mono_sm, nx, y, " " + t("settings.voice_recommended"), th.accent);
+        std::string rest = " · " + v.size + " · " + v.desc;
+        float room = right - nx;
+        if (room > 0) text(ui.mono_sm, nx, y, ellipsize(ui.mono_sm, rest, room), th.text2);
+        y += 16 + (i + 1 < d.voice.size() ? XS : 0);
+      }
     }
 
     cv.pop_clip();

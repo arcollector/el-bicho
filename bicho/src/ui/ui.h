@@ -303,6 +303,7 @@ struct AppData {
   };
   std::vector<VoiceRow> voice;
   enum class MicState { Off, Recording, Transcribing } mic = MicState::Off;
+  bool mic_ok = true;  // hay micrófono: si no, ni el botón del chat ni el del widget, y la voz de ajustes lo dice
   float mic_level = 0;  // 0..1 mientras graba
   double mic_ms = 0;    // cuánto hace que pasa a texto (los tres puntitos titilan)
   bool stt_bubble = false;  // pasando a texto con el globo en el chat (los puntitos y la ✕ van ahí)

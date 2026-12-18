@@ -1245,6 +1245,9 @@ int render_mock(int argc, char** argv) {
   // Voz a texto: small bajado y en uso, medium bajando. BICHO_NO_WHISPER: como en Windows de 32 bits
   // (la voz solo por Google: ni "whisper / google" ni los modelos).
   data.voice_local_ok = !std::getenv("BICHO_NO_WHISPER");
+  // BICHO_NO_MIC: una PC sin micrófono (sin sus botones; en ajustes, "no hay micrófono").
+  data.mic_ok = !std::getenv("BICHO_NO_MIC");
+  if (!data.mic_ok) data.settings_err[SS_VOICE] = t("mic.none");
   if (!data.voice_local_ok) data.voice_engine = 1;
   for (const VoiceModel& m : voice_models()) {
     if (!data.voice_local_ok) break;

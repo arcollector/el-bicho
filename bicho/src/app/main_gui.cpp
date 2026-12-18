@@ -111,6 +111,8 @@ class App : public WindowHandler {
       chats_.open(db_path_);
       load_chat_list();
     }
+    data_.mic_ok = demo_ || mic_present();  // antes de enganchar el botón del mouse (load_config_into_ui)
+    mic_checked_ = now_ms();
     load_config_into_ui();
     if (!demo_) trial_start();  // con los campos ya armados y antes de arrancar lo de fondo
     show_index_stats();
@@ -898,6 +900,18 @@ class App : public WindowHandler {
     }
     // El CD gira según el tiempo que pasó (no por tick): si el sistema atrasa el timer, no se frena.
     double t_ms = now_ms();
+    // Cada 5 s, si apareció o se fue el micrófono: sus botones y el del mouse van y vienen solos.
+    if (!demo_ && t_ms - mic_checked_ > 5000) {
+      mic_checked_ = t_ms;
+      bool ok = mic_present() || mic_.recording();  // grabando, no se le saca el botón de abajo
+      if (ok != data_.mic_ok) {
+        data_.mic_ok = ok;
+        apply_hot_button();
+        refresh_voice();
+        window_invalidate();
+        popup_invalidate();
+      }
+    }
     if (data_.now.playing) {
       double dt = std::min(t_ms - spin_at_, 500.0);
       data_.now.angle = (float)std::fmod(data_.now.angle + dt * kSpinRadPerMs, 6.2831853);
@@ -3423,7 +3437,8 @@ class App : public WindowHandler {
       data_.voice.push_back(r);
     }
     std::string why;
-    if (data_.voice_local_ok && voice_helper(&why).empty()) data_.settings_err[SS_VOICE] = why;
+    if (!data_.mic_ok) data_.settings_err[SS_VOICE] = t("mic.none");
+    else if (data_.voice_local_ok && voice_helper(&why).empty()) data_.settings_err[SS_VOICE] = why;
     else data_.settings_err[SS_VOICE] = voice_err_;
   }
 
@@ -3504,7 +3519,8 @@ class App : public WindowHandler {
   // soltarlo, a texto y, si así se eligió, se manda solo.
   void apply_hot_button() {
     if (demo_) return;
-    const std::string& b = locked_ ? std::string("none") : cfg_.voice_button;  // sin serial no se engancha el mouse
+    // Sin serial o sin micrófono no se engancha el mouse (el botón sigue andando en los demás programas).
+    const std::string& b = locked_ || !data_.mic_ok ? std::string("none") : cfg_.voice_button;
     window_set_hot_button(b == "back" ? 8 : b == "forward" ? 9 : b == "middle" ? 2 : 0);
   }
 
@@ -3598,6 +3614,7 @@ class App : public WindowHandler {
   }
 
   void start_recording() {
+    if (!data_.mic_ok) return;  // sin micrófono no hay botón; por las dudas
     // Sin modelo (o sin bicho-whisper): a ajustes, a la sección de voz.
     const VoiceModel* m = voice_model(cfg_.voice_model);
     std::string why;
@@ -3871,6 +3888,7 @@ class App : public WindowHandler {
   bool locked_ = false;          // la prueba terminó y no hay serial: solo la pantalla del serial
   int64_t trial_seen_ = 0;       // la fecha más nueva que vio el bicho (segundos desde 1970)
   double serial_checked_ = 0;    // la última vez que se miró si terminó la prueba (con el bicho abierto)
+  double mic_checked_ = 0;       // la última vez que se miró si hay micrófono (por si enchufan o sacan uno)
   int uid_seq_ = 0;
   int edit_from_ = -1;      // editando: índice del pedido en la conversación (-1 = no)
   int edit_chat_uid_ = 0;   // en qué chat
