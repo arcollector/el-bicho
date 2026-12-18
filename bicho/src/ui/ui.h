@@ -387,7 +387,7 @@ class Ui {
 
   // Nunito (400, 600 y 800: una instancia por peso) e IBM Plex Mono (400 y 500).
   Font sans, sans_600, sans_800, mono, mono_medium, icons, icons_600, icons_700;
-  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_sm_bold, mono_md, label_md,
+  TextStyle title_lg, body_lg, body_lg_bold, body_md, body_md_bold, body_md_medium, body_sm, body_sm_medium, body_sm_bold, mono_sm, mono_sm_bold, mono_md, label_md,
       icon_14, icon_12, icon_15,
       icon_15_semibold,  // botones de la barra (text-title-md: peso 600)
       icon_14_bold;      // "+" de "nuevo chat" (font-bold)

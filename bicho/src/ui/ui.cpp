@@ -32,6 +32,7 @@ bool Ui::init() {
   body_lg_bold = {&sans_800, 16, 24};
   body_md = {&sans, 15, 22};
   body_md_bold = {&sans_800, 15, 22};
+  body_md_medium = {&sans_600, 15, 22};
   body_sm = {&sans, 13, 18};
   body_sm_medium = {&sans_600, 13, 18};
   body_sm_bold = {&sans_800, 13, 18};
