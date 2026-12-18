@@ -1535,6 +1535,11 @@ class App : public WindowHandler {
   void key_to_field(const WinEvent& e) {
     TextEdit* f = focused_field();
     if (!f) return;
+    // Tab en el pedido, con "en tu colección: Backstreet Boys" abajo: completa la banda en el campo.
+    if (e.key == KEY_TAB && state_.focus == Z_PROMPT) {
+      if (complete_hint(*f)) window_invalidate();
+      return;
+    }
     // Tab, o → al final, aceptan el modelo sugerido.
     if (!suggestion_.empty() && (e.key == KEY_TAB || (e.key == KEY_RIGHT && !f->has_selection() &&
                                                       f->caret_at_end()))) {
@@ -2012,6 +2017,39 @@ class App : public WindowHandler {
     for (size_t i = 0; i < found.size() && i < 1; ++i)  // una sola: la de más discos
       data_.hint_bands.push_back({lib_.bands[found[i]].name, band_albums_[found[i]]});
     data_.hint_on = !data_.hint_bands.empty();  // sin ninguna, no se muestra nada
+  }
+
+  // Cambia lo que se viene escribiendo de la banda del hint por su nombre entero: "poneme back" →
+  // "poneme Backstreet Boys", y "poneme backstreet bo" también (las palabras de antes que ya son de la
+  // banda entran en el cambio). false si no hay hint.
+  bool complete_hint(TextEdit& f) {
+    if (!data_.hint_on || data_.hint_bands.empty()) return false;
+    const std::string& name = data_.hint_bands[0].name;
+    const std::string& text = f.text();
+    std::vector<std::string> words = split(norm_name(name), ' ');
+    // Las palabras escritas, con dónde empieza cada una.
+    std::vector<std::pair<size_t, std::string>> typed;
+    for (size_t i = 0; i < text.size();) {
+      size_t a = text.find_first_not_of(" \t\r\n", i);
+      if (a == std::string::npos) break;
+      size_t b = text.find_first_of(" \t\r\n", a);
+      if (b == std::string::npos) b = text.size();
+      typed.push_back({a, norm_name(text.substr(a, b - a))});
+      i = b;
+    }
+    if (typed.empty()) return false;
+    const std::string& last = typed.back().second;
+    size_t start = std::string::npos;
+    for (size_t j = 0; j < words.size() && start == std::string::npos; ++j) {
+      if (words[j].compare(0, last.size(), last) != 0) continue;
+      size_t k = typed.size() - 1, m = 0;  // hacia atrás, mientras coincidan con las palabras anteriores
+      while (m < j && k > 0 && typed[k - 1].second == words[j - m - 1]) --k, ++m;
+      start = typed[k].first;
+    }
+    if (start == std::string::npos) return false;
+    f.set_text(text.substr(0, start) + name);
+    update_hint();
+    return true;
   }
 
   // Un botón de abajo de una respuesta: pone o encola sus temas, o abre la banda; queda con ✓ y lo que pasó.
