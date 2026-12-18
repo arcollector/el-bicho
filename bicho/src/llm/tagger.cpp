@@ -339,7 +339,9 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
     if (!a.discogs.empty()) ++st.dg_found;
   report();
   bool use_llm = o.llm.kind != LlmKind::None;
-  size_t step = (size_t)std::max(1, o.batch);
+  // Ollama: lo que entra en 8192 tokens. Los de internet tienen lugar de sobra: tandas más grandes,
+  // menos pedidos (con 12, 1.900 bandas tardaban casi una hora).
+  size_t step = (size_t)std::max(1, o.llm.kind == LlmKind::Ollama ? o.batch : std::max(o.batch, 30));
 
   // 2. El LLM decide, en tandas.
   for (size_t from = 0; from < todo.size(); from += step) {

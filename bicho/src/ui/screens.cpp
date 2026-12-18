@@ -1561,9 +1561,11 @@ struct Painter : Gui {
     Color lc = open || hot ? th.text : th.text2;
     cv.stroke_round_rect(pill, 8, open ? th.accent : th.line);
     float ly = pill.y + (28 - 16) / 2.0f;
-    text(ui.mono_sm, pill.x + 10.0f, ly, label, open ? th.accent : lc);
-    icon(open ? ICON_EXPAND_LESS : ICON_EXPAND_MORE, ui.icon_12, pill.x + 10 + label_w + 6, ly + 2, open ? th.accent : lc);
-    ui.add_zone(pill, Z_TAG_MODEL);
+    // Etiquetando (o escaneando): apagada como el botón, y no se toca.
+    float po = busy ? 0.4f : 1.0f;
+    text(ui.mono_sm, pill.x + 10.0f, ly, label, open ? th.accent : lc, po);
+    icon(open ? ICON_EXPAND_LESS : ICON_EXPAND_MORE, ui.icon_12, pill.x + 10 + label_w + 6, ly + 2, open ? th.accent : lc, po);
+    if (!busy) ui.add_zone(pill, Z_TAG_MODEL);
     std::string go = t("scan.tag");
     float bw = std::ceil(text_width(ui.body_sm_bold, go)) + 28;
     Rect btn{pill.right() + SM, (int)y, (int)bw, (int)kBtnH};
