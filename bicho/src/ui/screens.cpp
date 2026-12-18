@@ -1453,7 +1453,7 @@ struct Painter : Gui {
     // Bandas: raya, título, barra, contadores, el modelo y "etiquetar", la que se mira, lo que gastó la
     // última pasada (si hubo) y "re-etiquetar todo" (si hay algo etiquetado).
     float h3 = bands ? SECTION + 1 + MD + 16 + MD + 4 + MD + 16 + MD + kBtnH + SM + 16 + SM +
-                           (!sv.band_busy && !sv.tag_model.empty() ? 16 + XS + 16 + SM : 0) +
+                           (!sv.tag_model.empty() ? 16 + XS + 16 + SM : 0) +
                            (sv.retag_tags > 0 ? 1 + SM + 16 : 0)
                      : 0;
     // El registro muestra lo que entra (hasta 8); el bloque no salta mientras se llena.
@@ -1579,7 +1579,7 @@ struct Painter : Gui {
       y += 16 + SM;
     }
     // "nvidia · deepseek-flash · hace 5 minutos" y "⏱ 38 s en responder  ⚡ 94 tok/s  ◎ 142.810 → 18.450 tokens".
-    if (!sv.band_busy && !sv.tag_model.empty()) {
+    if (!sv.tag_model.empty()) {  // etiquetando, en vivo
       text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, sv.tag_model + " \xC2\xB7 " + time_ago(sv.tag_time, (int64_t)std::time(nullptr)), w),
            th.text2);
       y += 16 + XS;

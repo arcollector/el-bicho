@@ -3452,6 +3452,17 @@ class App : public WindowHandler {
                           t(s.no_dump ? "scan.bands_llm_only" : "scan.bands_discogs_llm");
         v.band_current = !s.current.empty() ? "... " + s.current : "";
         v.band_busy = true;
+        // Lo que va gastando el LLM en esta pasada, en vivo (al terminar queda guardado en "tag_last").
+        v.tag_model.clear();
+        if (s.llm_calls > 0) {
+          LlmConfig c = tag_llm();
+          v.tag_model = model_label(c, ollama_size(c.model));
+          v.tag_time = (int64_t)std::time(nullptr);
+          v.tag_ms = s.ms;
+          v.tag_gen_ms = s.gen_ms;
+          v.tag_in = s.tokens_in;
+          v.tag_out = s.tokens_out;
+        }
         return;
       }
     }
