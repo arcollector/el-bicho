@@ -1719,6 +1719,10 @@ struct Painter : Gui {
     header(t("settings.autostart"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
     divider();
 
+    // Reusar la conexión al LLM entre pedidos (más rápido; se puede apagar si da problemas).
+    header(t("settings.keep_alive"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.keep_alive, MG_KEEP_ALIVE, SS_LLM);
+    divider();
+
     // 4b. El widget del escritorio: no, al fondo (detrás de las ventanas) o arriba de todo.
     header(t("settings.widget"), {t("settings.widget_off"), t("settings.widget_desktop"), t("settings.widget_top")}, d.widget,
            MG_WIDGET, SS_WIDGET);

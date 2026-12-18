@@ -33,6 +33,10 @@ struct HttpOptions {
 // (la opción ca_file= del ini, para actualizarlos sin recompilar).
 void https_set_ca_file(const std::string& ca_file);
 
+// Feature flag ([network] keep_alive): reusar la conexión entre pedidos al mismo servidor (keep-alive).
+// Apagado por defecto. Prendido, un pedido al LLM (que son 3-4 llamadas) no rehace el saludo TLS cada vez.
+void https_set_keep_alive(bool on);
+
 // Pedido HTTP/1.1 con Connection: close. https:// siempre verifica el certificado; http:// es para
 // un LLM local o de la red (Ollama).
 HttpsResult http_request(const std::string& method, const std::string& url, const std::vector<std::string>& headers,

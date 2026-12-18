@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 #include "assets/assets.h"
 #include "core/i18n.h"
@@ -19,6 +20,7 @@
 namespace {
 
 std::string g_ca_file;
+bool g_keep_alive = false;  // feature flag ([network] keep_alive): reusar la conexión entre pedidos al mismo servidor
 constexpr int kSliceMs = 250;  // cada lectura espera esto como mucho: así se puede cortar
 
 std::string mbed_err(int code) {
@@ -64,6 +66,7 @@ struct Conn {
   mbedtls_entropy_context entropy;
   mbedtls_ctr_drbg_context drbg;
   bool tls = false;
+  std::string version, cipher;  // del handshake, para informar también cuando se reusa la conexión
   Conn() {
     mbedtls_net_init(&net);
     mbedtls_ssl_init(&ssl);
@@ -132,6 +135,8 @@ bool complete(const std::string& resp) {
 
 void https_set_ca_file(const std::string& ca_file) { g_ca_file = ca_file; }
 
+void https_set_keep_alive(bool on) { g_keep_alive = on; }
+
 bool http_dechunk(const std::string& in, std::string& out) {
   out.clear();
   size_t i = 0;
@@ -150,8 +155,88 @@ bool http_dechunk(const std::string& in, std::string& out) {
   }
 }
 
-HttpsResult http_request(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
-                         const std::string& body, const HttpOptions& opt) {
+// Abre la conexión (TCP, y TLS si va). null y deja r.error si falla. Guarda versión y cipher en la
+// Conn, para informarlos también cuando después se reusa.
+std::unique_ptr<Conn> open_conn(const Url& u, double deadline, const std::atomic<bool>* cancel, HttpsResult& r) {
+  auto t = std::make_unique<Conn>();
+  t->tls = u.tls;
+  int rc;
+  auto cancelled = [&] { return cancel && cancel->load(); };
+  if (u.tls) {
+    static bool psa_ready = false;
+    if (!psa_ready) {
+      if (psa_crypto_init() != PSA_SUCCESS) {
+        r.error = ::t("net.crypto_init");
+        return nullptr;
+      }
+      psa_ready = true;
+    }
+    const char* pers = "bicho";
+    if ((rc = mbedtls_ctr_drbg_seed(&t->drbg, mbedtls_entropy_func, &t->entropy, (const unsigned char*)pers,
+                                    std::strlen(pers))) != 0) {
+      r.error = ::t("net.no_entropy", {{"error", mbed_err(rc)}});
+      return nullptr;
+    }
+    // Certificados raíz.
+    if (!g_ca_file.empty()) {
+      rc = mbedtls_x509_crt_parse_file(&t->ca, g_ca_file.c_str());
+    } else {
+      const Asset* a = asset_find("cacert.pem");
+      rc = a ? mbedtls_x509_crt_parse(&t->ca, a->data, a->size + 1) : -1;  // +1: el embebido termina en '\0'
+    }
+    if (rc < 0) {
+      r.error = ::t("net.ca_read", {{"error", mbed_err(rc)}});
+      return nullptr;
+    }
+  }
+
+  if ((rc = mbedtls_net_connect(&t->net, u.host.c_str(), u.port.c_str(), MBEDTLS_NET_PROTO_TCP)) != 0) {
+    r.error = ::t(u.tls ? "net.unreachable_internet" : "net.unreachable_local",
+                  {{"host", u.host + ":" + u.port}, {"error", mbed_err(rc)}});
+    return nullptr;
+  }
+  if (cancelled()) {
+    r.cancelled = true;
+    r.error = ::t("common.cancelled");
+    return nullptr;
+  }
+
+  if (u.tls) {
+    mbedtls_ssl_config_defaults(&t->conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM,
+                                MBEDTLS_SSL_PRESET_DEFAULT);
+    mbedtls_ssl_conf_authmode(&t->conf, MBEDTLS_SSL_VERIFY_REQUIRED);  // nunca sin verificar
+    mbedtls_ssl_conf_ca_chain(&t->conf, &t->ca, nullptr);
+    mbedtls_ssl_conf_rng(&t->conf, mbedtls_ctr_drbg_random, &t->drbg);
+    mbedtls_ssl_conf_read_timeout(&t->conf, (uint32_t)kSliceMs);
+    if ((rc = mbedtls_ssl_setup(&t->ssl, &t->conf)) != 0 ||
+        (rc = mbedtls_ssl_set_hostname(&t->ssl, u.host.c_str())) != 0) {
+      r.error = ::t("net.tls_config", {{"error", mbed_err(rc)}});
+      return nullptr;
+    }
+    mbedtls_ssl_set_bio(&t->ssl, &t->net, mbedtls_net_send, mbedtls_net_recv, mbedtls_net_recv_timeout);
+    while ((rc = mbedtls_ssl_handshake(&t->ssl)) != 0) {
+      if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+      if (rc == MBEDTLS_ERR_SSL_TIMEOUT && !cancelled() && now_ms() < deadline) continue;
+      uint32_t flags = mbedtls_ssl_get_verify_result(&t->ssl);
+      r.error = (flags && flags != (uint32_t)-1) ? verify_problem(flags) : ::t("net.handshake", {{"error", mbed_err(rc)}});
+      return nullptr;
+    }
+    t->version = mbedtls_ssl_get_version(&t->ssl);
+    t->cipher = mbedtls_ssl_get_ciphersuite(&t->ssl);
+  }
+  return t;
+}
+
+// La conexión guardada por hilo (keep-alive). Cada hilo (cada chat) reusa la suya para el mismo servidor.
+thread_local std::unique_ptr<Conn> g_conn;
+thread_local std::string g_conn_key;  // "s host:port" o "p host:port" de la guardada
+
+// `allow_reuse`: probar la conexión guardada. Si estaba colgada, deja `stale` en true y el envoltorio
+// de abajo reintenta una vez con una conexión nueva.
+HttpsResult http_request_impl(const std::string& method, const std::string& url,
+                              const std::vector<std::string>& headers, const std::string& body,
+                              const HttpOptions& opt, bool allow_reuse, bool& stale) {
+  stale = false;
   HttpsResult r;
   Url u;
   if (!parse_url(url, u)) {
@@ -161,79 +246,36 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   double deadline = now_ms() + opt.timeout_ms;
   auto cancelled = [&] { return opt.cancel && opt.cancel->load(); };
 
-  Conn t;
-  t.tls = u.tls;
+  const bool keepalive = g_keep_alive && !opt.sink;  // las descargas grandes (sink) van con Connection: close
+  const std::string key = (u.tls ? "s " : "p ") + u.host + ":" + u.port;
   int rc;
-  if (u.tls) {
-    static bool psa_ready = false;
-    if (!psa_ready) {
-      if (psa_crypto_init() != PSA_SUCCESS) {
-        r.error = ::t("net.crypto_init");
-        return r;
-      }
-      psa_ready = true;
-    }
-    const char* pers = "bicho";
-    if ((rc = mbedtls_ctr_drbg_seed(&t.drbg, mbedtls_entropy_func, &t.entropy, (const unsigned char*)pers,
-                                    std::strlen(pers))) != 0) {
-      r.error = ::t("net.no_entropy", {{"error", mbed_err(rc)}});
-      return r;
-    }
-    // Certificados raíz.
-    if (!g_ca_file.empty()) {
-      rc = mbedtls_x509_crt_parse_file(&t.ca, g_ca_file.c_str());
-    } else {
-      const Asset* a = asset_find("cacert.pem");
-      rc = a ? mbedtls_x509_crt_parse(&t.ca, a->data, a->size + 1) : -1;  // +1: el embebido termina en '\0'
-    }
-    if (rc < 0) {
-      r.error = ::t("net.ca_read", {{"error", mbed_err(rc)}});
-      return r;
-    }
-  }
 
-  if ((rc = mbedtls_net_connect(&t.net, u.host.c_str(), u.port.c_str(), MBEDTLS_NET_PROTO_TCP)) != 0) {
-    r.error = ::t(u.tls ? "net.unreachable_internet" : "net.unreachable_local",
-                  {{"host", u.host + ":" + u.port}, {"error", mbed_err(rc)}});
-    return r;
+  std::unique_ptr<Conn> fresh;
+  bool reused = false;
+  if (keepalive && allow_reuse && g_conn && g_conn_key == key) {
+    reused = true;
+  } else {
+    fresh = open_conn(u, deadline, opt.cancel, r);
+    if (!fresh) return r;
   }
-  if (cancelled()) {
-    r.cancelled = true;
-    r.error = ::t("common.cancelled");
-    return r;
+  Conn& t = reused ? *g_conn : *fresh;
+  if (t.tls) {
+    r.tls_version = t.version;
+    r.cipher = t.cipher;
   }
-
-  if (u.tls) {
-    mbedtls_ssl_config_defaults(&t.conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM,
-                                MBEDTLS_SSL_PRESET_DEFAULT);
-    mbedtls_ssl_conf_authmode(&t.conf, MBEDTLS_SSL_VERIFY_REQUIRED);  // nunca sin verificar
-    mbedtls_ssl_conf_ca_chain(&t.conf, &t.ca, nullptr);
-    mbedtls_ssl_conf_rng(&t.conf, mbedtls_ctr_drbg_random, &t.drbg);
-    mbedtls_ssl_conf_read_timeout(&t.conf, (uint32_t)kSliceMs);
-    if ((rc = mbedtls_ssl_setup(&t.ssl, &t.conf)) != 0 ||
-        (rc = mbedtls_ssl_set_hostname(&t.ssl, u.host.c_str())) != 0) {
-      r.error = ::t("net.tls_config", {{"error", mbed_err(rc)}});
-      return r;
-    }
-    mbedtls_ssl_set_bio(&t.ssl, &t.net, mbedtls_net_send, mbedtls_net_recv, mbedtls_net_recv_timeout);
-    while ((rc = mbedtls_ssl_handshake(&t.ssl)) != 0) {
-      if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
-      if (rc == MBEDTLS_ERR_SSL_TIMEOUT && !cancelled() && now_ms() < deadline) continue;
-      uint32_t flags = mbedtls_ssl_get_verify_result(&t.ssl);
-      r.error = (flags && flags != (uint32_t)-1) ? verify_problem(flags) : ::t("net.handshake", {{"error", mbed_err(rc)}});
-      return r;
-    }
-    r.tls_version = mbedtls_ssl_get_version(&t.ssl);
-    r.cipher = mbedtls_ssl_get_ciphersuite(&t.ssl);
-  }
+  // Suelta la conexión guardada (colgada, o el servidor la cerró): el próximo pedido abre una nueva.
+  auto drop_conn = [&] {
+    g_conn.reset();
+    g_conn_key.clear();
+  };
 
   // Pedido HTTP/1.1.
   std::string hostport = u.host;
   if ((u.tls && u.port != "443") || (!u.tls && u.port != "80")) hostport += ":" + u.port;
   // Nombre y versión, sin contacto (decidido 2026-12-09).
   std::string req = method + " " + u.path + " HTTP/1.1\r\nHost: " + hostport +
-                    "\r\nUser-Agent: ElBichoMusical/0.6\r\n"
-                    "Accept: */*\r\nConnection: close\r\n";
+                    "\r\nUser-Agent: ElBichoMusical/0.6\r\nAccept: */*\r\nConnection: " +
+                    (keepalive ? "keep-alive" : "close") + "\r\n";
   for (const std::string& h : headers) req += h + "\r\n";
   if (!body.empty() || method == "POST") req += "Content-Length: " + std::to_string(body.size()) + "\r\n";
   req += "\r\n" + body;
@@ -242,6 +284,11 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     rc = t.write((const unsigned char*)req.data() + sent, req.size() - sent);
     if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
     if (rc < 0) {
+      if (reused) {  // la conexión guardada estaba colgada: que el envoltorio reintente con una nueva
+        drop_conn();
+        stale = true;
+        return r;
+      }
       r.error = ::t("net.send", {{"error", mbed_err(rc)}});
       return r;
     }
@@ -252,6 +299,7 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   std::string resp;
   unsigned char buf[8192];
   bool streaming = false;  // con `sink`: ya pasaron los encabezados de un 200, lo que llega es el archivo
+  bool server_closed = false;  // el servidor cerró la conexión (no se puede reusar)
   int64_t streamed = 0;
   for (;;) {
     if (cancelled()) {
@@ -267,12 +315,21 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     rc = t.read(buf, sizeof buf);
     if (rc == MBEDTLS_ERR_SSL_TIMEOUT || rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
     if (rc == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) continue;  // TLS 1.3
-    if (rc == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || rc == 0) break;
+    if (rc == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || rc == 0) {
+      server_closed = true;
+      break;
+    }
     if (rc < 0) {
       if (resp.empty() && !streaming) {
+        if (reused) {  // la guardada estaba colgada: reintentar con una nueva
+          drop_conn();
+          stale = true;
+          return r;
+        }
         r.error = ::t("net.no_reply", {{"error", mbed_err(rc)}});
         return r;
       }
+      server_closed = true;
       break;  // algunos servidores cortan sin close_notify
     }
     if (streaming) {
@@ -332,10 +389,12 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
   size_t sp = resp.find(' ');
   r.status = std::atoi(resp.c_str() + sp + 1);
   size_t hdr_end = resp.find("\r\n\r\n");
+  bool conn_close = false;
   if (hdr_end != std::string::npos) {
     std::string head = resp.substr(0, hdr_end), raw = resp.substr(hdr_end + 4);
     r.retry_after = std::atoi(header_value(head, "Retry-After").c_str());
     r.location = header_value(head, "Location");
+    conn_close = lower_ascii(header_value(head, "Connection")).find("close") != std::string::npos;
     if (lower_ascii(header_value(head, "Transfer-Encoding")).find("chunked") != std::string::npos) {
       std::string out;
       http_dechunk(raw, out);
@@ -344,6 +403,25 @@ HttpsResult http_request(const std::string& method, const std::string& url, cons
     r.body = raw.substr(0, opt.max_body);
   }
   r.ok = true;
-  if (u.tls) mbedtls_ssl_close_notify(&t.ssl);
+  // Guardar la conexión para el próximo pedido, solo si la respuesta llegó entera y nadie la cierra.
+  if (keepalive && !server_closed && !conn_close && complete(resp)) {
+    if (!reused) {
+      g_conn = std::move(fresh);
+      g_conn_key = key;
+    }
+  } else {
+    if (t.tls) mbedtls_ssl_close_notify(&t.ssl);
+    if (reused) drop_conn();
+  }
+  return r;
+}
+
+// La reusa cuando está prendido el keep-alive; si la conexión guardada estaba colgada, reintenta una
+// vez con una nueva (es lo que marca `stale`).
+HttpsResult http_request(const std::string& method, const std::string& url, const std::vector<std::string>& headers,
+                         const std::string& body, const HttpOptions& opt) {
+  bool stale = false;
+  HttpsResult r = http_request_impl(method, url, headers, body, opt, true, stale);
+  if (stale) r = http_request_impl(method, url, headers, body, opt, false, stale);
   return r;
 }

@@ -96,6 +96,7 @@ class App : public WindowHandler {
     cfg_.load(join_path(dir, "bicho.ini"));
     i18n_init(exe_dir(), cfg_.lang);
     if (!cfg_.ca_file.empty()) https_set_ca_file(cfg_.ca_file);
+    https_set_keep_alive(cfg_.keep_alive);
     if (!demo_ && cfg_.old_format()) cfg_.save();  // el bicho.ini viejo queda con las claves nuevas
     data_.language = language_index();
     db_path_ = join_path(dir, "bicho.db");
@@ -1204,6 +1205,12 @@ class App : public WindowHandler {
           if (demo_) data_.autostart = opt;
           else if (set_autostart(opt == 1)) data_.autostart = autostart_enabled() ? 1 : 0;
           else data_.settings_err[SS_AUTOSTART] = t("settings.autostart_failed");
+          break;
+        case MG_KEEP_ALIVE:
+          cfg_.keep_alive = opt == 1;
+          if (!demo_) cfg_.save();
+          https_set_keep_alive(cfg_.keep_alive);
+          data_.keep_alive = opt;
           break;
       }
     }
@@ -2758,6 +2765,7 @@ class App : public WindowHandler {
     data_.roots.placeholder = t("settings.roots_hint");
     data_.navidrome_url.set_text(cfg_.navidrome_url);
     data_.autostart = !demo_ && autostart_enabled() ? 1 : 0;
+    data_.keep_alive = cfg_.keep_alive ? 1 : 0;
     refresh_models();
     refresh_voice();
     apply_hot_button();

@@ -299,6 +299,7 @@
     "remove_root": "remove {{what}} from the index? Enter / Esc",
     "wait_scan": "wait for the scan to finish",
     "autostart": "start when the computer starts",
+    "keep_alive": "reuse connection",
     "autostart_failed": "couldn't change it",
     "widget": "desktop widget",
     "widget_off": "off",

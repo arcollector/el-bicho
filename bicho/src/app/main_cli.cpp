@@ -1500,6 +1500,7 @@ LlmConfig cli_llm(std::vector<std::string>& args) {
   std::string prov = take_opt(args, "--provider");  // deepseek: su clave es sk-..., como la de OpenAI
   if (ca.empty()) ca = cfg.ca_file;
   if (!ca.empty()) https_set_ca_file(ca);
+  https_set_keep_alive(cfg.keep_alive || take_flag(args, "--keep-alive"));
   if (!host.empty()) return llm_make(LlmKind::Ollama, host, model);
   std::string base = take_opt(args, "--base");      // otra dirección para ese proveedor (pruebas)
   if (!key.empty()) {

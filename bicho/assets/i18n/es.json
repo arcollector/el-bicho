@@ -299,6 +299,7 @@
     "remove_root": "¿sacar {{what}} del índice? Enter / Esc",
     "wait_scan": "esperá a que termine el escaneo",
     "autostart": "arrancar al prender la compu",
+    "keep_alive": "reusar conexión",
     "autostart_failed": "no pude cambiarlo",
     "widget": "widget en el escritorio",
     "widget_off": "no",
