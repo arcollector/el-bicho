@@ -233,9 +233,6 @@ bool Config::save() const {
     ini_.set("window", "maximized", win_max ? "1" : "0");
   }
   if (!serial.empty() || ini_.has("license", "serial")) ini_.set("license", "serial", serial);
-  // Las fechas de la prueba no van al ini (es tu archivo, a la vista): quedan en el registro y la base.
-  ini_.remove("license", "since");
-  ini_.remove("license", "seen");
   // Las claves en español se van; las secciones que quedaron vacías, también.
   for (const OldKey& o : kOldKeys)
     if (std::strcmp(o.old_key, o.key) != 0 || std::strcmp(o.old_section, o.section) != 0) ini_.remove(o.old_section, o.old_key);
