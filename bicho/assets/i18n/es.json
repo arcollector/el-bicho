@@ -250,6 +250,12 @@
     "bands_none": "todavía no hay bandas",
     "bands_after": "las nuevas se etiquetan al terminar el escaneo"
   },
+  "ff": {
+    "until": "friends & family · vence el {{date}}",
+    "watermark": "BiCHO · friends & family · no se vende · vence el {{date}}",
+    "expired_title": "esta versión venció",
+    "expired_body": "Esta versión friends & family de BiCHO dejó de andar el {{date}}. ¡Gracias por probarla!"
+  },
   "serial": {
     "title": "se terminó la prueba",
     "body": "Los 14 días de prueba ya pasaron. Para seguir usando BiCHO, pegá acá el serial que te dieron al comprarlo.",

@@ -190,14 +190,22 @@ class App : public WindowHandler {
   // El estado del serial en ajustes y, si la prueba terminó sin serial, la pantalla del serial y nada más.
   // `starting`: la ventana todavía no existe (el widget y el botón del mouse se arreglan al abrirla).
   void refresh_serial(bool starting = false) {
+#ifdef BICHO_FF_UNTIL
+    // Friends & family: no hay serial ni prueba; anda hasta la fecha (atrasar el reloj tampoco sirve).
+    data_.ff_until = date_ymd(BICHO_FF_UNTIL);
+    bool ok = std::max((int64_t)std::time(nullptr), trial_seen_) < BICHO_FF_UNTIL;
+    int left = ok ? 1 : 0;
+    data_.serial_status = t("ff.until", {{"date", data_.ff_until}});
+#else
     uint32_t n = 0;
     bool ok = serial_check(cfg_.serial, &n) == SerialCheck::Ok;
     int left = trial_days_left(cfg_.trial_since, trial_seen_, (int64_t)std::time(nullptr));
-    data_.serial_ok = ok;
-    data_.buy = kBuyUrl[0] != 0;
     data_.serial_status = ok ? t("serial.registered", {{"n", std::to_string(n)}})
                           : left > 0 ? t("serial.trial", (int64_t)left)
                                      : t("serial.trial_over");
+#endif
+    data_.serial_ok = ok;
+    data_.buy = kBuyUrl[0] != 0;
     if (state_.focus != Z_FIELD_SERIAL) data_.serial.set_text(cfg_.serial);
     bool was = locked_;
     locked_ = !demo_ && !ok && left == 0;
@@ -225,6 +233,15 @@ class App : public WindowHandler {
       set_focus(Z_PROMPT);
     }
     window_invalidate();
+  }
+
+  // "2027-01-17", en hora local.
+  static std::string date_ymd(int64_t t) {
+    std::time_t tt = (std::time_t)t;
+    std::tm* tm = std::localtime(&tt);
+    char buf[16];
+    if (!tm || !std::strftime(buf, sizeof buf, "%Y-%m-%d", tm)) return "?";
+    return buf;
   }
 
   // "activar" (o Enter, o salir del campo): el serial del campo, si es bueno, queda en bicho.ini.
@@ -871,7 +888,7 @@ class App : public WindowHandler {
 
   void timer() {
     // La prueba puede terminar con el bicho abierto: se mira cada minuto.
-    if (!demo_ && !locked_ && !data_.serial_ok && now_ms() - serial_checked_ > 60000) {
+    if (!demo_ && !locked_ && (!data_.serial_ok || !data_.ff_until.empty()) && now_ms() - serial_checked_ > 60000) {
       trial_tick();
       refresh_serial();
     }
@@ -3882,7 +3899,11 @@ int run(int argc, char** argv) {
   spec.h = 700;
   spec.min_w = 760;
   spec.min_h = 484;
+#ifdef BICHO_FF_UNTIL
+  spec.title = "BiCHO (friends & family)";
+#else
   spec.title = "BiCHO";
+#endif
   spec.app_id = "bicho";
   spec.own_title = true;
   spec.place = app.place();

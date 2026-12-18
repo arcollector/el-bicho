@@ -1234,6 +1234,11 @@ int render_mock(int argc, char** argv) {
   data.title_h = title ? kTitleH : 0;
   data.side_tab = chats ? 1 : 0;
   data.serial_status = t("serial.trial", (int64_t)9);
+  // BICHO_FF=2027-01-02: como la versión friends & family (marca de agua; "serial" = la de vencida).
+  if (const char* ff = std::getenv("BICHO_FF")) {
+    data.ff_until = ff;
+    data.serial_status = t("ff.until", {{"date", ff}});
+  }
   data.buy = true;
   for (size_t i = 0; i < i18n_languages().size(); ++i)
     if (i18n_languages()[i].code == i18n_lang()) data.language = (int)i;

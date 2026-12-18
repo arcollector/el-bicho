@@ -273,6 +273,9 @@ struct AppData {
   // El serial: "prueba: quedan 9 días" o "✓ registrado · n.º 12" (a la derecha, en ajustes); buy: hay dónde comprar.
   std::string serial_status;
   bool serial_ok = false, buy = false;
+  // La versión "friends & family" (para regalar antes de vender): sin serial, vence sola en una fecha.
+  // ff_until: "2027-01-17"; vacío en la versión normal. Con eso va la marca de agua en todas las pantallas.
+  std::string ff_until;
   std::string navidrome_status;            // a la derecha de "navidrome": "conectado · 1238 discos" o el error
   Probe navidrome = Probe::None;           // Checking: bajando el catálogo; Ok: contestó la última vez
   Probe ollama = Probe::None;

@@ -250,6 +250,12 @@
     "bands_none": "no bands yet",
     "bands_after": "new ones get tagged when the scan ends"
   },
+  "ff": {
+    "until": "friends & family · expires {{date}}",
+    "watermark": "BiCHO · friends & family · not for sale · expires {{date}}",
+    "expired_title": "this version has expired",
+    "expired_body": "This friends & family build of BiCHO stopped working on {{date}}. Thanks for trying it!"
+  },
   "serial": {
     "title": "the trial is over",
     "body": "Your 14-day trial has ended. To keep using BiCHO, paste here the serial you got when you bought it.",

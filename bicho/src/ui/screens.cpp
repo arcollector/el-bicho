@@ -1135,22 +1135,39 @@ struct Painter : Gui {
     ui.add_zone(b, Z_SERIAL_GO);
   }
 
+  // Friends & family: la marca de agua, apenas visible y por detrás de todo, en renglones corridos.
+  void watermark(int left) {
+    if (d.ff_until.empty()) return;
+    const std::string s = t("ff.watermark", {{"date", d.ff_until}});
+    const Color c = over(th.bg, th.text, 0.07f);
+    float tw = text_width(ui.title_lg, s) + 2 * XL;
+    int row = 0;
+    for (int y = d.title_h + XL; y < cv.height(); y += 110, ++row)
+      for (float x = left - (row % 2 ? tw / 2 : 0); x < cv.width(); x += tw) text(ui.title_lg, x, (float)y, s, c);
+  }
+
   // La prueba terminó: el bicho no hace nada más hasta que se ponga un serial (y dónde comprarlo).
   void license() {
     int W = cv.width(), H = cv.height() - d.title_h;
     float w = std::min(560.0f, W - 2.0f * XL);
     float x = (W - w) / 2;
+    // Friends & family vencida: el aviso y dónde comprarlo, sin campo para el serial (es otra versión).
+    const bool ff = !d.ff_until.empty();
+    const std::string body_s = ff ? t("ff.expired_body", {{"date", d.ff_until}}) : t("serial.body");
     RichText body;
-    body.append(t("serial.body"), ui.body_md, InkRole::Text2);
+    body.append(body_s, ui.body_md, InkRole::Text2);
     float bh = layout_rich(body, ui.body_md, w).height;
-    float total = 32 + MD + bh + XL + 16 + (d.settings_err[SS_SERIAL].empty() ? 0 : SM + 16) + (d.buy ? XL + 28 : 0);
+    float total = 32 + MD + bh + (ff ? 0 : XL + 16) + (d.settings_err[SS_SERIAL].empty() ? 0 : SM + 16) + (d.buy ? XL + 28 : 0);
     float y = d.title_h + std::max((float)MD, (H - total) / 2);
     cv.draw_image(ui.avatar, (int)x, (int)y);
-    text(ui.title_lg, x + 32 + SM, y + 2, t("serial.title"), th.text);
+    text(ui.title_lg, x + 32 + SM, y + 2, ff ? t("ff.expired_title") : t("serial.title"), th.text);
     y += 32 + MD;
-    y += para(t("serial.body"), ui.body_md, InkRole::Text2, x, y, w) + XL;
-    serial_row(x, y, w);
-    y += 16;
+    y += para(body_s, ui.body_md, InkRole::Text2, x, y, w);
+    if (!ff) {
+      y += XL;
+      serial_row(x, y, w);
+      y += 16;
+    }
     if (!d.settings_err[SS_SERIAL].empty()) {
       y += SM;
       text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, d.settings_err[SS_SERIAL], w), th.error);
@@ -1599,9 +1616,11 @@ struct Painter : Gui {
 
     // 0. El serial: en qué anda la prueba (o el número, si ya compró) y el campo para pegarlo.
     header(t("settings.serial"), {d.serial_status}, 0, -1, SS_SERIAL);
-    y += MD;
-    serial_row(x, y, w);
-    y += 16;
+    if (d.ff_until.empty()) {  // friends & family: sin serial, solo la fecha en que vence
+      y += MD;
+      serial_row(x, y, w);
+      y += 16;
+    }
     divider();
 
     // 1. Reproductor.
@@ -1889,6 +1908,7 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   marquee_ = Rect{};
   Painter p{{cv, th, zones_, s.hover}, *this, s, data};
   backdrop(cv, th, s.screen == Screen::License ? Rect{} : p.column());
+  p.watermark(s.screen == Screen::License ? 0 : p.main_left());
   if (s.screen == Screen::License) {  // sin la columna ni nada más: solo el serial
     p.license();
     p.window_buttons();

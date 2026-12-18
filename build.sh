@@ -3,6 +3,8 @@
 # Compila el monorepo (gui/ y bicho/) dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux (desarrollo);
 # dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz;
 # dist-xp, out/dist/bicho-xp.zip (sin el ini, el db ni los modelos de voz de out/xp, que son tuyos).
+# dist-ff, out/dist/bicho-ff.zip: la versión "friends & family" para regalar (sin serial, con marca de agua,
+# deja de andar a los FF_DAYS días de armada; por defecto 15). Anda en XP y en los Windows nuevos.
 set -e
 cd "$(dirname "$0")"
 TARGET="${1:-all}"
@@ -52,6 +54,15 @@ case "$TARGET" in
     run "$XP && rm -rf /tmp/p && mkdir -p /tmp/p/bicho-xp out/dist &&
       cp out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho-xp/ &&
       cp -r out/xp/lang /tmp/p/bicho-xp/ && rm -f out/dist/bicho-xp.zip && cd /tmp/p && python3 -m zipfile -c /src/out/dist/bicho-xp.zip bicho-xp && echo out/dist/bicho-xp.zip" ;;
+  dist-ff)
+    UNTIL=$(( $(date +%s) + ${FF_DAYS:-15} * 86400 ))
+    run "cmake -S . -B out/xp-ff -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release -DBICHO_FF_UNTIL=$UNTIL >/dev/null &&
+      cmake --build out/xp-ff --target bicho &&
+      sh bicho/tools/check_xp_imports.sh out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll &&
+      rm -rf /tmp/p && mkdir -p /tmp/p/bicho-ff out/dist &&
+      cp out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho-ff/ &&
+      cp -r out/xp-ff/lang /tmp/p/bicho-ff/ && rm -f out/dist/bicho-ff.zip && cd /tmp/p && python3 -m zipfile -c /src/out/dist/bicho-ff.zip bicho-ff &&
+      echo \"out/dist/bicho-ff.zip: vence el \$(date -d @$UNTIL +%Y-%m-%d)\"" ;;
   linux)  run "$LINUX" ;;
   linux64) linux_old x86_64 64 ;;
   linux32) linux_old i686 32 ;;
@@ -72,5 +83,5 @@ case "$TARGET" in
   test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File bicho/tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
   shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
-  *) echo "uso: $0 [xp|dist-xp|linux|linux32|linux64|dist-linux|voice|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
+  *) echo "uso: $0 [xp|dist-xp|dist-ff|linux|linux32|linux64|dist-linux|voice|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
 esac

@@ -218,6 +218,12 @@ target_link_libraries(bicho_llm PUBLIC bicho_play bicho_net)
 # --- Programas ---------------------------------------------------------------
 add_executable(bicho WIN32 src/app/main_gui.cpp ${GUI_RC})
 target_link_libraries(bicho PRIVATE bicho_core bicho_scan bicho_play bicho_llm)
+# Friends & family (./build.sh dist-ff): sin serial, con marca de agua, y deja de andar en esa fecha
+# (segundos desde 1970). Vacío: el bicho de siempre.
+set(BICHO_FF_UNTIL "" CACHE STRING "friends & family: vence en esta fecha (segundos desde 1970)")
+if(BICHO_FF_UNTIL)
+  target_compile_definitions(bicho PRIVATE BICHO_FF_UNTIL=${BICHO_FF_UNTIL}LL)
+endif()
 # Los idiomas van también sueltos al lado del ejecutable (lang/es.json...): se pueden editar sin compilar.
 add_custom_command(TARGET bicho POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets/i18n $<TARGET_FILE_DIR:bicho>/lang)

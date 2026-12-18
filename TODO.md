@@ -134,6 +134,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
   - [x] Lista de seriales bloqueados (`kBlocked` en `license.cpp`), vacía por ahora.
   - [x] El bicho que se entrega sin los datos de muestra (los chats del mock y sus textos van en `bicho-demo`, solo para las pruebas) y sin `bicho-cli` en el zip ni en los .tar.gz.
   - [ ] **itch.io:** armar la página, subir el bicho, y en Distribute → External keys → "Other" pegar una tanda de `bicho-keygen make`. Después, la URL en `kBuyUrl` (`license.cpp`): mientras esté vacía, el botón "comprar el bicho" no aparece.
+  - [x] **Friends & family** (para regalar en Reddit antes de vender): `./build.sh dist-ff` arma `out/dist/bicho-ff.zip`. Sin serial ni prueba; marca de agua de fondo en todas las pantallas ("BiCHO · friends & family · no se vende · vence el …") y "(friends & family)" en el título; deja de andar a los 15 días de armada (`FF_DAYS=30 ./build.sh dist-ff` para otro plazo). Vencida, solo la pantalla de "esta versión venció" (atrasar el reloj no sirve). El BiCHO normal no cambia.
   - [ ] **Server de activaciones** (decidido 2026-12-18: el serial solo, sin internet, no alcanza):
     - [ ] BiCHO le manda el serial y un número de la PC (del hardware; nada personal: ni chats, ni qué escucha, ni la colección).
     - [ ] El server mira que el serial exista, no esté bloqueado y en cuántas PCs se activó (propuesta: hasta 3).
