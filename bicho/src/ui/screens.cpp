@@ -1133,14 +1133,14 @@ struct Painter : Gui {
   void title_chat() {
     if (!d.title_h || st.screen != Screen::Chat || st.active_chat < 0 || st.active_chat >= (int)d.chats.size()) return;
     const ChatData& c = d.chats[st.active_chat];
-    float x = (float)main_left() + MD, y = (d.title_h - 16) / 2.0f;
+    float x = (float)main_left() + MD, y = (d.title_h - 24) / 2.0f;
     float room = std::min(280.0f, cv.width() - 3 * 42.0f - MD - x);
     if (c.pinned) {
       icon(ICON_PIN, ui.icon_14, x, (d.title_h - 14) / 2.0f, th.accent);
       x += 14 + 6;
       room -= 14 + 6;
     }
-    if (room > 24) text(ui.mono_sm_bold, x, y, ellipsize(ui.mono_sm_bold, c.title, room), th.text2);
+    if (room > 24) text(ui.title_lg, x, y, ellipsize(ui.title_lg, c.title, room), th.text);  // como "escanear" y "ajustes"
   }
 
   // Caja del contenido principal: max-w-2xl centrada, px-8 py-8.
