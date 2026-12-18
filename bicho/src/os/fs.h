@@ -74,7 +74,8 @@ std::string temp_dir();
 
 // Carpeta del ejecutable (sin separador final).
 std::string exe_dir();
-// Dónde van bicho.ini y bicho.db: al lado del .exe si ahí se puede escribir (modo portable,
+// Dónde van bicho.ini y bicho.db: instalado (hay un "installed" al lado del .exe, Windows), %APPDATA%\bicho;
+// si no, al lado del .exe si ahí se puede escribir (modo portable,
 // lo normal en XP); si no, %APPDATA%\bicho o ~/.config/bicho.
 std::string data_dir();
 std::string home_dir();

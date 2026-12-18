@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       g++-mingw-w64-i686 mingw-w64-tools binutils-mingw-w64-i686 \
       g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64 \
       libx11-dev \
-      python3 python3-fonttools python3-pil \
+      python3 python3-fonttools python3-pil nsis \
       xvfb x11-apps imagemagick xdotool xclip \
     && rm -rf /var/lib/apt/lists/*
 

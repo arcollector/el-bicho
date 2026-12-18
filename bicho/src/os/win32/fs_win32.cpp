@@ -221,11 +221,14 @@ std::string home_dir() {
 }
 
 std::string data_dir() {
-  // Portable: si se puede escribir al lado del .exe, ahí. Se prueba creando un archivo.
+  // Instalado (el instalador deja "installed" al lado del .exe): siempre %APPDATA%\bicho, de cada usuario.
+  // Si no, portable: si se puede escribir al lado del .exe, ahí. Se prueba creando un archivo.
   std::string dir = exe_dir();
+  bool installed = file_info(join_path(dir, "installed")).exists;
   std::string probe = join_path(dir, "bicho.escritura");
-  HANDLE h = CreateFileW(widen(probe).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                         FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+  HANDLE h = installed ? INVALID_HANDLE_VALUE
+                      : CreateFileW(widen(probe).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                    FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   if (h != INVALID_HANDLE_VALUE) {
     CloseHandle(h);
     return dir;

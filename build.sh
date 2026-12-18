@@ -1,8 +1,9 @@
 #!/bin/sh
-# ./build.sh [xp|dist-xp|linux|linux32|linux64|dist-linux|voice|all|assets|xp-exports|shell]   (por defecto: all)
+# ./build.sh [xp|dist-xp|dist-win|linux|linux32|linux64|dist-linux|voice|all|assets|xp-exports|shell]   (por defecto: all)
 # Compila el monorepo (gui/ y bicho/) dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux (desarrollo);
 # dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz;
-# dist-xp, out/dist/bicho-xp.zip (sin el ini, el db ni los modelos de voz de out/xp, que son tuyos).
+# dist-xp, out/dist/bicho-xp.zip (sin el ini, el db ni los modelos de voz de out/xp, que son tuyos);
+# dist-win, out/dist/bicho-setup.exe: el instalador de Windows (XP y los nuevos), con lo mismo.
 # dist-ff, out/dist/bicho-ff.zip: la versión "friends & family" para regalar (sin serial, con marca de agua,
 # deja de andar a los FF_DAYS días de armada; por defecto 15). Anda en XP y en los Windows nuevos.
 set -e
@@ -54,6 +55,14 @@ case "$TARGET" in
     run "$XP && rm -rf /tmp/p && mkdir -p /tmp/p/bicho-xp out/dist &&
       cp out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho-xp/ &&
       cp -r out/xp/lang /tmp/p/bicho-xp/ && rm -f out/dist/bicho-xp.zip && cd /tmp/p && python3 -m zipfile -c /src/out/dist/bicho-xp.zip bicho-xp && echo out/dist/bicho-xp.zip" ;;
+  dist-win)
+    # El instalador de Windows (NSIS): los mismos archivos que dist-xp, con accesos directos y desinstalador.
+    run "$XP && rm -rf /tmp/p && mkdir -p /tmp/p/win/lang out/dist &&
+      cp out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/win/ &&
+      cp out/xp/lang/*.json /tmp/p/win/lang/ &&
+      N=\$(sed -n 's/#define BICHO_BUILD //p' out/xp/_bicho/version_rc.h) &&
+      makensis -V2 -DSRC=/tmp/p/win -DBUILD=\$N -DICON=/src/bicho/assets/gen/bicho.ico -DOUT=/src/out/dist/bicho-setup.exe bicho/tools/installer.nsi &&
+      echo out/dist/bicho-setup.exe" ;;
   dist-ff)
     UNTIL=$(( $(date +%s) + ${FF_DAYS:-15} * 86400 ))
     run "cmake -S . -B out/xp-ff -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release -DBICHO_FF_UNTIL=$UNTIL >/dev/null &&
