@@ -2011,6 +2011,7 @@ class App : public WindowHandler {
     });
     for (size_t i = 0; i < found.size() && i < 3; ++i)
       data_.hint_bands.push_back({lib_.bands[found[i]].name, band_albums_[found[i]]});
+    data_.hint_on = !data_.hint_bands.empty();  // sin ninguna, no se muestra nada
   }
 
   // Un botón de abajo de una respuesta: pone o encola sus temas, o abre la banda; queda con ✓ y lo que pasó.

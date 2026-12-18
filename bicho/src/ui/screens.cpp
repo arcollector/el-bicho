@@ -1192,18 +1192,13 @@ struct Painter : Gui {
   }
 
   // "en tu colección: ▣ Slayer (7 discos) · ▣ Sepultura (6 discos)": las bandas que empiezan con la
-  // última palabra del campo (clic: su panel), o "no aparece en tu colección". Nada si no se escribió.
+  // última palabra del campo (clic: su panel). Si no hay ninguna, nada.
   void hint_row(float x, float y, float w) {
-    if (!d.hint_on) return;
+    if (!d.hint_on || d.hint_bands.empty()) return;
     const float right = x + w;
     float bl = std::round(baseline_for(ui.mono_sm, y));
     Ink dim{th.text2, 1.0f, th.text_lut};
     x += draw_text(cv, ui.mono_sm, x, bl, t("prompt.hint_in_collection"), dim) + SM;
-    if (d.hint_bands.empty()) {
-      draw_text(cv, ui.mono_sm, x, bl, ellipsize(ui.mono_sm, t("prompt.hint_none"), std::max(0.0f, right - x)),
-                Ink{th.text2, 0.75f, th.text_lut});
-      return;
-    }
     for (size_t i = 0; i < d.hint_bands.size(); ++i) {
       const AppData::HintBand& b = d.hint_bands[i];
       std::string count = " " + t("prompt.hint_albums", (int64_t)b.albums);

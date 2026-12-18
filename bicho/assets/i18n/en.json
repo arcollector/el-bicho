@@ -123,7 +123,6 @@
     "no_llm": "no llm",
     "editing": "editing the request · esc cancels",
     "hint_in_collection": "in your collection:",
-    "hint_none": "not in your collection",
     "hint_albums_one": "({{count}} album)",
     "hint_albums_other": "({{count}} albums)"
   },

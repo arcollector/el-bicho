@@ -123,7 +123,6 @@
     "no_llm": "sin llm",
     "editing": "editando el pedido · esc cancela",
     "hint_in_collection": "en tu colección:",
-    "hint_none": "no aparece en tu colección",
     "hint_albums_one": "({{count}} disco)",
     "hint_albums_other": "({{count}} discos)"
   },

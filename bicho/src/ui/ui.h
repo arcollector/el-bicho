@@ -266,7 +266,7 @@ struct AppData {
   int chat_menu = -1;       // el chat con el menú ⋮ abierto (fijar / renombrar / borrar)
   std::string prompt_note;  // arriba a la derecha del prompt: "editando el pedido · esc cancela"
   // Abajo del campo del chat, mientras se escribe: las bandas de la colección que empiezan con la última
-  // palabra ("en tu colección: Slayer (7 discos)"). hint_on: se muestra; vacío con hint_on: "no aparece".
+  // palabra ("en tu colección: Slayer (7 discos)"). hint_on: se muestra (solo si hay alguna).
   struct HintBand {
     std::string name;
     int albums = 0;
