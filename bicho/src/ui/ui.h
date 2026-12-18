@@ -11,7 +11,7 @@
 #include "gui/widgets.h"
 #include "ui/palette.h"
 
-enum class Screen { Chat, Scan, Settings };
+enum class Screen { Chat, Scan, Settings, License };  // License: la prueba terminó y no hay serial
 
 // Zonas clickeables del último cuadro dibujado.
 enum ZoneId {
@@ -52,6 +52,8 @@ enum ZoneId {
   Z_WIN_MIN,       // los botones de la ventana, cuando la barra de título es nuestra (Windows 10 y 11)
   Z_WIN_MAX,
   Z_WIN_CLOSE,
+  Z_SERIAL_GO,     // "activar": el serial pegado (en ajustes y en la pantalla del serial)
+  Z_BUY,           // "comprar en itch.io"
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -70,6 +72,7 @@ enum ZoneId {
   Z_FIELD_ORADD,   // y para OpenRouter
   Z_FIELD_NDURL,   // navidrome: la URL del servidor
   Z_FIELD_NDKEY,   // y su clave de API
+  Z_FIELD_SERIAL,  // el serial (ajustes y la pantalla del serial)
   Z_FIELD_CHAT,    // el nombre de un chat, mientras se lo renombra en la columna
   Z_FIELD_LAST = Z_FIELD_CHAT,
   Z_MODES = 400,         // Z_MODES + 10 * grupo + opción  (hasta 20 grupos)
@@ -163,7 +166,7 @@ struct NowView {
   double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
 };
 
-enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_VOICE, SS_WIDGET, SS_COUNT };
+enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_VOICE, SS_WIDGET, SS_SERIAL, SS_COUNT };
 
 // El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA, DEEPSEEK) como un <optgroup>.
 struct ModelItem {
@@ -254,7 +257,7 @@ struct AppData {
   std::vector<ChatData> chats;
   TextEdit prompt, folder, player_path, ollama_url, roots, chat_title;
   TextEdit nvidia_key, nvidia_add, deepseek_key, deepseek_add, google_key, google_add, openai_key, openai_add,
-      openrouter_key, openrouter_add, navidrome_url, navidrome_key;
+      openrouter_key, openrouter_add, navidrome_url, navidrome_key, serial;
   int renaming = -1;        // el chat que se está renombrando en la columna (-1: ninguno)
   int confirm_delete = -1;  // el chat que pide "¿borrar? sí / no"
   int chat_menu = -1;       // el chat con el menú ⋮ abierto (fijar / renombrar / borrar)
@@ -267,6 +270,9 @@ struct AppData {
   std::vector<std::string> google_models;
   std::vector<std::string> openai_models;
   std::vector<std::string> openrouter_models;
+  // El serial: "prueba: quedan 9 días" o "✓ registrado · n.º 12" (a la derecha, en ajustes); buy: hay dónde comprar.
+  std::string serial_status;
+  bool serial_ok = false, buy = false;
   std::string navidrome_status;            // a la derecha de "navidrome": "conectado · 1238 discos" o el error
   Probe navidrome = Probe::None;           // Checking: bajando el catálogo; Ok: contestó la última vez
   Probe ollama = Probe::None;
@@ -370,6 +376,7 @@ class Ui {
   // El fondo de la ventana (el degradado de abajo y la columna, con su grano): se arma una vez por tamaño.
   void backdrop(Canvas& cv, const Theme& th, const Rect& column);
   Canvas back_;
+  Rect back_col_;  // la columna con la que se armó (sin columna: la pantalla del serial)
 };
 
 // Datos de muestra: el chat del mock, uno con formato y links, y uno con 300 mensajes.

@@ -126,13 +126,15 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
 ## bicho: fases que faltan
 
 - [ ] **Fase 8 — usarlo un mes:** colección completa escaneada, uso diario, anotar en `molestias.md` qué falla.
-- [ ] **Fase 9 — seriales y venta:**
-  - [ ] Serial firmado con Ed25519 (Monocypher); el binario lleva solo la clave pública.
-  - [ ] `tools/keygen` para firmar seriales (solo en tu máquina; la clave privada, fuera del repo y con backup).
-  - [ ] Sección "serial" en ajustes, con verificación sin internet.
-  - [ ] Lista de seriales bloqueados en cada versión.
-  - [ ] Cobro: Gumroad / Lemon Squeezy / Paddle con webhook que manda el serial; Mercado Pago para Argentina.
-  - [ ] Definir qué es gratis y qué es pro.
+- [ ] **Fase 9 — seriales y venta** (decidido 2026-12-18: **pago único en itch.io**, como Aseprite; nada de suscripción ni server):
+  - [x] Serial firmado con ECDSA P-256 (el mbedTLS que ya va adentro, en vez de sumar Monocypher): `BICHO-` + 109 letras. El binario lleva solo la clave pública (`bicho/src/net/license.cpp`) y lo verifica sin internet. Se acepta pegado como venga (minúsculas, sin guiones, O por 0).
+  - [x] `bicho-keygen` (no va en los paquetes): `new CARPETA` y `make CARPETA N` (una tanda, anotada en `emitidos.txt`). La clave privada está en `C:\Users\martin\bicho-serial\` (fuera del repo). **Falta: hacerle backup.** El n.º 1 es de prueba.
+  - [x] Prueba de 14 días con todo; después, **solo la pantalla del serial** (sin columna, widget, botón del mouse ni nada de fondo). El primer arranque queda en `bicho.ini` y en `bicho.db` (vale el más viejo). Con el bicho abierto se mira cada minuto.
+  - [x] Sección "serial" en ajustes: lo que queda de prueba o "registrado · n.º 12", y el campo con "activar".
+  - [x] Lista de seriales bloqueados (`kBlocked` en `license.cpp`), vacía por ahora.
+  - [ ] **itch.io:** armar la página, subir el bicho, y en Distribute → External keys → "Other" pegar una tanda de `bicho-keygen make`. Después, la URL en `kBuyUrl` (`license.cpp`): mientras esté vacía, el botón "comprar el bicho" no aparece.
+  - [ ] Precio.
+  - [ ] Probar la pantalla del serial en XP y en el Windows de verdad (en Linux bajo Xvfb, `bicho/tools/test_serial.sh`, anda).
   - [ ] EULA y licencias completas en `LICENCIAS.txt`.
 - [ ] **Fase 10 — la base de bandas en un server propio:**
   - [ ] Armarla con los volcados de Wikidata y Discogs (CC0).

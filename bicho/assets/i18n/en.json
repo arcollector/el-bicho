@@ -250,8 +250,24 @@
     "bands_none": "no bands yet",
     "bands_after": "new ones get tagged when the scan ends"
   },
+  "serial": {
+    "title": "the trial is over",
+    "body": "Your 14-day trial has ended. To keep using el bicho, paste here the serial you got when you bought it.",
+    "activate": "activate",
+    "buy": "buy el bicho",
+    "trial_one": "trial: {{count}} day left",
+    "trial_other": "trial: {{count}} days left",
+    "trial_over": "trial over",
+    "registered": "registered · #{{n}}",
+    "malformed": "that is not an el bicho serial: check it is complete",
+    "bad": "that serial is not valid",
+    "blocked": "that serial was blocked (it leaked online)",
+    "empty": "paste the serial first"
+  },
   "settings": {
     "title": "settings",
+    "serial": "serial",
+    "serial_label": "serial:",
     "player": "player",
     "path": "path:",
     "no_path": "the path is missing",

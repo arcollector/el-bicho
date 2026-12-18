@@ -145,6 +145,8 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   d.navidrome_url.placeholder = "http://localhost:4533";
   field(d.navidrome_key, ui.mono_sm, "");
   field(d.chat_title, ui.body_sm, "");
+  field(d.serial, ui.mono_sm, "");
+  d.serial.placeholder = "BICHO-XXXXX-XXXXX-...";
   ui_placeholders(d);
 }
 

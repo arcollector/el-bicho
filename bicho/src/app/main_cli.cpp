@@ -21,6 +21,7 @@
 #include "core/version.h"
 #include "core/strutil.h"
 #include "net/https.h"
+#include "net/license.h"
 #include "os/fs.h"
 #include "scan/db.h"
 #include "scan/remote.h"
@@ -59,7 +60,7 @@ int usage() {
                "  bicho-cli jellyfin <url> info | search <text> | play <session> <text> | cmd <session> <Pause|Unpause|NextTrack|...> | volume <session> <0-100>\n"
                "      (user and password in JELLYFIN_USER / JELLYFIN_PASS)\n"
                "  bicho-cli navidrome <url> info | search <text> | play [--mp3] <text> | sync <bicho.db>   (Subsonic API key in NAVIDROME_KEY)\n"
-               "  bicho-cli render-mock chat[0-3]|chats|selector|voice|thinking|widget|widget-v|scan|settings out.png [width height] [--lang en]\n"
+               "  bicho-cli render-mock chat[0-3]|chats|selector|voice|thinking|widget|widget-v|scan|settings|serial out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
                "  bicho-cli bench         (300-message chat)\n"
@@ -71,6 +72,7 @@ int usage() {
                "  bicho-cli now [--player ...] [--path exe]\n"
                "  bicho-cli cover folder [out.png]\n"
                "  bicho-cli ask [-v] [--db bicho.db] [--host http://... | --key ... [--provider deepseek]] [--model m] [--playing track [--at N]] request...\n"
+               "  bicho-cli serial BICHO-...  (is this serial good?)\n"
                "  bicho-cli try [--db bicho.db] [--host ... | --key ...] [--model m] conversations.txt\n"
                "  bicho-cli models [--host http://... | --key ...]\n"
                "  bicho-cli chats [-v] [--db bicho.db]\n"
@@ -873,6 +875,34 @@ int selftest() {
   Ui ui;
   if (!ui.init()) return 1;
 
+  // El serial: firmado con una clave de prueba, bueno; tocado, otra clave o cortado, no.
+  {
+    std::string priv, pub, priv2, pub2;
+    expect(serial_new_key(&priv, &pub) && serial_new_key(&priv2, &pub2) && pub.size() == 130, "serial: new keys");
+    std::string s = serial_make(priv, 4242);
+    uint32_t n = 0;
+    expect(s.compare(0, 6, "BICHO-") == 0 && serial_check(s, &n, pub) == SerialCheck::Ok && n == 4242, "serial: good", s);
+    std::string loose;  // pegado en minúsculas, sin guiones ni "BICHO", con O en vez de 0 y un salto de línea
+    for (size_t i = 6; i < s.size(); ++i)
+      if (s[i] != '-') loose += s[i] == '0' ? 'o' : (char)std::tolower((unsigned char)s[i]);
+    loose.insert(40, "\n");
+    expect(serial_check(loose, &n, pub) == SerialCheck::Ok, "serial: pasted loosely", loose);
+    expect(serial_check(s, nullptr, pub2) == SerialCheck::BadSignature, "serial: other key");
+    std::string bad = s;
+    bad[12] = bad[12] == 'A' ? 'B' : 'A';
+    expect(serial_check(bad, nullptr, pub) == SerialCheck::BadSignature, "serial: one letter changed");
+    expect(serial_check(s.substr(0, s.size() - 3), nullptr, pub) == SerialCheck::Malformed, "serial: cut short");
+    expect(serial_check("  ", nullptr, pub) == SerialCheck::Empty && serial_check("hola", nullptr, pub) == SerialCheck::Malformed,
+           "serial: empty, junk");
+    expect(serial_check(s) == SerialCheck::BadSignature, "serial: the test key is not the bicho's");
+    expect(serial_make(priv, 0).empty() && serial_make(priv, 1 << 24).empty(), "serial: number out of range");
+    const int64_t day = 86400, t0 = 1700000000;
+    expect(trial_days_left(t0, t0) == kTrialDays && trial_days_left(t0, t0 + day - 1) == kTrialDays &&
+               trial_days_left(t0, t0 + 13 * day) == 1 && trial_days_left(t0, t0 + 14 * day) == 0 &&
+               trial_days_left(t0, t0 - 30 * day) == kTrialDays,
+           "trial days");
+  }
+
   // Idiomas: los dos JSON con las mismas claves; plurales, datos y números.
   {
     std::vector<std::string> es = i18n_keys("es"), en = i18n_keys("en"), only;
@@ -1184,6 +1214,7 @@ int render_mock(int argc, char** argv) {
     st.active_chat = screen.size() > 4 ? std::atoi(screen.c_str() + 4) : 0;
   } else if (screen == "scan") st.screen = Screen::Scan;
   else if (screen == "settings") st.screen = Screen::Settings;
+  else if (screen == "serial") st.screen = Screen::License;  // la prueba terminó: solo el serial
   else return usage();
   int w = argc >= 6 ? std::atoi(argv[4]) : 1000;
   int h = argc >= 6 ? std::atoi(argv[5]) : 700;
@@ -1199,6 +1230,8 @@ int render_mock(int argc, char** argv) {
   data.models.open = menu;
   data.title_h = title ? kTitleH : 0;
   data.side_tab = chats ? 1 : 0;
+  data.serial_status = t("serial.trial", (int64_t)9);
+  data.buy = true;
   for (size_t i = 0; i < i18n_languages().size(); ++i)
     if (i18n_languages()[i].code == i18n_lang()) data.language = (int)i;
   // Voz a texto: small bajado y en uso, medium bajando.
@@ -2110,7 +2143,7 @@ int main(int argc, char** argv) {
         {"Z_MODEL_PICK", Z_MODEL_PICK}, {"Z_SCAN_GO", Z_SCAN_GO},   {"Z_CONVO", Z_CONVO},
         {"Z_PROMPT", Z_PROMPT},   {"Z_FIELD_ROOTS", Z_FIELD_ROOTS}, {"Z_CHAT_ROW", Z_CHAT_ROW},
         {"Z_MSG_ACT", Z_MSG_ACT}, {"Z_TAB_NOW", Z_TAB_NOW},         {"Z_TAB_CHATS", Z_TAB_CHATS},
-        {"Z_SEEK", Z_SEEK},       {"Z_LIST_SHOW", Z_LIST_SHOW},     {"Z_TRACK_PLAY", Z_TRACK_PLAY},
+        {"Z_FIELD_SERIAL", Z_FIELD_SERIAL}, {"Z_SERIAL_GO", Z_SERIAL_GO}, {"Z_SEEK", Z_SEEK},       {"Z_LIST_SHOW", Z_LIST_SHOW},     {"Z_TRACK_PLAY", Z_TRACK_PLAY},
         {"Z_LIST_PREV", Z_LIST_PREV}, {"Z_LIST_NEXT", Z_LIST_NEXT},
     };
     for (const auto& z : zs) std::printf("%s %d\n", z.name, z.id);
@@ -2131,6 +2164,15 @@ int main(int argc, char** argv) {
   if (args[1] == "cover") return cmd_cover(args);
   if (args[1] == "ask") return cmd_ask(args);
   if (args[1] == "try") return cmd_try(args);
+  // Mirar un serial con la clave del bicho: bueno (y su número) o por qué no.
+  if (args[1] == "serial" && args.size() == 3) {
+    uint32_t n = 0;
+    SerialCheck c = serial_check(args[2], &n);
+    const char* why[] = {"ok", "empty", "malformed", "bad signature", "blocked"};
+    if (c == SerialCheck::Ok) std::printf("ok #%u\n", n);
+    else std::printf("%s\n", why[(int)c]);
+    return c == SerialCheck::Ok ? 0 : 1;
+  }
   if (args[1] == "models") return cmd_models(args);
   if (args[1] == "chats") return cmd_chats(args);
   if (args[1] == "tag") return cmd_tag(args);

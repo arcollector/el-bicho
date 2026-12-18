@@ -31,6 +31,7 @@
 #include "llm/client.h"
 #include "llm/tagger.h"
 #include "net/https.h"
+#include "net/license.h"
 #include "gui/image.h"
 #include "os/thread.h"
 #include "llm/voice.h"
@@ -108,18 +109,15 @@ class App : public WindowHandler {
       load_chat_list();
     }
     load_config_into_ui();
+    if (!demo_) trial_start();  // con los campos ya armados y antes de arrancar lo de fondo
     show_index_stats();
     validate_settings();
     if (!demo_) start_llm_check();
     if (!cfg_.navidrome_url.empty()) remote_set_key(cfg_.navidrome_url, cfg_.navidrome_key);
     load_library();
     // El servidor pudo haber cambiado mientras el bicho estaba cerrado: se baja si escaneó algo nuevo.
-    if (!demo_) {
-      start_nd_check();
-      start_remote_sync(true);
-    }
-    navidrome_status();
-    if (!demo_) maybe_tag();  // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
+    if (!demo_ && !locked_) start_background();
+    navidrome_status();  // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
     // BICHO_BANDA=nombre: arranca con el panel de esa banda abierto (para las pruebas).
     if (const char* band = std::getenv("BICHO_BANDA")) open_band(band);
     // BICHO_DISCO=id: lo mismo con el panel de un disco.
@@ -132,6 +130,91 @@ class App : public WindowHandler {
   }
 
   void open_scan() { click(Z_SCAN); }
+
+  // Lo que el bicho hace solo al arrancar (bajar el catálogo de Navidrome, etiquetar): bloqueado, espera al serial.
+  void start_background() {
+    start_nd_check();
+    start_remote_sync(true);  // el servidor pudo haber cambiado mientras el bicho estaba cerrado
+    maybe_tag();              // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
+  }
+
+  // --- El serial y la prueba ---------------------------------------------------
+
+  // El primer arranque queda en bicho.ini y en bicho.db: vale el más viejo (borrar uno no la reinicia).
+  void trial_start() {
+    int64_t now = (int64_t)std::time(nullptr), since = cfg_.trial_since;
+    Db db;
+    if (db.open(db_path_)) {
+      int64_t m = std::atoll(db.meta("trial_since").c_str());
+      if (m > 0 && (since <= 0 || m < since)) since = m;
+      if (since <= 0) since = now;
+      if (m != since) db.set_meta("trial_since", std::to_string(since));
+    }
+    if (since <= 0) since = now;
+    if (cfg_.trial_since != since) {
+      cfg_.trial_since = since;
+      cfg_.save();
+    }
+    refresh_serial(true);
+  }
+
+  // El estado del serial en ajustes y, si la prueba terminó sin serial, la pantalla del serial y nada más.
+  // `starting`: la ventana todavía no existe (el widget y el botón del mouse se arreglan al abrirla).
+  void refresh_serial(bool starting = false) {
+    uint32_t n = 0;
+    bool ok = serial_check(cfg_.serial, &n) == SerialCheck::Ok;
+    int left = trial_days_left(cfg_.trial_since, (int64_t)std::time(nullptr));
+    data_.serial_ok = ok;
+    data_.buy = kBuyUrl[0] != 0;
+    data_.serial_status = ok ? t("serial.registered", {{"n", std::to_string(n)}})
+                          : left > 0 ? t("serial.trial", (int64_t)left)
+                                     : t("serial.trial_over");
+    if (state_.focus != Z_FIELD_SERIAL) data_.serial.set_text(cfg_.serial);
+    bool was = locked_;
+    locked_ = !demo_ && !ok && left == 0;
+    serial_checked_ = now_ms();
+    if (starting) {
+      if (locked_) {
+        state_.screen = Screen::License;
+        state_.focus = Z_FIELD_SERIAL;
+        apply_hot_button();
+      }
+      return;
+    }
+    if (locked_ && !was) {
+      state_.screen = Screen::License;
+      data_.band.open = data_.album.open = false;
+      data_.models.open = false;
+      apply_widget();
+      apply_hot_button();
+      set_focus(Z_FIELD_SERIAL);
+    } else if (!locked_ && was) {
+      state_.screen = Screen::Chat;
+      apply_widget();
+      apply_hot_button();
+      start_background();
+      set_focus(Z_PROMPT);
+    }
+    window_invalidate();
+  }
+
+  // "activar" (o Enter, o salir del campo): el serial del campo, si es bueno, queda en bicho.ini.
+  void activate_serial() {
+    std::string v = trim(data_.serial.text());
+    if (v == cfg_.serial && data_.serial_ok) return;
+    SerialCheck c = serial_check(v);
+    if (c == SerialCheck::Ok || (v.empty() && !cfg_.serial.empty())) {
+      cfg_.serial = v;  // vacío: lo borró a mano
+      cfg_.save();
+      data_.settings_err[SS_SERIAL].clear();
+    } else {
+      data_.settings_err[SS_SERIAL] = t(c == SerialCheck::Empty       ? "serial.empty"
+                                        : c == SerialCheck::Malformed ? "serial.malformed"
+                                        : c == SerialCheck::Blocked   ? "serial.blocked"
+                                                                      : "serial.bad");
+    }
+    refresh_serial();
+  }
 
   // Dónde abrir la ventana: donde quedó al cerrar la última vez.
   WindowPlace place() const {
@@ -180,10 +263,14 @@ class App : public WindowHandler {
         window_invalidate();
         break;
       case WinEvent::Resize: window_invalidate(); break;
-      case WinEvent::HotButtonDown: hot_button(true); break;
-      case WinEvent::HotButtonUp: hot_button(false); break;
+      case WinEvent::HotButtonDown:
+        if (!locked_) hot_button(true);
+        break;
+      case WinEvent::HotButtonUp:
+        if (!locked_) hot_button(false);
+        break;
       case WinEvent::ThumbButton:
-        if (e.button >= 1 && e.button <= 5 && e.button != (int)PlayerCmd::Stop + 1) monitor_.command((PlayerCmd)(e.button - 1));
+        if (!locked_ && e.button >= 1 && e.button <= 5 && e.button != (int)PlayerCmd::Stop + 1) monitor_.command((PlayerCmd)(e.button - 1));
         break;
       case WinEvent::Wake:
         scan_progress();
@@ -256,7 +343,7 @@ class App : public WindowHandler {
   // Abre, cierra o cambia de capa el widget según ajustes.
   void apply_widget() {
     if (demo_) return;
-    const std::string& s = cfg_.widget_show;
+    const std::string& s = locked_ ? std::string("off") : cfg_.widget_show;
     data_.widget = s == "desktop" ? 1 : s == "top" ? 2 : 0;
     data_.widget_vertical = cfg_.widget_vertical ? 1 : 0;
     // Parado o acostado cambia el tamaño: se cierra y se abre de nuevo.
@@ -754,6 +841,8 @@ class App : public WindowHandler {
   }
 
   void timer() {
+    // La prueba puede terminar con el bicho abierto: se mira cada minuto.
+    if (!demo_ && !locked_ && !data_.serial_ok && now_ms() - serial_checked_ > 60000) refresh_serial();
     // El CD gira según el tiempo que pasó (no por tick): si el sistema atrasa el timer, no se frena.
     double t_ms = now_ms();
     if (data_.now.playing) {
@@ -847,6 +936,15 @@ class App : public WindowHandler {
   }
 
   void click(int z) {
+    if (z == Z_SERIAL_GO) {
+      activate_serial();
+      return;
+    }
+    if (z == Z_BUY) {
+      if (kBuyUrl[0]) open_url(kBuyUrl);
+      return;
+    }
+    if (locked_ && !(z >= Z_WIN_MIN && z <= Z_WIN_CLOSE)) return;
     // El menú ⋮ de un chat se cierra con cualquier clic que no sea en él (el ⋮ mismo lo abre y lo cierra).
     if (data_.chat_menu >= 0 && z != Z_CHAT_MENU && !(z >= Z_CHAT_ACT && z < Z_MSG_ACT)) data_.chat_menu = -1;
     if (z == Z_BRAIN_CANCEL) {
@@ -1248,6 +1346,12 @@ class App : public WindowHandler {
   void key(const WinEvent& e) {
     bool ctrl = e.mods & KMOD_CTRL;
     wake_caret();
+    // Sin serial, solo se escribe el serial (ningún atajo).
+    if (locked_) {
+      if (state_.focus != Z_FIELD_SERIAL) set_focus(Z_FIELD_SERIAL);
+      key_to_field(e);
+      return;
+    }
     // Pasando a texto: Esc cancela, y el campo no se toca (está bloqueado).
     if (data_.mic == AppData::MicState::Transcribing && state_.screen == Screen::Chat &&
         (state_.focus == Z_PROMPT || state_.focus == Z_NONE || e.key == KEY_ESC)) {
@@ -1375,6 +1479,8 @@ class App : public WindowHandler {
           add_model(net_of_add_zone(state_.focus));  // el campo queda con el foco, para agregar otro
         } else if (state_.focus == Z_FIELD_CHAT) {
           set_focus(Z_PROMPT);  // al salir del campo se guarda el nombre
+        } else if (state_.focus == Z_FIELD_SERIAL && locked_) {
+          activate_serial();  // malo: el campo sigue con el foco, para corregirlo
         } else {
           set_focus(Z_NONE);
         }
@@ -1406,6 +1512,7 @@ class App : public WindowHandler {
         (state_.focus == Z_PROMPT || state_.focus == Z_NONE))
       return;  // el campo está bloqueado mientras pasa a texto
     if (data_.models.open) close_model_menu();
+    if (locked_ && state_.focus != Z_FIELD_SERIAL) set_focus(Z_FIELD_SERIAL);
     if (state_.focus == Z_CONVO || (state_.focus == Z_NONE && state_.screen == Screen::Chat)) set_focus(Z_PROMPT);
     TextEdit* f = focused_field();
     if (!f) return;
@@ -2642,6 +2749,9 @@ class App : public WindowHandler {
       case Z_FIELD_CHAT:
         finish_rename(true);
         return;
+      case Z_FIELD_SERIAL:
+        activate_serial();
+        return;
       case Z_FIELD_NDURL:
       case Z_FIELD_NDKEY: {
         std::string url = trim(data_.navidrome_url.text());
@@ -3298,7 +3408,7 @@ class App : public WindowHandler {
   // soltarlo, a texto y, si así se eligió, se manda solo.
   void apply_hot_button() {
     if (demo_) return;
-    const std::string& b = cfg_.voice_button;
+    const std::string& b = locked_ ? std::string("none") : cfg_.voice_button;  // sin serial no se engancha el mouse
     window_set_hot_button(b == "back" ? 8 : b == "forward" ? 9 : b == "middle" ? 2 : 0);
   }
 
@@ -3658,6 +3768,8 @@ class App : public WindowHandler {
   bool reload_pending_ = false;
   ChatStore chats_;
   bool demo_ = false;
+  bool locked_ = false;          // la prueba terminó y no hay serial: solo la pantalla del serial
+  double serial_checked_ = 0;    // la última vez que se miró si terminó la prueba (con el bicho abierto)
   int uid_seq_ = 0;
   int edit_from_ = -1;      // editando: índice del pedido en la conversación (-1 = no)
   int edit_chat_uid_ = 0;   // en qué chat

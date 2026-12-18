@@ -108,7 +108,7 @@ add_subdirectory(third_party/mbedtls EXCLUDE_FROM_ALL)
 add_library(bicho_tls_platform STATIC src/net/tls_platform.cpp)
 target_link_libraries(bicho_tls_platform PRIVATE mbedcrypto)
 
-add_library(bicho_net STATIC src/net/https.cpp)
+add_library(bicho_net STATIC src/net/https.cpp src/net/license.cpp)
 target_include_directories(bicho_net PUBLIC src)
 target_link_libraries(bicho_net PUBLIC mbedtls mbedx509 mbedcrypto bicho_tls_platform bicho_core)
 if(WIN32)
@@ -221,6 +221,11 @@ target_link_libraries(bicho PRIVATE bicho_core bicho_scan bicho_play bicho_llm)
 # Los idiomas van también sueltos al lado del ejecutable (lang/es.json...): se pueden editar sin compilar.
 add_custom_command(TARGET bicho POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets/i18n $<TARGET_FILE_DIR:bicho>/lang)
+
+# Firma los seriales: solo en tu máquina (no va en los paquetes ni se arma con el resto).
+# La aleatoriedad (tls_platform.cpp) va como fuente: como librería quedaría antes de mbedcrypto.
+add_executable(bicho-keygen EXCLUDE_FROM_ALL src/app/main_keygen.cpp src/net/tls_platform.cpp)
+target_link_libraries(bicho-keygen PRIVATE bicho_net)
 
 add_executable(bicho-cli src/app/main_cli.cpp)
 target_link_libraries(bicho-cli PRIVATE bicho_core bicho_scan bicho_play bicho_llm)

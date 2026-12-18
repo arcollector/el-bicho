@@ -679,6 +679,8 @@ Con la muestra (qwen3.5 9B): Nasum → grindcore, Sweden; As I Lay Dying → met
 
 ### Fase 9: seriales y venta
 
+> **2026-12-18:** cambió el plan: pago único en itch.io (sin webhook ni server; los seriales se pegan en External keys), prueba de 14 días y después solo la pantalla del serial, ECDSA P-256 con el mbedTLS de adentro en vez de Ed25519. Lo hecho y lo que falta, en el TODO.
+
 - [ ] **Serial firmado con Ed25519 (Monocypher):** el serial lleva el nombre o mail del comprador, la versión y la fecha, más la firma, todo en Base32 en grupos (`BICHO-XXXXX-XXXXX-...`).
 - [ ] El binario lleva **solo la clave pública**. La privada vive en tu máquina, fuera del repo, con backup.
 - [ ] `tools/keygen`: corre solo en tu máquina y firma seriales.

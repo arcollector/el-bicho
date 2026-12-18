@@ -1,5 +1,6 @@
 #pragma once
 // La configuración de la máquina, guardada en bicho.ini (ver data_dir()).
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,9 @@ struct Config {
   // [window] x, y, width, height, maximized: dónde quedó la ventana al cerrar (width 0 = centrada).
   int win_x = 0, win_y = 0, win_w = 0, win_h = 0;
   bool win_max = false;
+  // [license] serial: el que compró en itch.io; since: el primer arranque (segundos desde 1970), para la prueba.
+  std::string serial;
+  int64_t trial_since = 0;
 
   // Lee el archivo. Si no existe deja los valores por defecto y devuelve true.
   bool load(const std::string& path);

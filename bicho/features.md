@@ -171,6 +171,13 @@ Se configuran en Ajustes, y en el chat se cambia de modelo con un menú:
 - **Cualquier idioma:** coreano, japonés, chino y símbolos. Si la letra del bicho no tiene un carácter, lo busca en las fuentes del sistema.
 - **Rápido incluso en XP:** un chat de 300 mensajes scrollea sin trabarse.
 
+## El serial (pago único)
+
+- **14 días de prueba con todo.** En ajustes dice cuántos días quedan.
+- **Después, el serial:** se compra una vez en itch.io y se pega en ajustes (o en la pantalla que aparece cuando termina la prueba). Sin serial, el bicho no hace nada más.
+- **Sin internet:** el serial se verifica en tu máquina; anda también en XP sin conexión.
+- **Se pega como venga:** con o sin guiones, en minúsculas, partido en dos renglones.
+
 ## Por dentro
 
 - **Escrito en C++**, compilado con Docker para XP (32 bits) y Linux (32 y 64). En Linux solo pide la libc y libX11, y anda desde 2014 en adelante.

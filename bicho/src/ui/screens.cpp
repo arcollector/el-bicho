@@ -1122,6 +1122,51 @@ struct Painter : Gui {
 
   // --- Pantallas ---------------------------------------------------------------
 
+  // "serial: [campo] [activar]" en un renglón de 16 (ajustes y la pantalla del serial).
+  void serial_row(float x, float y, float w) {
+    const std::string go = t("serial.activate");
+    float gw = 1 + 10 + text_width(ui.mono_sm, go) + 10 + 1;
+    float lw = text(ui.mono_sm, x, y, t("settings.serial_label"), th.text2);
+    field(Z_FIELD_SERIAL, x + lw + SM, y, w - lw - SM - (d.serial_ok ? 0 : gw + SM));
+    if (d.serial_ok) return;
+    Rect b{(int)(x + w - gw), (int)y - 6, (int)gw, 28};
+    black_button(b, st.hover == Z_SERIAL_GO);
+    text(ui.mono_sm, b.x + 11.0f, y, go, th.accent);
+    ui.add_zone(b, Z_SERIAL_GO);
+  }
+
+  // La prueba terminó: el bicho no hace nada más hasta que se ponga un serial (y dónde comprarlo).
+  void license() {
+    int W = cv.width(), H = cv.height() - d.title_h;
+    float w = std::min(560.0f, W - 2.0f * XL);
+    float x = (W - w) / 2;
+    RichText body;
+    body.append(t("serial.body"), ui.body_md, InkRole::Text2);
+    float bh = layout_rich(body, ui.body_md, w).height;
+    float total = 32 + MD + bh + XL + 16 + (d.settings_err[SS_SERIAL].empty() ? 0 : SM + 16) + (d.buy ? XL + 28 : 0);
+    float y = d.title_h + std::max((float)MD, (H - total) / 2);
+    cv.draw_image(ui.avatar, (int)x, (int)y);
+    text(ui.title_lg, x + 32 + SM, y + 2, t("serial.title"), th.text);
+    y += 32 + MD;
+    y += para(t("serial.body"), ui.body_md, InkRole::Text2, x, y, w) + XL;
+    serial_row(x, y, w);
+    y += 16;
+    if (!d.settings_err[SS_SERIAL].empty()) {
+      y += SM;
+      text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, d.settings_err[SS_SERIAL], w), th.error);
+      y += 16;
+    }
+    if (d.buy) {
+      y += XL;
+      const std::string buy = t("serial.buy");
+      Rect b{(int)x, (int)y, (int)(text_width(ui.body_md_bold, buy) + 2 * MD), 28};
+      bool hot = st.hover == Z_BUY;
+      cv.fill_round_rect(b, 8, hot ? over(th.accent, th.text, 0.15f) : th.accent);
+      text(ui.body_md_bold, b.x + (float)MD, b.y + 4.0f, buy, th.bg);
+      ui.add_zone(b, Z_BUY);
+    }
+  }
+
   void chat() {
     Rect m = main_box();
     float x = m.x, w = m.w;
@@ -1552,6 +1597,13 @@ struct Painter : Gui {
       y += 1 + LG;
     };
 
+    // 0. El serial: en qué anda la prueba (o el número, si ya compró) y el campo para pegarlo.
+    header(t("settings.serial"), {d.serial_status}, 0, -1, SS_SERIAL);
+    y += MD;
+    serial_row(x, y, w);
+    y += 16;
+    divider();
+
     // 1. Reproductor.
     // El del sistema: winamp en Windows, audacious en Linux (no se elige).
     header(t("settings.player"), {d.player == 1 ? "audacious" : "winamp"}, 0, -1, SS_PLAYER);
@@ -1760,7 +1812,9 @@ void Ui::draw_marquee(Canvas& cv, const UiState& s, AppData& data) {
 
 void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col) {
   const int W = cv.width(), H = cv.height();
-  if (back_.width() != W || back_.height() != H) {
+  if (back_.width() != W || back_.height() != H || col.x != back_col_.x || col.y != back_col_.y || col.w != back_col_.w ||
+      col.h != back_col_.h) {
+    back_col_ = col;
     // El grano: un mosaico fijo de -1, 0 y 1, que además disimula los escalones del degradado.
     constexpr int T = 128;
     static int8_t grain[T * T];
@@ -1800,6 +1854,10 @@ void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col) {
       }
     }
     // La columna (rounded-2xl, borde suave), con su grano.
+    if (col.w <= 0) {
+      std::copy_n(back_.pixels(), (size_t)W * H, cv.pixels());
+      return;
+    }
     back_.fill_round_rect(col, 16, th.sidebar);
     for (int y = col.y + 8; y < col.bottom() - 8; ++y) {
       uint32_t* row = back_.pixels() + (size_t)y * W;
@@ -1830,12 +1888,18 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   const Theme& th = theme(s);
   marquee_ = Rect{};
   Painter p{{cv, th, zones_, s.hover}, *this, s, data};
-  backdrop(cv, th, p.column());
+  backdrop(cv, th, s.screen == Screen::License ? Rect{} : p.column());
+  if (s.screen == Screen::License) {  // sin la columna ni nada más: solo el serial
+    p.license();
+    p.window_buttons();
+    return;
+  }
   p.sidebar();
   switch (s.screen) {
     case Screen::Chat: p.chat(); break;
     case Screen::Scan: p.scan(); break;
     case Screen::Settings: p.settings(); break;
+    case Screen::License: break;
   }
   if (data.band.open) p.band_panel();
   else if (data.album.open) p.album_panel();
