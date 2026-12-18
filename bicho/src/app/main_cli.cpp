@@ -728,10 +728,12 @@ void selftest_scan() {
       ce.save();
       std::string et;
       read_file(es_ini, et, 1 << 16);
+      // En Windows clean_path pasa las barras a "\", así que el roots guardado depende del SO.
+      std::string want_roots = "roots = " + join_roots(ce.roots);
       expect(et.find("reproductor") == std::string::npos && et.find("raices") == std::string::npos &&
                  et.find("modelo") == std::string::npos && et.find("idioma") == std::string::npos &&
                  et.find("escanear") == std::string::npos && et.find("scan = all") != std::string::npos &&
-                 et.find("roots = /m/x") != std::string::npos && et.find("use = winamp") != std::string::npos,
+                 et.find(want_roots) != std::string::npos && et.find("use = winamp") != std::string::npos,
              "old Spanish ini keys are rewritten in English", et);
       cf.deepseek_key = "sk-abc";
       cf.deepseek_models = {"deepseek-flash", "deepseek-v4-pro"};

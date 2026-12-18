@@ -146,7 +146,8 @@ foreach ($mode in @(@(800, 600), @(1280, 800))) {
 
 # Escanear desde la ventana: bicho.ini portable al lado del .exe con la carpeta de muestra,
 # bicho.exe --escanear y un Enter por el teclado de la VM.
-Guest-Run "del C:\bicho\bicho.ini C:\bicho\bicho.db* 2>nul & (echo [general]& echo folder = C:\bicho\muestra)> C:\bicho\bicho.ini" 30000 | Out-Null
+# El escaneo lee [library] roots (la carpeta que se elige en ajustes); [general] folder es de antes del rediseño.
+Guest-Run "del C:\bicho\bicho.ini C:\bicho\bicho.db* 2>nul & (echo [library]& echo roots = C:\bicho\muestra)> C:\bicho\bicho.ini" 30000 | Out-Null
 Guest-Kill
 # Directo y no por Vbm: al llamar a una función, PowerShell se come el "--".
 & $vbm guestcontrol $Vm @auth start --exe "C:\bicho\bicho.exe" -- --escanear 2>&1 | Out-Null
@@ -177,6 +178,9 @@ if (($r.Out -join "") -ne "si") {
   Write-Host "--    Winamp (no está instalado en la VM: salteado)"
 } else {
   Guest-Run "taskkill /IM winamp.exe /F >nul 2>&1" 20000 | Out-Null
+  # Abrir Winamp (el asistente de la primera vez hay que haberlo pasado a mano alguna vez).
+  & $vbm guestcontrol $Vm @auth start --exe $winamp 2>&1 | Out-Null
+  Start-Sleep -Seconds 6
   # Desde la consola: buscar, mandar a Winamp y preguntarle qué suena.
   $r = Guest-Run "C:\bicho\bicho-cli.exe play --db C:\bicho\bicho.db --player winamp nasum shift"
   if ($r.Code -eq 0) { Ok "play desde la consola: $($r.Out[0])" } else { Fail "play desde la consola" $r.Out }
