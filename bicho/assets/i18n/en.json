@@ -320,7 +320,7 @@
     "voice_recommended": "(recommended)",
     "voice_auto": "automatic",
     "voice_engine": "speech to text by",
-    "voice_local": "whisper (here)",
+    "voice_local": "whisper (local)",
     "voice_google": "google (cloud)",
     "voice_google_key": "the google api key is missing in llm providers",
     "mic_hold": "chat microphone",

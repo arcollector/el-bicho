@@ -274,7 +274,7 @@ HttpsResult http_request_impl(const std::string& method, const std::string& url,
   if ((u.tls && u.port != "443") || (!u.tls && u.port != "80")) hostport += ":" + u.port;
   // Nombre y versión, sin contacto (decidido 2026-12-09).
   std::string req = method + " " + u.path + " HTTP/1.1\r\nHost: " + hostport +
-                    "\r\nUser-Agent: ElBichoMusical/0.6\r\nAccept: */*\r\nConnection: " +
+                    "\r\nUser-Agent: BiCHO/0.6\r\nAccept: */*\r\nConnection: " +
                     (keepalive ? "keep-alive" : "close") + "\r\n";
   for (const std::string& h : headers) req += h + "\r\n";
   if (!body.empty() || method == "POST") req += "Content-Length: " + std::to_string(body.size()) + "\r\n";

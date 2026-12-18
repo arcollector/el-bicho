@@ -38,7 +38,7 @@ JfItem read_item(const Json& o) {
 bool Jellyfin::call(const std::string& method, const std::string& path, const std::string& body, std::string* out,
                     std::string* err) {
   // Así se presenta un cliente de Jellyfin; con el token, además, quién es.
-  std::string auth = "Authorization: MediaBrowser Client=\"bicho\", Device=\"bicho\", DeviceId=\"bicho-musical\", Version=\"1\"";
+  std::string auth = "Authorization: MediaBrowser Client=\"bicho\", Device=\"bicho\", DeviceId=\"bicho\", Version=\"1\"";
   if (!token_.empty()) auth += ", Token=\"" + token_ + "\"";
   std::vector<std::string> h = {auth};
   if (!body.empty()) h.push_back("Content-Type: application/json");

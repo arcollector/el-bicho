@@ -320,7 +320,7 @@
     "voice_recommended": "(recomendado)",
     "voice_auto": "automático",
     "voice_engine": "quién lo pasa a texto",
-    "voice_local": "whisper (acá)",
+    "voice_local": "whisper (local)",
     "voice_google": "google (en la nube)",
     "voice_google_key": "falta la api key de google en llm providers",
     "mic_hold": "micrófono del chat",
