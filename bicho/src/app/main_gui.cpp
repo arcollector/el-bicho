@@ -155,7 +155,7 @@ class App : public WindowHandler {
     };
     Db db;
     bool db_ok = db.open(db_path_);
-    if (db_ok) take(db.meta("trial_since"), db.meta("trial_seen"));
+    if (db_ok) take(db.meta("rk0"), db.meta("rk1"));
     take(app_value("a"), app_value("b"));
     if (since <= 0) since = now;
     trial_seen_ = seen;
@@ -166,8 +166,8 @@ class App : public WindowHandler {
   void save_trial(int64_t since, int64_t seen, Db* db) {
     std::string s = std::to_string(since), n = std::to_string(seen);
     if (db) {
-      if (db->meta("trial_since") != s) db->set_meta("trial_since", s);
-      if (db->meta("trial_seen") != n) db->set_meta("trial_seen", n);
+      if (db->meta("rk0") != s) db->set_meta("rk0", s);
+      if (db->meta("rk1") != n) db->set_meta("rk1", n);
     }
     if (app_value("a") != s) set_app_value("a", s);
     if (app_value("b") != n) set_app_value("b", n);
