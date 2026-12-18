@@ -67,7 +67,7 @@ click_zone() {
 # Las esperas: sin LLM la ventana contesta enseguida; con Ollama (BICHO_TEST_LLM=1), hasta 5 minutos.
 WAIT=${BICHO_TEST_WAIT:-30}
 sleep 1
-$BIN/bicho --demo &   # los chats del mock, en memoria
+$BIN/bicho-demo --demo &   # los chats del mock, en memoria (el bicho que se entrega no lo tiene)
 APP=$!
 sleep 1.5
 WIN=$(xdotool search --class bicho | head -1)

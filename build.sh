@@ -42,7 +42,7 @@ linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32
     sh bicho/tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/bicho-whisper out/linux$2/bicho-whisper-sse out/linux$2/libsqlite3.so out/linux$2/libgui.so &&
     { out/linux$2/bicho-cli selftest > /tmp/st.txt; r=\$?; tail -1 /tmp/st.txt; [ \$r = 0 ]; } &&
     rm -rf /tmp/p && mkdir -p /tmp/p/bicho out/dist &&
-    cp -r out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/bicho-whisper out/linux$2/bicho-whisper-sse out/linux$2/libsqlite3.so out/linux$2/libgui.so out/linux$2/lang /tmp/p/bicho/ &&
+    cp -r out/linux$2/bicho out/linux$2/bicho-whisper out/linux$2/bicho-whisper-sse out/linux$2/libsqlite3.so out/linux$2/libgui.so out/linux$2/lang /tmp/p/bicho/ &&
     tar -C /tmp/p -czf out/dist/bicho-linux$2.tar.gz bicho && echo out/dist/bicho-linux$2.tar.gz"
 }
 
@@ -50,7 +50,7 @@ case "$TARGET" in
   xp)     run "$XP" ;;
   dist-xp)
     run "$XP && rm -rf /tmp/p && mkdir -p /tmp/p/bicho-xp out/dist &&
-      cp out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho-xp/ &&
+      cp out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho-xp/ &&
       cp -r out/xp/lang /tmp/p/bicho-xp/ && rm -f out/dist/bicho-xp.zip && cd /tmp/p && python3 -m zipfile -c /src/out/dist/bicho-xp.zip bicho-xp && echo out/dist/bicho-xp.zip" ;;
   linux)  run "$LINUX" ;;
   linux64) linux_old x86_64 64 ;;

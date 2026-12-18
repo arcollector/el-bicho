@@ -62,7 +62,7 @@ add_library(bicho_core STATIC
   src/ui/screens.cpp
   src/ui/markup.cpp
   src/ui/conversation.cpp
-  src/ui/demo.cpp
+  src/ui/fields.cpp
   src/core/strutil.cpp
   src/core/ini.cpp
   src/core/config.cpp
@@ -227,5 +227,15 @@ add_custom_command(TARGET bicho POST_BUILD
 add_executable(bicho-keygen EXCLUDE_FROM_ALL src/app/main_keygen.cpp src/net/tls_platform.cpp)
 target_link_libraries(bicho-keygen PRIVATE bicho_net)
 
+# Los datos de muestra (los chats del mock): para render-mock, las pruebas y bicho-demo. No van en el bicho
+# que se entrega: ni sus textos quedan adentro.
+add_library(bicho_demo STATIC src/ui/demo.cpp)
+target_link_libraries(bicho_demo PUBLIC bicho_core)
+
+# El mismo bicho con "--demo" (los chats del mock en memoria): solo para las pruebas, no se entrega.
+add_executable(bicho-demo WIN32 src/app/main_gui.cpp ${GUI_RC})
+target_compile_definitions(bicho-demo PRIVATE BICHO_DEMO)
+target_link_libraries(bicho-demo PRIVATE bicho_demo bicho_core bicho_scan bicho_play bicho_llm)
+
 add_executable(bicho-cli src/app/main_cli.cpp)
-target_link_libraries(bicho-cli PRIVATE bicho_core bicho_scan bicho_play bicho_llm)
+target_link_libraries(bicho-cli PRIVATE bicho_demo bicho_core bicho_scan bicho_play bicho_llm)

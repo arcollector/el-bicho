@@ -132,6 +132,7 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
   - [x] Prueba de 14 días con todo; después, **solo la pantalla del serial** (sin columna, widget, botón del mouse ni nada de fondo). El primer arranque y la fecha más nueva que vio quedan en `bicho.ini`, en `bicho.db` y en el registro (`HKCU\Software\ochib`, valores `a` y `b`: no dice de quién es): vale el arranque más viejo y la fecha más nueva, así que borrar un archivo no la reinicia y atrasar el reloj no regala días. Con el bicho abierto se mira cada minuto. Contra el que modifica el .exe no hay nada que hacer (r/winamp está lleno de gente que sabe): lo que protege de verdad es que el serial dé algo que el crack no (versiones nuevas, la base de bandas de la fase 10).
   - [x] Sección "serial" en ajustes: lo que queda de prueba o "registrado · n.º 12", y el campo con "activar".
   - [x] Lista de seriales bloqueados (`kBlocked` en `license.cpp`), vacía por ahora.
+  - [x] El bicho que se entrega sin los datos de muestra (los chats del mock y sus textos van en `bicho-demo`, solo para las pruebas) y sin `bicho-cli` en el zip ni en los .tar.gz.
   - [ ] **itch.io:** armar la página, subir el bicho, y en Distribute → External keys → "Other" pegar una tanda de `bicho-keygen make`. Después, la URL en `kBuyUrl` (`license.cpp`): mientras esté vacía, el botón "comprar el bicho" no aparece.
   - [ ] Precio.
   - [ ] Probar la pantalla del serial en XP y en el Windows de verdad (en Linux bajo Xvfb, `bicho/tools/test_serial.sh`, anda).

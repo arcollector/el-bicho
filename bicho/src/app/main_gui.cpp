@@ -100,7 +100,9 @@ class App : public WindowHandler {
     data_.language = language_index();
     db_path_ = join_path(dir, "bicho.db");
     if (demo_) {
+#ifdef BICHO_DEMO
       demo_fill(data_, ui_);
+#endif
       for (ChatData& c : data_.chats) c.uid = ++uid_seq_;
     } else {
       ui_fields_init(data_, ui_);
@@ -3862,12 +3864,15 @@ class App : public WindowHandler {
 };
 
 // bicho --escanear: arranca en la pantalla de escanear (lo usan las pruebas automáticas).
-// bicho --demo: los chats del mock en memoria (no lee ni guarda chats en la base).
+// bicho-demo --demo: los chats del mock en memoria (no lee ni guarda chats en la base). El bicho que se
+// entrega no lo tiene.
 int run(int argc, char** argv) {
   App app;
   std::vector<std::string> args = utf8_args(argc, argv);
   bool demo = false;
+#ifdef BICHO_DEMO
   for (const std::string& a : args) demo = demo || a == "--demo";
+#endif
   if (!app.init(demo)) return 3;
   for (const std::string& a : args)
     if (a == "--escanear") app.open_scan();
