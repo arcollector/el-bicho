@@ -1140,7 +1140,7 @@ struct Painter : Gui {
       x += 14 + 6;
       room -= 14 + 6;
     }
-    if (room > 24) text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, c.title, room), th.text2);
+    if (room > 24) text(ui.mono_sm_bold, x, y, ellipsize(ui.mono_sm_bold, c.title, room), th.text2);
   }
 
   // Caja del contenido principal: max-w-2xl centrada, px-8 py-8.
