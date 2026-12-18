@@ -263,6 +263,9 @@ class App : public WindowHandler {
     refresh_serial();
   }
 
+  // "arrancar minimizado" de ajustes (el demo abre siempre a la vista).
+  bool start_minimized() const { return !demo_ && cfg_.start_minimized; }
+
   // Dónde abrir la ventana: donde quedó al cerrar la última vez.
   WindowPlace place() const {
     WindowPlace p;
@@ -1211,6 +1214,11 @@ class App : public WindowHandler {
           if (!demo_) cfg_.save();
           https_set_keep_alive(cfg_.keep_alive);
           data_.keep_alive = opt;
+          break;
+        case MG_START_MIN:
+          cfg_.start_minimized = opt == 1;
+          if (!demo_) cfg_.save();
+          data_.start_minimized = opt;
           break;
       }
     }
@@ -2774,6 +2782,7 @@ class App : public WindowHandler {
     data_.navidrome_url.set_text(cfg_.navidrome_url);
     data_.autostart = !demo_ && autostart_enabled() ? 1 : 0;
     data_.keep_alive = cfg_.keep_alive ? 1 : 0;
+    data_.start_minimized = cfg_.start_minimized ? 1 : 0;
     refresh_models();
     refresh_voice();
     apply_hot_button();
@@ -3944,6 +3953,7 @@ int run(int argc, char** argv) {
   spec.app_id = "bicho";
   spec.own_title = true;
   spec.place = app.place();
+  spec.minimized = app.start_minimized();
   std::string err;
   int rc = window_run(&app, spec, &err);
   app.save_place(window_place());

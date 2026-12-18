@@ -1559,9 +1559,10 @@ struct Painter : Gui {
     };
     float llm_h = 16 + MD + (16 + XS + 16) + MD + prov_h(d.nvidia_models.size()) + MD + prov_h(d.deepseek_models.size()) +
                   MD + prov_h(d.google_models.size()) + MD + prov_h(d.openai_models.size()) + MD +
-                  prov_h(d.openrouter_models.size());
+                  prov_h(d.openrouter_models.size()) + MD + 16;  // + "reusar conexión TLS"
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
                   LG + 16 + LG + 1 + LG + 16;
+    total += MD + 16;                     // "arrancar minimizado", abajo de "arrancar al prender la compu"
     total += LG + 1 + LG + 16 + MD + 16;  // el widget: no / al fondo / arriba de todo, y horizontal / vertical
     total += LG + 1 + LG + 16 + MD + (16 + SM + 16 + SM + 16 + MD) + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
     // En 800x600 no entra: se mueve con la rueda (la zona de la vista va primero, abajo de todo).
@@ -1673,6 +1674,9 @@ struct Painter : Gui {
     provider("openai", Z_FIELD_OAKEY, d.openai_models, Z_OA_DEL, Z_FIELD_OAADD);
     y += MD;
     provider("openrouter", Z_FIELD_ORKEY, d.openrouter_models, Z_OR_DEL, Z_FIELD_ORADD);
+    y += MD;
+    // Reusar la conexión TLS al LLM entre pedidos (más rápido; se puede apagar si da problemas).
+    header(t("settings.keep_alive"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.keep_alive, MG_KEEP_ALIVE, -1);
     divider();
 
     // 3. Música: la carpeta local y, además, un servidor Navidrome (sus discos entran al mismo índice),
@@ -1719,10 +1723,10 @@ struct Painter : Gui {
 
     // 4. Arrancar con el sistema (registro de Windows / autostart de Linux).
     header(t("settings.autostart"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.autostart, MG_AUTOSTART, SS_AUTOSTART);
-    divider();
-
-    // Reusar la conexión al LLM entre pedidos (más rápido; se puede apagar si da problemas).
-    header(t("settings.keep_alive"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.keep_alive, MG_KEEP_ALIVE, -1);
+    y += MD;
+    // Abrir la ventana minimizada (en la barra de tareas).
+    header(t("settings.start_minimized"), {t("settings.mic_send_no"), t("settings.mic_send_yes")}, d.start_minimized,
+           MG_START_MIN, -1);
     divider();
 
     // 4b. El widget del escritorio: no, al fondo (detrás de las ventanas) o arriba de todo.

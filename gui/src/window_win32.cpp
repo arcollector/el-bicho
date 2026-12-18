@@ -457,11 +457,13 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
   if (p.w > 0 && p.h > 0 && MonitorFromRect(&pr, MONITOR_DEFAULTTONULL)) {
     WINDOWPLACEMENT wp{};
     wp.length = sizeof(wp);
-    wp.showCmd = p.maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+    // Minimizada: al restaurarla vuelve a como estaba (maximizada o no).
+    wp.showCmd = spec.minimized ? SW_SHOWMINNOACTIVE : p.maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+    if (spec.minimized && p.maximized) wp.flags = WPF_RESTORETOMAXIMIZED;
     wp.rcNormalPosition = pr;
     SetWindowPlacement(g_hwnd, &wp);
   } else {
-    ShowWindow(g_hwnd, SW_SHOW);
+    ShowWindow(g_hwnd, spec.minimized ? SW_SHOWMINNOACTIVE : SW_SHOW);
   }
   UpdateWindow(g_hwnd);
 

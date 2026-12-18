@@ -48,6 +48,7 @@ extern char** environ;
   F(XGetSelectionOwner) \
   F(XGetWindowProperty) \
   F(XGrabButton) \
+  F(XIconifyWindow) \
   F(XInternAtom) \
   F(XLookupString) \
   F(XMapWindow) \
@@ -123,6 +124,7 @@ bool load_x11(std::string* error) {
 #define XGetSelectionOwner g_x.XGetSelectionOwner
 #define XGetWindowProperty g_x.XGetWindowProperty
 #define XGrabButton g_x.XGrabButton
+#define XIconifyWindow g_x.XIconifyWindow
 #define XInternAtom g_x.XInternAtom
 #define XLookupString g_x.XLookupString
 #define XMapWindow g_x.XMapWindow
@@ -607,6 +609,7 @@ int window_run(WindowHandler* handler, const WindowSpec& spec, std::string* erro
   g_gc = XCreateGC(g_dpy, g_win, 0, nullptr);
   window_set_dark(g_dark);
   XMapWindow(g_dpy, g_win);
+  if (spec.minimized) XIconifyWindow(g_dpy, g_win, DefaultScreen(g_dpy));
   window_set_hot_button(g_hot_button);
 
   int fd = ConnectionNumber(g_dpy);

@@ -66,6 +66,7 @@ struct WindowSpec {
   // dónde se arrastra. Solo Windows 10 en adelante (window_own_title() dice si quedó así).
   bool own_title = false;
   WindowPlace place;           // dónde quedó la última vez (w = 0: centrada, de w x h). Solo Windows
+  bool minimized = false;      // abrir minimizada (en la barra de tareas), sin robar el foco
 };
 
 // Abre la ventana y procesa eventos hasta que se cierre. Devuelve el código de salida; en Linux, 1
