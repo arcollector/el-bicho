@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <map>
 #include <set>
 #include <tuple>
@@ -269,8 +270,13 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
     if (st.log.size() > 400) st.log.erase(st.log.begin());
   };
   const auto t0 = std::chrono::steady_clock::now();
+  auto since = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+  double ms_before = 0;  // lo que ya llevaba la pasada antes de esta sesión
+  int done0 = -1;        // las etiquetadas al empezar a preguntarle al LLM (para cuánto falta)
   auto report = [&] {
-    st.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    st.ms = ms_before + since();
+    if (done0 >= 0 && st.done > done0 && st.total > st.done)
+      st.eta_ms = since() / (st.done - done0) * (st.total - st.done);
     if (progress) progress(st);
   };
   auto count = [&](const LlmReply& r) {
@@ -297,6 +303,30 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
     }
     log(::t("db.save_failed", {{"error", db.error()}}));
     return false;
+  };
+  // Lo gastado en la pasada queda en el índice ("modelo\tempezó\tms\tgen_ms\tin\tout\tpedidos"): si el bicho
+  // se cierra en el medio, la próxima sesión sigue sumando. Al terminar todo pasa a "tag_last".
+  st.label = model_label(o.llm);
+  st.run_start = (int64_t)std::time(nullptr);
+  {
+    std::vector<std::string> f = split(db.meta("tag_run"), '\t');
+    if (f.size() == 7) {
+      st.run_start = std::atoll(f[1].c_str());
+      ms_before = std::atof(f[2].c_str());
+      st.gen_ms = std::atof(f[3].c_str());
+      st.tokens_in = std::atoi(f[4].c_str());
+      st.tokens_out = std::atoi(f[5].c_str());
+      st.llm_calls = std::atoi(f[6].c_str());
+    }
+  }
+  auto spent = [&](int64_t when) {
+    return st.label + "\t" + std::to_string(when) + "\t" + std::to_string((int64_t)st.ms) + "\t" +
+           std::to_string((int64_t)st.gen_ms) + "\t" + std::to_string(st.tokens_in) + "\t" + std::to_string(st.tokens_out) +
+           "\t" + std::to_string(st.llm_calls);
+  };
+  auto persist = [&] {
+    st.ms = ms_before + since();
+    db.set_meta("tag_run", spent(st.run_start));
   };
   int all = 0, tagged_before = 0;
   db.tag_counts(all, tagged_before);
@@ -339,6 +369,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
     if (!a.discogs.empty()) ++st.dg_found;
   report();
   bool use_llm = o.llm.kind != LlmKind::None;
+  done0 = st.done;
   // Ollama: lo que entra en 8192 tokens. Los de internet tienen lugar de sobra: tandas más grandes,
   // menos pedidos (con 12, 1.900 bandas tardaban casi una hora).
   size_t step = (size_t)std::max(1, o.llm.kind == LlmKind::Ollama ? o.batch : std::max(o.batch, 30));
@@ -369,6 +400,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
         LlmConfig cfg = o.llm;
         LlmReply r = llm_chat(cfg, msgs, lo, cancel);
         count(r);
+        if (r.ok) persist();
         if (r.cancelled) return true;
         if (!r.ok && r.empty) {
           if (b - a > 1) {
@@ -435,6 +467,7 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
       LlmConfig cfg = o.llm;
       LlmReply r = llm_chat(cfg, msgs, lo, cancel);
       count(r);
+      if (r.ok) persist();
       if (r.cancelled) break;
       if (!r.ok) {
         log(::t("tag.no_answer", {{"error", r.error}}));
@@ -453,6 +486,17 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
   }
   st.current.clear();
   st.phase = cancelled() ? TagStatus::Cancelled : TagStatus::Done;
+  // Terminó todo: lo gastado pasa a "la última pasada" y la próxima empieza de cero.
+  if (st.phase == TagStatus::Done && use_llm && st.llm_calls > 0) {
+    int left_all = 0, left_tagged = 0;
+    db.tag_counts(left_all, left_tagged);
+    if (left_tagged >= left_all) {
+      st.ms = ms_before + since();
+      db.set_meta("tag_last", spent((int64_t)std::time(nullptr)));
+      db.set_meta("tag_run", "");
+    }
+  }
+  st.eta_ms = -1;
   report();
   return st;
 }

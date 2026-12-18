@@ -3412,15 +3412,6 @@ class App : public WindowHandler {
       tag_busy_ = false;
       tagger_.wait();
       tag_error_ = s.phase == TagStatus::Failed ? s.error : "";
-      // Lo que gastó el LLM, para la línea de abajo de "etiquetar" (como el pie de una respuesta del chat).
-      if (s.llm_calls > 0) {
-        LlmConfig c = tag_llm();
-        Db db;
-        if (db.open(db_path_))
-          db.set_meta("tag_last", model_label(c, ollama_size(c.model)) + "\t" + std::to_string((int64_t)std::time(nullptr)) + "\t" +
-                                      std::to_string((int64_t)s.ms) + "\t" + std::to_string((int64_t)s.gen_ms) + "\t" +
-                                      std::to_string(s.tokens_in) + "\t" + std::to_string(s.tokens_out));
-      }
       // Sin LLM: no se insiste hasta el próximo escaneo (o la próxima vez que se abra).
       if (s.phase == TagStatus::Failed) tag_tried_ = true;
       load_library();  // los géneros y países nuevos
@@ -3431,6 +3422,15 @@ class App : public WindowHandler {
   }
 
   // La sección "info de las bandas" de la pantalla de escanear.
+  // "12 min", "1 h 05 min", "1 min" (lo que falta del etiquetado).
+  static std::string eta_text(double ms) {
+    int min = std::max(1, (int)std::ceil(ms / 60000));
+    if (min < 60) return std::to_string(min) + " min";
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%d h %02d min", min / 60, min % 60);
+    return buf;
+  }
+
   void band_view() {
     if (demo_) return;
     ScanView& v = data_.scan;
@@ -3450,14 +3450,14 @@ class App : public WindowHandler {
         }
         v.band_counters = t("scan.bands_progress", {{"done", num(s.done)}, {"total", num(s.total)}}) + " \xC2\xB7 " +
                           t(s.no_dump ? "scan.bands_llm_only" : "scan.bands_discogs_llm");
+        if (s.eta_ms > 0) v.band_counters += " \xC2\xB7 " + t("scan.bands_eta", {{"time", eta_text(s.eta_ms)}});
         v.band_current = !s.current.empty() ? "... " + s.current : "";
         v.band_busy = true;
-        // Lo que va gastando el LLM en esta pasada, en vivo (al terminar queda guardado en "tag_last").
+        // Lo que va gastando la pasada, en vivo (sumado aunque el bicho se haya cerrado en el medio).
         v.tag_model.clear();
         if (s.llm_calls > 0) {
-          LlmConfig c = tag_llm();
-          v.tag_model = model_label(c, ollama_size(c.model));
-          v.tag_time = (int64_t)std::time(nullptr);
+          v.tag_model = s.label;
+          v.tag_time = s.run_start;
           v.tag_ms = s.ms;
           v.tag_gen_ms = s.gen_ms;
           v.tag_in = s.tokens_in;
@@ -3473,13 +3473,15 @@ class App : public WindowHandler {
       Db db;
       if (db.open(db_path_)) {
         db.tag_counts(total, tagged);
-        last = db.meta("tag_last");
+        // La pasada a medias (se cerró el bicho, o falló) o, si no hay, la última que terminó.
+        last = db.meta("tag_run");
+        if (last.empty()) last = db.meta("tag_last");
       }
     }
     // La última pasada con el LLM: "nvidia · deepseek-flash", cuándo, cuánto tardó y los tokens.
     std::vector<std::string> f = split(last, '\t');
     v.tag_model.clear();
-    if (f.size() == 6) {
+    if (f.size() >= 6) {
       v.tag_model = f[0];
       v.tag_time = std::atoll(f[1].c_str());
       v.tag_ms = std::atof(f[2].c_str());

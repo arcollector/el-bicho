@@ -736,5 +736,6 @@ bool Db::save_same(const std::string& main_norm, const std::string& other_norm, 
 bool Db::reset_llm_tags() {
   return exec("UPDATE artists SET genres = NULL, country = NULL, notes = NULL, tagged_at = NULL, tag_v = NULL "
               "WHERE locked = 0") &&
-         exec("DELETE FROM artist_same");
+         exec("DELETE FROM artist_same") &&
+         exec("DELETE FROM meta WHERE key = 'tag_run'");  // la pasada nueva empieza de cero
 }

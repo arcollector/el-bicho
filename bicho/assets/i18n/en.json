@@ -232,6 +232,7 @@
     "tag": "Do tagging",
     "tagged": "tagged",
     "retag_all": "re-tag everything",
+    "bands_eta": "~{{time}} left",
     "retag_question": "delete the {{count}} tags and start over?",
     "files": "files",
     "files_busy": "scanning files",
