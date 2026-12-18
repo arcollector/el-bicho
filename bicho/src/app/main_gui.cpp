@@ -1074,7 +1074,7 @@ class App : public WindowHandler {
     }
     data_.models.open = false;
     if (z == Z_OLLAMA_CHECK) {
-      start_llm_check();
+      start_llm_check(kCheckOllama);
     } else if (z == Z_ND_CHECK) {
       remote_error_.clear();
       start_nd_check();
@@ -2392,24 +2392,30 @@ class App : public WindowHandler {
 
   // --- "No responde" del LLM en ajustes -----------------------------------------
 
-  // Prueba los proveedores en otro hilo: Ollama (y qué modelos tiene) y la clave de cada uno de internet
-  // (y su lista de modelos, para autocompletar).
-  void start_llm_check() {
+  // Prueba en otro hilo solo lo que se pide: Ollama (y qué modelos tiene) y/o la clave de algún
+  // proveedor de internet (y su lista de modelos, para autocompletar). Lo que no se pide queda como estaba.
+  void start_llm_check(unsigned what = kCheckAll) {
     if (check_) {
-      check_again_ = true;  // cambió algo mientras se probaba: se prueba de nuevo al terminar
+      check_pending_ |= what;  // cambió algo mientras se probaba: se prueba eso al terminar
       return;
     }
-    llm_check_err_.clear();
-    data_.ollama = cfg_.ollama_url.empty() ? Probe::None : Probe::Checking;
-    if (cfg_.ollama_url.empty()) ollama_models_.clear();
+    if (what & kCheckOllama) {
+      data_.ollama = cfg_.ollama_url.empty() ? Probe::None : Probe::Checking;
+      if (cfg_.ollama_url.empty()) ollama_models_.clear();
+    }
+    for (int i = 0; i < kNet; ++i)
+      if (what & check_net(i)) net_err_[i].clear();
+    validate_llm();  // el formato se ve enseguida; lo que conteste, al terminar
     refresh_models();
-    bool any = !cfg_.ollama_url.empty();
-    for (int i = 0; i < kNet; ++i) any = any || !net_key(i).empty();
+    bool any = (what & kCheckOllama) && !cfg_.ollama_url.empty();
+    for (int i = 0; i < kNet; ++i) any = any || ((what & check_net(i)) && !net_key(i).empty());
     if (!any) return;
     check_.reset(new LlmCheck);
     LlmCheck* k = check_.get();
-    k->url = cfg_.ollama_url;
-    for (int i = 0; i < kNet; ++i) k->keys[i] = net_key(i);
+    k->what = what;
+    if (what & kCheckOllama) k->url = cfg_.ollama_url;
+    for (int i = 0; i < kNet; ++i)
+      if (what & check_net(i)) k->keys[i] = net_key(i);
     k->thread.start([k] {
       if (!k->url.empty())
         k->ollama_ok = llm_models(llm_make(LlmKind::Ollama, k->url, ""), k->names, &k->ollama_err, 8000, &k->sizes);
@@ -2430,23 +2436,24 @@ class App : public WindowHandler {
         if (ollama_is_chat_model(k->names[i])) ollama_models_.push_back({k->names[i], i < k->sizes.size() ? k->sizes[i] : ""});
       ollama_auto_ = ollama_pick_model(k->names);
     }
-    // La lista de cada proveedor, para autocompletar; y si se acaba de poner la clave de DeepSeek o
+    // La lista de cada proveedor probado, para autocompletar; y si se acaba de poner la clave de DeepSeek o
     // Google y no tiene modelos, se llena sola (los de Google ya vienen filtrados: solo los de charlar).
-    llm_check_err_.clear();
     for (int i = 0; i < kNet; ++i) {
+      if (!(k->what & check_net(i))) continue;
       if (!k->keys[i].empty() && k->ok[i]) remote_[i] = k->ids[i];
       if (k->keys[i] == net_key(i)) {  // si la clave cambió mientras se probaba, se prueba de nuevo
         if (fill_[i] && k->ok[i] && kNetFill[i]) fill_models(i);
         fill_[i] = false;
       }
-      if (!k->ok[i] && llm_check_err_.empty()) llm_check_err_ = std::string(kNetName[i]) + ": " + short_error(k->err[i]);
+      net_err_[i] = k->ok[i] ? std::string() : std::string(kNetName[i]) + ": " + short_error(k->err[i]);
     }
-    validate_settings();  // los errores de formato mandan
+    validate_llm();  // los errores de formato mandan
     refresh_models();
     maybe_tag();  // con Ollama automático recién ahora se sabe qué modelo usar
-    if (check_again_) {
-      check_again_ = false;
-      start_llm_check();
+    if (check_pending_) {
+      unsigned again = check_pending_;
+      check_pending_ = 0;
+      start_llm_check(again);
     }
     window_invalidate();
   }
@@ -2539,7 +2546,7 @@ class App : public WindowHandler {
   // `tag`: el de etiquetar las bandas (desde la pantalla de escanear); si no, el del chat.
   void open_model_menu(bool tag) {
     ModelPicker& mp = data_.models;
-    if (data_.ollama == Probe::Error) start_llm_check();  // quizás ya lo prendieron
+    if (data_.ollama == Probe::Error) start_llm_check(kCheckOllama);  // quizás ya lo prendieron
     mp.open = true;
     mp.for_tag = tag;
     refresh_models();  // la búsqueda directa va solo en el del chat
@@ -2740,6 +2747,7 @@ class App : public WindowHandler {
     if (!demo_) {
       cfg_.lang = code;
       save_config();
+      validate_settings();  // los avisos, en el idioma nuevo
       if (scanner_.busy()) scan_progress();
       else show_index_stats();
     }
@@ -2778,10 +2786,10 @@ class App : public WindowHandler {
     data_.navidrome_key.set_text(state_.focus == Z_FIELD_NDKEY ? cfg_.navidrome_key : mask_key(cfg_.navidrome_key));
   }
 
+  // Solo guarda: cada campo valida lo suyo (Enter en uno no tiene que revisar todos los demás).
   void save_config() {
     cfg_.save();
     scan_sources();
-    validate_settings();
     monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
   }
 
@@ -2797,7 +2805,7 @@ class App : public WindowHandler {
       show_key();
       if (changed) {
         save_config();
-        start_llm_check();
+        start_llm_check(check_net(ni));  // solo este proveedor
         refresh_voice();  // con o sin la de google, "google" se puede elegir o va grisado
       }
       return;
@@ -2852,7 +2860,9 @@ class App : public WindowHandler {
         break;
       case Z_FIELD_PLAYER:
         cfg_.player_path[cfg_.player] = trim(data_.player_path.text());
-        break;
+        save_config();
+        validate_player();
+        return;
       case Z_FIELD_OLLAMA: {
         std::string v = trim(data_.ollama_url.text());
         bool changed = v != cfg_.ollama_url;
@@ -2860,7 +2870,7 @@ class App : public WindowHandler {
         data_.ollama_url.set_text(v);
         if (changed) {
           save_config();
-          start_llm_check();
+          start_llm_check(kCheckOllama);  // solo Ollama
         }
         return;
       }
@@ -2899,6 +2909,7 @@ class App : public WindowHandler {
           cfg_.roots = now;
           data_.roots.set_text(join_roots(cfg_.roots));
           save_config();
+          validate_roots();
           if (added) start_scan();  // la carpeta nueva se lee enseguida
           return;
         }
@@ -2930,6 +2941,7 @@ class App : public WindowHandler {
       }
       cfg_.roots = pending_roots_;
       save_config();
+      validate_roots();
       load_library();
       show_index_stats();
       start_scan();  // de cero con la carpeta nueva
@@ -2950,14 +2962,23 @@ class App : public WindowHandler {
     save_config();
   }
 
-  // Avisos cortos al lado del título de cada sección de ajustes. "No responde" del LLM es de la fase 5.
+  // Avisos cortos al lado del título de cada sección de ajustes: todos al arrancar; después, cada campo
+  // valida solo su sección.
   void validate_settings() {
+    validate_player();
+    validate_llm();
+    validate_roots();
+  }
+
+  void validate_player() {
     std::string& p = data_.settings_err[SS_PLAYER];
     const std::string& pp = cfg_.player_path[cfg_.player];
     if (pp.empty()) p = t("settings.no_path");
     else if (!program_exists(pp)) p = t("common.not_found", {{"path", path_name(pp)}});
     else p.clear();
+  }
 
+  void validate_llm() {
     std::string& l = data_.settings_err[SS_LLM];
     l.clear();
     if (!cfg_.ollama_url.empty() && !starts_with(cfg_.ollama_url, "http://") && !starts_with(cfg_.ollama_url, "https://"))
@@ -2965,8 +2986,12 @@ class App : public WindowHandler {
     for (int i = 0; i < kNet && l.empty(); ++i)
       if (!net_key(i).empty() && !key_shape_ok(i, net_key(i)))
         l = t("settings.key_shape", {{"provider", kNetName[i]}, {"prefix", kNetKeyHint[i]}});
-    if (l.empty()) l = llm_check_err_;  // lo que dijo la última prueba de los de internet (Ollama tiene su "conectado")
+    // Lo que dijo la última prueba de los de internet (Ollama tiene su "conectado"); una clave borrada no avisa.
+    for (int i = 0; i < kNet && l.empty(); ++i)
+      if (!net_key(i).empty()) l = net_err_[i];
+  }
 
+  void validate_roots() {
     std::string& r = data_.settings_err[SS_ROOTS];
     r.clear();
     for (const std::string& root : cfg_.roots)
@@ -3736,6 +3761,9 @@ class App : public WindowHandler {
   static constexpr int kNetDelZone[kNet] = {Z_NV_DEL, Z_DS_DEL, Z_GO_DEL, Z_OA_DEL, Z_OR_DEL};
   static constexpr bool kNetFill[kNet] = {false, true, true, false, false};
   static constexpr const char* kNetKeyHint[kNet] = {"nvapi-", "sk-", "AQ. / AIza", "sk-", "sk-or-"};
+  // Qué prueba start_llm_check: bit i, el proveedor de internet i; kCheckOllama, Ollama.
+  static constexpr unsigned kCheckOllama = 1u << kNet, kCheckAll = (1u << (kNet + 1)) - 1;
+  static constexpr unsigned check_net(int i) { return 1u << i; }
   static bool key_shape_ok(int i, const std::string& k) {
     if (i == 2) return starts_with(k, "AQ.") || starts_with(k, "AIza");
     return starts_with(k, i == 0 ? "nvapi-" : i == 4 ? "sk-or-" : "sk-");
@@ -3745,6 +3773,7 @@ class App : public WindowHandler {
   struct LlmCheck {
     Thread thread;
     std::atomic<bool> done{false};
+    unsigned what = 0;                         // qué se pidió probar (bits de start_llm_check)
     std::string url, keys[kNet];               // lo que se prueba
     bool ollama_ok = false, ok[kNet] = {true, true, true, true, true};
     std::string ollama_err, err[kNet];
@@ -3812,8 +3841,8 @@ class App : public WindowHandler {
   std::string voice_err_;  // el último problema con un modelo (al lado del título de la sección)
   int64_t wiki_id_ = 0;  // la banda del panel, en la base
   std::string photo_url_;  // la próxima búsqueda es solo esta foto (el texto ya estaba)
-  bool check_again_ = false;
-  std::string llm_check_err_;
+  unsigned check_pending_ = 0;  // lo que cambió mientras se probaba: se prueba al terminar
+  std::string net_err_[kNet];   // lo que dijo la última prueba de cada proveedor de internet
   std::vector<std::string> remote_[kNet];  // los modelos que tiene cada proveedor de internet
   bool fill_[kNet] = {};                   // clave nueva: llenar su lista si está vacía
   std::string suggestion_;                 // el modelo que se sugiere en el campo "+"
