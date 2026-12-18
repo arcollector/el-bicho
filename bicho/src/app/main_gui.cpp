@@ -140,22 +140,49 @@ class App : public WindowHandler {
 
   // --- El serial y la prueba ---------------------------------------------------
 
-  // El primer arranque queda en bicho.ini y en bicho.db: vale el más viejo (borrar uno no la reinicia).
+  // Las fechas de la prueba (el primer arranque y la más nueva que vio) quedan en bicho.ini, en bicho.db y
+  // en el registro: vale el primer arranque más viejo y la fecha más nueva (borrar uno no la reinicia, y
+  // atrasar el reloj no regala días).
   void trial_start() {
-    int64_t now = (int64_t)std::time(nullptr), since = cfg_.trial_since;
+    int64_t now = (int64_t)std::time(nullptr);
+    int64_t since = cfg_.trial_since, seen = std::max(cfg_.trial_seen, now);
+    auto take = [&](const std::string& s, const std::string& n) {
+      int64_t a = std::atoll(s.c_str()), b = std::atoll(n.c_str());
+      if (a > 0 && (since <= 0 || a < since)) since = a;
+      seen = std::max(seen, b);
+    };
     Db db;
-    if (db.open(db_path_)) {
-      int64_t m = std::atoll(db.meta("trial_since").c_str());
-      if (m > 0 && (since <= 0 || m < since)) since = m;
-      if (since <= 0) since = now;
-      if (m != since) db.set_meta("trial_since", std::to_string(since));
-    }
+    bool db_ok = db.open(db_path_);
+    if (db_ok) take(db.meta("trial_since"), db.meta("trial_seen"));
+    take(app_value("TrialSince"), app_value("TrialSeen"));
     if (since <= 0) since = now;
-    if (cfg_.trial_since != since) {
+    trial_seen_ = seen;
+    save_trial(since, seen, db_ok ? &db : nullptr);
+    refresh_serial(true);
+  }
+
+  void save_trial(int64_t since, int64_t seen, Db* db) {
+    std::string s = std::to_string(since), n = std::to_string(seen);
+    if (db) {
+      if (db->meta("trial_since") != s) db->set_meta("trial_since", s);
+      if (db->meta("trial_seen") != n) db->set_meta("trial_seen", n);
+    }
+    if (app_value("TrialSince") != s) set_app_value("TrialSince", s);
+    if (app_value("TrialSeen") != n) set_app_value("TrialSeen", n);
+    if (cfg_.trial_since != since || cfg_.trial_seen != seen) {
       cfg_.trial_since = since;
+      cfg_.trial_seen = seen;
       cfg_.save();
     }
-    refresh_serial(true);
+  }
+
+  // Con el bicho abierto, la fecha más nueva se anota cada hora.
+  void trial_tick() {
+    int64_t now = (int64_t)std::time(nullptr);
+    if (now < trial_seen_ + 3600) return;
+    trial_seen_ = now;
+    Db db;
+    save_trial(cfg_.trial_since, now, db.open(db_path_) ? &db : nullptr);
   }
 
   // El estado del serial en ajustes y, si la prueba terminó sin serial, la pantalla del serial y nada más.
@@ -163,7 +190,7 @@ class App : public WindowHandler {
   void refresh_serial(bool starting = false) {
     uint32_t n = 0;
     bool ok = serial_check(cfg_.serial, &n) == SerialCheck::Ok;
-    int left = trial_days_left(cfg_.trial_since, (int64_t)std::time(nullptr));
+    int left = trial_days_left(cfg_.trial_since, trial_seen_, (int64_t)std::time(nullptr));
     data_.serial_ok = ok;
     data_.buy = kBuyUrl[0] != 0;
     data_.serial_status = ok ? t("serial.registered", {{"n", std::to_string(n)}})
@@ -842,7 +869,10 @@ class App : public WindowHandler {
 
   void timer() {
     // La prueba puede terminar con el bicho abierto: se mira cada minuto.
-    if (!demo_ && !locked_ && !data_.serial_ok && now_ms() - serial_checked_ > 60000) refresh_serial();
+    if (!demo_ && !locked_ && !data_.serial_ok && now_ms() - serial_checked_ > 60000) {
+      trial_tick();
+      refresh_serial();
+    }
     // El CD gira según el tiempo que pasó (no por tick): si el sistema atrasa el timer, no se frena.
     double t_ms = now_ms();
     if (data_.now.playing) {
@@ -3769,6 +3799,7 @@ class App : public WindowHandler {
   ChatStore chats_;
   bool demo_ = false;
   bool locked_ = false;          // la prueba terminó y no hay serial: solo la pantalla del serial
+  int64_t trial_seen_ = 0;       // la fecha más nueva que vio el bicho (segundos desde 1970)
   double serial_checked_ = 0;    // la última vez que se miró si terminó la prueba (con el bicho abierto)
   int uid_seq_ = 0;
   int edit_from_ = -1;      // editando: índice del pedido en la conversación (-1 = no)

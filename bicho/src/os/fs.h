@@ -84,6 +84,11 @@ std::string home_dir();
 bool autostart_enabled();
 bool set_autostart(bool on);
 
+// Un dato suelto del bicho fuera de su carpeta: en Windows, en HKCU\Software\El Bicho Musical (la prueba
+// guarda ahí sus fechas, además de en bicho.ini y bicho.db). En Linux no hay: vacío y false.
+std::string app_value(const char* name);
+bool set_app_value(const char* name, const std::string& value);
+
 // El idioma del sistema, en dos letras ("es", "en"). Vacío si no se sabe.
 std::string system_language();
 

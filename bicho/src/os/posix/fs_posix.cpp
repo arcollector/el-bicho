@@ -364,6 +364,9 @@ std::string autostart_file() {
 
 bool autostart_enabled() { return file_info(autostart_file()).exists; }
 
+std::string app_value(const char*) { return ""; }
+bool set_app_value(const char*, const std::string&) { return false; }
+
 bool set_autostart(bool on) {
   std::string f = autostart_file();
   if (!on) return !file_info(f).exists || remove_file(f);

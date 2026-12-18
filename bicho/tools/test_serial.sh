@@ -58,6 +58,16 @@ APP=$!
 rm -f $ZONAS
 wait_zone Z_PROMPT sí
 check "con serial: arranca normal" "$(has_zone Z_PROMPT)" "sí"
+kill $APP 2>/dev/null; wait $APP 2>/dev/null
+# El reloj atrasado: arrancó hace 2 días, pero el bicho ya vio una fecha de dentro de un mes.
+export XDG_CONFIG_HOME=$(mktemp -d)
+mkdir -p $XDG_CONFIG_HOME/bicho
+printf '[license]\nsince = %s\nseen = %s\n' $(( $(date +%s) - 2 * 86400 )) $(( $(date +%s) + 30 * 86400 )) > $XDG_CONFIG_HOME/bicho/bicho.ini
+rm -f $ZONAS
+$BIN/bicho &
+APP=$!
+wait_zone Z_FIELD_SERIAL sí
+check "reloj atrasado: igual se termina" "$(has_zone Z_FIELD_SERIAL)" "sí"
 kill $APP $XVFB 2>/dev/null
 echo "$fails fallas"
 [ $fails = 0 ]

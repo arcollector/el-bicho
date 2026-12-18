@@ -211,8 +211,9 @@ std::string serial_make(const std::string& priv_hex, uint32_t number) {
   return out;
 }
 
-int trial_days_left(int64_t since, int64_t now) {
+int trial_days_left(int64_t since, int64_t seen, int64_t now) {
   if (since <= 0) return kTrialDays;
+  if (seen > now) now = seen;
   int64_t used = now > since ? (now - since) / 86400 : 0;
   return used >= kTrialDays ? 0 : (int)(kTrialDays - used);
 }

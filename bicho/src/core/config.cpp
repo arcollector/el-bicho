@@ -165,6 +165,7 @@ bool Config::load(const std::string& path) {
   win_max = ini_.get_int("window", "maximized", 0) != 0;
   serial = trim(ini_.get("license", "serial"));
   trial_since = std::strtoll(trim(ini_.get("license", "since")).c_str(), nullptr, 10);
+  trial_seen = std::strtoll(trim(ini_.get("license", "seen")).c_str(), nullptr, 10);
   old_format_ = ini_.has("general", "tema") || ini_.has("bandas", "internet") || ini_.has("llm", "modo") || ini_.has("llm", "host");
   for (const OldKey& o : kOldKeys)
     old_format_ = old_format_ || ((std::strcmp(o.old_key, o.key) != 0 || std::strcmp(o.old_section, o.section) != 0) && ini_.has(o.old_section, o.old_key));
@@ -233,6 +234,7 @@ bool Config::save() const {
   }
   if (!serial.empty() || ini_.has("license", "serial")) ini_.set("license", "serial", serial);
   if (trial_since > 0) ini_.set("license", "since", std::to_string(trial_since));
+  if (trial_seen > 0) ini_.set("license", "seen", std::to_string(trial_seen));
   // Las claves en español se van; las secciones que quedaron vacías, también.
   for (const OldKey& o : kOldKeys)
     if (std::strcmp(o.old_key, o.key) != 0 || std::strcmp(o.old_section, o.section) != 0) ini_.remove(o.old_section, o.old_key);

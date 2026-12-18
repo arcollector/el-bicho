@@ -897,10 +897,13 @@ int selftest() {
     expect(serial_check(s) == SerialCheck::BadSignature, "serial: the test key is not the bicho's");
     expect(serial_make(priv, 0).empty() && serial_make(priv, 1 << 24).empty(), "serial: number out of range");
     const int64_t day = 86400, t0 = 1700000000;
-    expect(trial_days_left(t0, t0) == kTrialDays && trial_days_left(t0, t0 + day - 1) == kTrialDays &&
-               trial_days_left(t0, t0 + 13 * day) == 1 && trial_days_left(t0, t0 + 14 * day) == 0 &&
-               trial_days_left(t0, t0 - 30 * day) == kTrialDays,
+    expect(trial_days_left(t0, 0, t0) == kTrialDays && trial_days_left(t0, 0, t0 + day - 1) == kTrialDays &&
+               trial_days_left(t0, 0, t0 + 13 * day) == 1 && trial_days_left(t0, 0, t0 + 14 * day) == 0 &&
+               trial_days_left(t0, 0, t0 - 30 * day) == kTrialDays,
            "trial days");
+    // El reloj atrasado: vale la fecha más nueva que vio el bicho.
+    expect(trial_days_left(t0, t0 + 20 * day, t0 - 30 * day) == 0 && trial_days_left(t0, t0 + 10 * day, t0 + 2 * day) == 4,
+           "trial days: clock set back");
   }
 
   // Idiomas: los dos JSON con las mismas claves; plurales, datos y números.

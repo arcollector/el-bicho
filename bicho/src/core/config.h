@@ -65,8 +65,9 @@ struct Config {
   int win_x = 0, win_y = 0, win_w = 0, win_h = 0;
   bool win_max = false;
   // [license] serial: el que compró en itch.io; since: el primer arranque (segundos desde 1970), para la prueba.
+  // seen: la fecha más nueva que vio el bicho (si el reloj vuelve para atrás, la prueba no regala días).
   std::string serial;
-  int64_t trial_since = 0;
+  int64_t trial_since = 0, trial_seen = 0;
 
   // Lee el archivo. Si no existe deja los valores por defecto y devuelve true.
   bool load(const std::string& path);

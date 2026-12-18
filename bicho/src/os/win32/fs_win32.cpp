@@ -414,6 +414,35 @@ bool set_autostart(bool on) {
   return r == ERROR_SUCCESS;
 }
 
+namespace {
+const wchar_t* kAppKey = L"Software\\El Bicho Musical";
+}  // namespace
+
+std::string app_value(const char* name) {
+  HKEY k;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, kAppKey, 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) return "";
+  wchar_t buf[256];
+  DWORD type = 0, size = sizeof(buf) - sizeof(wchar_t);
+  std::string out;
+  if (RegQueryValueExW(k, widen(name).c_str(), nullptr, &type, (BYTE*)buf, &size) == ERROR_SUCCESS && type == REG_SZ) {
+    size_t n = size / sizeof(wchar_t);
+    while (n > 0 && buf[n - 1] == 0) --n;
+    out = narrow(buf, n);
+  }
+  RegCloseKey(k);
+  return out;
+}
+
+bool set_app_value(const char* name, const std::string& value) {
+  HKEY k;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kAppKey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) != ERROR_SUCCESS)
+    return false;
+  std::wstring v = widen(value);
+  LONG r = RegSetValueExW(k, widen(name).c_str(), 0, REG_SZ, (const BYTE*)v.c_str(), (DWORD)((v.size() + 1) * sizeof(wchar_t)));
+  RegCloseKey(k);
+  return r == ERROR_SUCCESS;
+}
+
 std::string system_language() {
   // GetUserDefaultUILanguage anda desde 2000/XP. El idioma principal son los 10 bits de abajo.
   switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {

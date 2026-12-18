@@ -22,9 +22,9 @@ std::string serial_make(const std::string& priv_hex, uint32_t number);
 
 // La prueba: todo anda kTrialDays días desde el primer arranque; después, solo la pantalla del serial.
 constexpr int kTrialDays = 14;
-// Días que quedan (0 = se terminó). `since` y `now`: segundos desde 1970. Un reloj atrasado (antes
-// del primer arranque) no regala días: cuenta como el primer día.
-int trial_days_left(int64_t since, int64_t now);
+// Días que quedan (0 = se terminó). `since`: el primer arranque; `seen`: la fecha más nueva que vio el
+// bicho; `now`: la de ahora (segundos desde 1970). Atrasar el reloj no regala días: cuenta la más nueva.
+int trial_days_left(int64_t since, int64_t seen, int64_t now);
 
 // Dónde se compra (el botón de la pantalla del serial). Vacío mientras no esté la página de itch.io.
 extern const char* const kBuyUrl;
