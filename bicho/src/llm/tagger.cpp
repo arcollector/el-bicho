@@ -463,6 +463,19 @@ TagStatus tag_artists(const std::string& db_path, const TagOptions& o, const std
           save([&] { return db.set_artist_tags(todo[i].id, t.genres, t.country, t.notes); });
           log(todo[i].name + ": [" + t.genres + "] " + t.country + (t.notes.empty() ? "" : " \xC2\xB7 " + t.notes));
         }
+        // Las que volvieron sin respuesta (la respuesta se cortó en max_tokens, o se la salteó) se vuelven a
+        // pedir en tandas más chicas: se juntan al final del tramo y se parte a la mitad.
+        std::vector<ArtistToTag> ok_part, miss_part;
+        for (size_t i = a; i < b; ++i) (outs[i - a].ok ? ok_part : miss_part).push_back(todo[i]);
+        if (miss_part.empty()) return true;
+        size_t s = a + ok_part.size();
+        std::move(ok_part.begin(), ok_part.end(), todo.begin() + (std::ptrdiff_t)a);
+        std::move(miss_part.begin(), miss_part.end(), todo.begin() + (std::ptrdiff_t)s);
+        if (b - s > 1) {
+          size_t mid = s + (b - s) / 2;
+          return ask(s, mid, 0) && ask(mid, b, 0);
+        }
+        if (tries < 1) return ask(s, b, tries + 1);
         return true;
       };
       if (!ask(from, to, 0)) return st;
