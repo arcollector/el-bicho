@@ -692,14 +692,12 @@ struct Painter : Gui {
       return;
     }
     if (d.confirm_delete == i) {
-      tx += text(s, tx, ty, t("chats.delete_ask"), th.text);
-      tx += SM;
-      int z_yes = act + CHAT_DELETE_YES, z_no = act + CHAT_DELETE_NO;
-      float yw = text(ui.body_sm_bold, tx, ty, t("common.yes"), th.error, st.hover == z_yes ? 0.75f : 1.0f);
-      ui.add_zone(Rect{(int)tx - 2, (int)y, (int)yw + 4, kH}, z_yes);
-      tx += yw + SM;
-      float nw = text(s, tx, ty, t("common.no"), st.hover == z_no ? th.text : th.text2);
-      ui.add_zone(Rect{(int)tx - 2, (int)y, (int)nw + 4, kH}, z_no);
+      // "⚠ ¿borrar? no / sí", igual que al borrar los tags en escanear (CHAT_DELETE_NO y, a continuación, _YES).
+      const float my = y + (kH - 16) / 2.0f;
+      icon(ICON_WARNING, ui.icon_12, tx, my + 2, th.error);
+      tx += 12 + XS;
+      tx += text(ui.mono_sm, tx, my, t("chats.delete_ask"), th.text) + MD;
+      Gui::modes(ui.mono_sm, tx, std::round(baseline_for(ui.mono_sm, my)), {t("common.no"), t("common.yes")}, -1, false, act + CHAT_DELETE_NO);
       return;
     }
     if (c.pinned) {
@@ -738,10 +736,9 @@ struct Painter : Gui {
       bool hot = st.hover == z;
       Rect r{box.x + 1, (int)y, box.w - 2, kItem};
       if (hot) cv.fill_rect(r, th.hover);
-      bool del = it.action == CHAT_DELETE;
-      Color ic = hot && del ? th.error : it.action == CHAT_PIN && c.pinned ? th.accent : th.text2;
+      Color ic = it.action == CHAT_PIN && c.pinned ? th.accent : th.text2;
       icon(it.icon, ui.icon_14, (float)(r.x + 12), y + (kItem - 14) / 2.0f, ic);
-      text(ui.body_sm, (float)(r.x + 12 + 13 + SM), y + (kItem - 18) / 2.0f, it.label, hot && del ? th.error : th.text);
+      text(ui.body_sm, (float)(r.x + 12 + 13 + SM), y + (kItem - 18) / 2.0f, it.label, th.text);
       ui.add_zone(r, z);
       y += kItem;
     }
@@ -1717,7 +1714,7 @@ struct Painter : Gui {
       float tx = x + 12 + XS;
       if (!sv.retag_confirm) {
         bool hot_r = st.hover == Z_TAG_AGAIN;
-        float lw = text(ui.mono_sm, tx, y, t("scan.retag_all"), hot_r ? th.error : th.text2);
+        float lw = text(ui.mono_sm, tx, y, t("scan.retag_all"), hot_r ? th.text : th.text2);
         ui.add_zone(Rect{(int)x - 2, (int)y - 2, (int)(tx + lw - x) + 4, 20}, Z_TAG_AGAIN);
       } else {
         std::string q = t("scan.retag_question", {{"count", num((int64_t)sv.retag_tags)}});
@@ -1865,7 +1862,7 @@ struct Painter : Gui {
       for (int i = 0; i < n; ++i) {
         text(ui.mono_sm, bx, y, ellipsize(ui.mono_sm, models[i], x + w - bx - 12 - MD), th.text);
         bool hot = st.hover == del_zone + i;
-        icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.error : th.text2);
+        icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.text : th.text2);
         ui.add_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, del_zone + i);
         y += 16 + (i + 1 < n ? XS : 0);
       }
@@ -1906,7 +1903,7 @@ struct Painter : Gui {
       float right = x + w;
       if (!d.navidrome_status.empty() || !d.navidrome_url.text().empty()) {
         bool hot = st.hover == Z_ND_OFF;
-        icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.error : th.text2);
+        icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.text : th.text2);
         ui.add_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, Z_ND_OFF);
         right -= 12 + MD;
       }
