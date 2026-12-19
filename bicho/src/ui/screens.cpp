@@ -92,8 +92,8 @@ struct Painter : Gui {
   // salen del título, así cada tema tiene siempre las suyas. Ruido parejo se ve igual en todos: cada tema se arma con
   // 3 a 6 partes de largo y volumen bien distintos (parejas o subiendo / bajando). Sin nada sonando, todas bajitas.
   void wave_bar(const Rect& r, float p) {
-    constexpr int kGap = 4;
-    const int n = std::max(8, (int)std::lround((r.w + kGap) / 13.0f));
+    constexpr int kBar = 4, kGap = 2;  // todas iguales; lo que sobra del ancho, mitad a cada lado
+    const int n = std::max(8, (r.w + kGap) / (kBar + kGap)), left = r.x + (r.w + kGap - n * (kBar + kGap)) / 2;
     uint32_t h = 2166136261u;
     for (unsigned char ch : d.now.title) h = (h ^ ch) * 16777619u;
     if (!h) h = 1;
@@ -120,13 +120,12 @@ struct Painter : Gui {
       while (k + 1 < parts.size() && t >= parts[k].end) start = parts[k++].end;
       float v = parts[k].from + (parts[k].to - parts[k].from) * (t - start) / (parts[k].end - start);
       v = std::clamp(v + jitter * (2 * rnd() - 1), 0.0f, 1.0f);
-      int x0 = r.x + (r.w + kGap) * i / n, x1 = r.x + (r.w + kGap) * (i + 1) / n - kGap;
       int bh = d.now.title.empty() ? 4 : std::max(4, (int)std::lround(r.h * (0.14f + 0.86f * v)));
-      Rect b{x0, r.y + (r.h - bh) / 2, x1 - x0, bh};
-      if (edge < b.right()) cv.fill_round_rect(b, 2, th.line);
+      Rect b{left + i * (kBar + kGap), r.y + (r.h - bh) / 2, kBar, bh};
+      if (edge < b.right()) cv.fill_round_rect(b, 1, th.line);
       if (edge > b.x) {  // la que está sonando, por la mitad
         cv.push_clip(Rect{b.x, b.y, std::min(b.w, edge - b.x), b.h});
-        cv.fill_round_rect(b, 2, th.accent);
+        cv.fill_round_rect(b, 1, th.accent);
         cv.pop_clip();
       }
     }
