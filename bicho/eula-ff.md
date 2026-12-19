@@ -1,7 +1,7 @@
 # BiCHO — friends & family
 
 Texto para repartir la beta en r/winamp: un EULA para aceptar en el formulario de Google y los campos del formulario.
-Completá `[TU NOMBRE]` antes de usarlo. No hay link público: el de descarga se lo mandás al que completa el formulario.
+No hay link público: el de descarga se lo mandás al que completa el formulario.
 
 ---
 
@@ -11,17 +11,21 @@ By downloading or using this build, you agree to the following:
 
 1. **What you get.** A free, time-limited copy of BiCHO to test. It is a pre-release build and will stop working after it expires (about 15 days). It is not the final product and may have bugs.
 
-2. **License.** You get a personal, non-exclusive, non-transferable license to install and use this build on your own machines, only to evaluate it and give feedback. The software stays the property of `[TU NOMBRE]`.
+2. **License.** You get a personal, non-exclusive, non-transferable license to install and use this build on your own machines, only to evaluate it and give feedback. The software stays the property of the developer of BiCHO.
 
 3. **Don't.** Don't share, re-upload or redistribute the build. Don't sell it. Don't reverse-engineer, decompile, patch or try to remove the expiry. Don't use it commercially.
 
-4. **Your LLM key.** BiCHO uses an AI model that you provide (DeepSeek, Google, Ollama, etc.). You are responsible for your own API keys and any cost or terms of those third-party services. `[TU NOMBRE]` is not a party to that.
+4. **Your LLM key.** BiCHO uses an AI model that you provide (DeepSeek, Google, Ollama, etc.). You are responsible for your own API keys and any cost or terms of those third-party services. The developer of BiCHO is not a party to that.
 
-5. **Privacy.** BiCHO runs on your computer and reads your music library locally. The only thing it sends out is the text of your requests to the LLM provider you choose, using your key. It does not send your files or personal data to the developer.
+5. **Privacy.** BiCHO runs on your computer and reads your music library locally. It never uploads your music files, and it sends nothing to the developer. This is what does leave your computer:
+   - **The AI model you choose.** It receives your messages and the information from your library needed to answer them or to tag your bands: names of songs, bands, albums and folders, tags, `.nfo` text and the moments you saved. With an online provider, this goes to that provider under your own key. With Ollama on your own computer, it stays there.
+   - **Voice.** If you choose Google for speech-to-text, your recordings and the names of some of your bands go to Google. With whisper, they stay on your computer (the model is downloaded once from Hugging Face).
+   - **Wikipedia.** BiCHO looks up bands, albums and whatever you ask about there.
+   - **Your Navidrome or Subsonic server,** if you set one up.
 
 6. **Feedback.** Any feedback you send may be used to improve BiCHO, with no obligation or payment to you.
 
-7. **No warranty.** The build is provided "as is", with no warranty of any kind. Use it at your own risk. To the maximum extent allowed by law, `[TU NOMBRE]` is not liable for any damage, data loss or cost arising from its use.
+7. **No warranty.** The build is provided "as is", with no warranty of any kind. Use it at your own risk. To the maximum extent allowed by law, the developer of BiCHO is not liable for any damage, data loss or cost arising from its use.
 
 8. **Law.** This agreement is governed by the laws of Argentina.
 
