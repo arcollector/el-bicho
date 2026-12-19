@@ -4,7 +4,7 @@
 # dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz;
 # dist-xp, out/dist/bicho-xp.zip (sin el ini, el db ni los modelos de voz de out/xp, que son tuyos);
 # dist-win, out/dist/bicho-setup.exe: el instalador de Windows (XP y los nuevos), con lo mismo.
-# dist-ff, out/dist/bicho-ff-setup.exe: el instalador de la versión "friends & family" para regalar (sin serial, con marca de agua,
+# dist-ff, out/dist/bicho-ff-setup.exe y bicho-ff-linux{32,64}.tar.gz: la versión "friends & family" para regalar (sin serial, con marca de agua,
 # deja de andar a los FF_DAYS días de armada; por defecto 15). Anda en XP y en los Windows nuevos.
 set -e
 cd "$(dirname "$0")"
@@ -36,17 +36,19 @@ VOICE_LINUX=$(voice linux "" out/linux)
 
 # Linux para entregar, en 32 y 64 bits: CentOS 7 (glibc 2.17) con GCC 10, la imagen manylinux2014
 # (ya trae libX11-devel). Anda en cualquier Linux con glibc 2.17 o más nueva.
-linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32
+linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32, $3 = cuándo vence (friends & family; vacío: la normal)
+  D=out/linux$2 N=bicho-linux$2
+  [ -n "${3:-}" ] && D=out/linux-ff$2 N=bicho-ff-linux$2
   docker run --rm -v "$(pwd)":/src -w /src quay.io/pypa/manylinux2014_$1 sh -c "
-    cmake -S . -B out/linux$2 -DCMAKE_BUILD_TYPE=Release -Wno-deprecated >/dev/null &&
-    cmake --build out/linux$2 -j8 &&
+    cmake -S . -B $D -DCMAKE_BUILD_TYPE=Release -DBICHO_FF_UNTIL=${3:-} -Wno-deprecated >/dev/null &&
+    cmake --build $D -j8 &&
     for v in avx2 sse; do cmake -S bicho/voice -B out/voice-linux$2-\$v -DCMAKE_BUILD_TYPE=Release -DBICHO_CPU=\$v >/dev/null &&
-      cmake --build out/voice-linux$2-\$v -j8 && cp out/voice-linux$2-\$v/bicho-whisper* out/linux$2/ || exit 1; done &&
-    sh bicho/tools/check_glibc.sh out/linux$2/bicho out/linux$2/bicho-cli out/linux$2/bicho-whisper out/linux$2/bicho-whisper-sse out/linux$2/libsqlite3.so out/linux$2/libgui.so &&
-    { out/linux$2/bicho-cli selftest > /tmp/st.txt; r=\$?; tail -1 /tmp/st.txt; [ \$r = 0 ]; } &&
+      cmake --build out/voice-linux$2-\$v -j8 && cp out/voice-linux$2-\$v/bicho-whisper* $D/ || exit 1; done &&
+    sh bicho/tools/check_glibc.sh $D/bicho $D/bicho-cli $D/bicho-whisper $D/bicho-whisper-sse $D/libsqlite3.so $D/libgui.so &&
+    { $D/bicho-cli selftest > /tmp/st.txt; r=\$?; tail -1 /tmp/st.txt; [ \$r = 0 ]; } &&
     rm -rf /tmp/p && mkdir -p /tmp/p/bicho out/dist &&
-    cp -r out/linux$2/bicho out/linux$2/bicho-whisper out/linux$2/bicho-whisper-sse out/linux$2/libsqlite3.so out/linux$2/libgui.so out/linux$2/lang /tmp/p/bicho/ &&
-    tar -C /tmp/p -czf out/dist/bicho-linux$2.tar.gz bicho && echo out/dist/bicho-linux$2.tar.gz"
+    cp -r $D/bicho $D/bicho-whisper $D/bicho-whisper-sse $D/libsqlite3.so $D/libgui.so $D/lang /tmp/p/bicho/ &&
+    tar -C /tmp/p -czf out/dist/$N.tar.gz bicho && echo out/dist/$N.tar.gz"
 }
 
 case "$TARGET" in
@@ -73,7 +75,8 @@ case "$TARGET" in
       cp out/xp-ff/lang/*.json /tmp/p/win/lang/ &&
       N=\$(sed -n 's/#define BICHO_BUILD //p' out/xp-ff/_bicho/version_rc.h) &&
       makensis -V2 -DSRC=/tmp/p/win -DBUILD=\$N -DICON=/src/bicho/assets/gen/bicho.ico -DOUT=/src/out/dist/bicho-ff-setup.exe bicho/tools/installer.nsi &&
-      echo \"out/dist/bicho-ff-setup.exe: vence el \$(date -d @$UNTIL +%Y-%m-%d)\"" ;;
+      echo \"out/dist/bicho-ff-setup.exe: vence el \$(date -d @$UNTIL +%Y-%m-%d)\""
+    linux_old x86_64 64 $UNTIL && linux_old i686 32 $UNTIL ;;
   linux)  run "$LINUX" ;;
   linux64) linux_old x86_64 64 ;;
   linux32) linux_old i686 32 ;;

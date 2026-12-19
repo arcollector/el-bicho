@@ -28,6 +28,10 @@ else()
   endforeach()
   set(SUFFIX "-sse")
 endif()
+# En 32 bits no hay _pdep_u64 (BMI2): ggml tiene el camino sin eso.
+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+  set(GGML_BMI2 OFF CACHE BOOL "" FORCE)
+endif()
 
 add_subdirectory(../third_party/whisper whisper EXCLUDE_FROM_ALL)
 
