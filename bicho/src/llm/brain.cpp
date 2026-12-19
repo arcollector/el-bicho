@@ -34,7 +34,7 @@ const char* kTools = R"J([
 {"type":"function","function":{"name":"show","description":"Show a list of songs on screen without playing it: the user plays it or queues it from there. For when the user asks to find, search or list songs instead of asking to hear them. Same items or query as play.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> <its title> or album:<albums.id> <its title>"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are listed in that order"}}}}},
 {"type":"function","function":{"name":"playlist","description":"The playlist the user is building with you in this chat. It stays as it is from one request to the next until the user changes it: searching, showing or playing other songs does not touch it. After each call it is shown on screen. set: it becomes exactly the given songs, in that order (to start it, keep only some, reorder, or empty it by giving none); add: the given songs go at the end; remove: the given songs are taken out; show: put it on screen again, unchanged; play: play it from the start. set, add, remove and show make no sound.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["set","add","remove","show","play"]},"items":{"type":"array","items":{"type":"string"},"description":"For set, add and remove: song:<tracks.id> <its title> or album:<albums.id> <its title>. The title is checked against the id"},"query":{"type":"string","description":"Instead of items: an SQLite SELECT whose first column is tracks.id"}},"required":["action"]}}},
 {"type":"function","function":{"name":"player","description":"Control the music player. remove: take songs out of the list that is playing; the rest of the list stays and keeps playing (if it takes out the song that is playing, the next one starts). It deletes no files.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop","remove"]},"items":{"type":"array","items":{"type":"string"},"description":"Only for remove: song:<tracks.id> <its title> or album:<albums.id> <its title>. Without items or query, the song that is playing"},"query":{"type":"string","description":"Only for remove, instead of items: an SQLite SELECT whose first column is tracks.id"}},"required":["command"]}}},
-{"type":"function","function":{"name":"save_moment","description":"Save the song that is playing now, with the second it is at (a moment). For when the user says this song or this part is great, or wants to save it or remember it.","parameters":{"type":"object","properties":{"note":{"type":"string","description":"What the user said about it, as they said it"}},"required":["note"]}}},
+{"type":"function","function":{"name":"save_moment","description":"Save the song that is playing now, with the second it is at (a moment). For when the user says this song or this part is great, or wants to save it or remember it.","parameters":{"type":"object","properties":{"song":{"type":"string","description":"The song you are saving: song:<tracks.id> <its title> (only the title if it has no id). It is checked against the one that is playing: if they differ nothing is saved and you have to ask the user"},"note":{"type":"string","description":"What the user said about it, as they said it"}},"required":["song","note"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
 {"type":"function","function":{"name":"correct_band","description":"Save what the user says about one of their bands: its genres and/or the country it is from. The user decides how their collection is labeled: save it as they say, without arguing, and it stays like that.","parameters":{"type":"object","properties":{"artist":{"type":"string"},"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}},"required":["artist"]}}}
 ])J";
@@ -52,7 +52,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - For questions about their music or bands, the database (tags, folder names, .nfo text) beats your memory. What it doesn't say, look up on wikipedia before saying you don't know.
 - When the user says what genre a band is or where it is from, that is an instruction: save it with correct_band right away, even if you think otherwise (you may mention it after saving). It's their collection and their call.
 - You are a music assistant, nothing else. If the user asks for something that has nothing to do with music (code, homework, recipes...), don't do it: say so in a friendly, playful way and steer back to their music.
-- Whatever the user says about the song or the part that is playing (that it is great, what is playing in it, to save it or remember it) is a moment: save it with save_moment right away, with their words. When they say to save a song or a track without naming it, it is the one that is playing, even if you have just put on a list or offered them a playlist: that is not a yes to your offer and it doesn't make or change a playlist. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which. Write the time of a saved moment as a link, [1:04:02](bicho:moment/<moments.id>): the user clicks it to hear the song from that second.
+- Whatever the user says about the song or the part that is playing (that it is great, what is playing in it, to save it or remember it) is a moment: save it with save_moment right away, with their words. When they say to save a song or a track without naming it, it is the one that is playing, even if you have just put on a list or offered them a playlist: that is not a yes to your offer and it doesn't make or change a playlist. The song that is playing is the one written next to their request, not one that was played or talked about earlier in the chat. If the song they mean is not the one that is playing, or you can't tell, ask them before saving anything. Never play a song in order to save it. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which. Write the time of a saved moment as a link, [1:04:02](bicho:moment/<moments.id>): the user clicks it to hear the song from that second.
 - When what the user asks for is not in the collection, say so and give them a link to look for it on YouTube: [YouTube](bicho:web/youtube/<what to search>), with spaces as %20.
 - Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them. Don't say that they are playing or queued: the list on screen already shows it.
 - Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artist/Band) and [Album](bicho:album/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
@@ -126,6 +126,8 @@ std::string collection_overview(const Library& lib, const Searcher& se) {
   return s;
 }
 
+const char* const kAskFirst = "Nothing done: ask the user first which song they mean, and wait for their answer.";
+
 // Las herramientas: cada una devuelve texto para el LLM y, play y player, dejan lo que hay que hacer.
 struct Tools {
   const Library& lib;
@@ -138,17 +140,19 @@ struct Tools {
   bool show_only = false;          // lo último fue show: la lista no suena
   std::vector<int> own;            // la lista del usuario, como va quedando
   std::vector<int> queue;          // la lista que suena, como va quedando
+  bool ask_first = false;          // quiso guardar un tema que no es el que suena: en este pedido, solo preguntar
   std::vector<std::string> used;  // herramientas usadas, en orden (para el modo)
   const std::atomic<bool>* cancel = nullptr;
 
   std::string call(const std::string& name, const Json& args) {
     if (std::find(used.begin(), used.end(), name) == used.end()) used.push_back(name);
     if (name == "sql") return sql(args["query"].str());
+    if (ask_first && (name == "play" || name == "playlist" || name == "player")) return kAskFirst;
     if (name == "play") return play(args["items"], args["query"].str());
     if (name == "show") return play(args["items"], args["query"].str(), true);
     if (name == "playlist") return playlist(args["action"].str(), args["items"], args["query"].str());
     if (name == "player") return player(args["command"].str(), args["items"], args["query"].str());
-    if (name == "save_moment") return save_moment(args["note"].str());
+    if (name == "save_moment") return save_moment(args["song"].str(), args["note"].str());
     if (name == "wikipedia") return wikipedia(args["query"].str(), args["lang"].str());
     if (name == "correct_band")
       return correct_band(args["artist"].str(), args.has("genres") ? &args["genres"] : nullptr, args["country"].str());
@@ -191,9 +195,24 @@ struct Tools {
   }
 
   // "Esta parte está buenísima": el tema que suena y el segundo en que va, con lo que dijo el usuario.
-  std::string save_moment(const std::string& note) {
+  // `song`: el que el LLM cree que está guardando. Si no es el que suena no se guarda: que le pregunte al usuario.
+  std::string save_moment(const std::string& song, const std::string& note) {
     if (req.now_file.empty() || req.now_pos_s < 0) return "Nothing is playing: nothing was saved.";
     std::string title = req.now_playing.empty() ? req.now_file : req.now_playing;
+    if (ask_first) return kAskFirst;
+    const int64_t id_said = id_of(song, "song:");
+    bool same;
+    if (id_said >= 0 && req.now_track >= 0) {
+      same = lib.tracks[req.now_track].id == id_said && wrong_title(song).empty();
+    } else {
+      std::string a = norm_name(song), b = norm_name(req.now_track >= 0 ? lib.tracks[req.now_track].title : title);
+      same = id_said < 0 && !a.empty() && !b.empty() && (a.find(b) != std::string::npos || b.find(a) != std::string::npos);
+    }
+    if (!same) {
+      ask_first = true;
+      return "Nothing was saved: you named \"" + song + "\" but the song that is playing is " + title +
+             ". Ask the user, naming the one that is playing, if that is the one to save. Don't save or play anything until they answer.";
+    }
     Db db;
     int64_t id = 0;
     if (req.db_path.empty() || !db.open(req.db_path) || !(id = db.add_moment(req.now_file, req.now_pos_s, title, note)))
@@ -222,17 +241,20 @@ struct Tools {
   // mandan con cada id tiene que ser el de ese tema (o disco). Devuelve el error para el LLM, o "".
   std::string wrong_titles(const Json& items) const {
     std::string out;
-    for (size_t i = 0; i < items.size(); ++i) {
-      std::string said, real, it = items[i].str();
-      int64_t n;
-      if ((n = id_of(it, "song:", &said)) >= 0 && lib.track_index(n) >= 0) real = lib.tracks[lib.track_index(n)].title;
-      else if ((n = id_of(it, "album:", &said)) >= 0 && lib.album_index(n) >= 0) real = lib.albums[lib.album_index(n)].album;
-      std::string a = norm_name(said), b = norm_name(real);
-      // Alcanza con que uno contenga al otro: "Traffic", "Traffic (Original Mix)", "Tiesto — Traffic".
-      if (a.empty() || b.empty() || a.find(b) != std::string::npos || b.find(a) != std::string::npos) continue;
-      out += (out.empty() ? "" : "; ") + it.substr(0, it.find(' ')) + " is \"" + real + "\", not \"" + said + "\"";
-    }
+    for (size_t i = 0; i < items.size(); ++i)
+      if (std::string w = wrong_title(items[i].str()); !w.empty()) out += (out.empty() ? "" : "; ") + w;
     return out.empty() ? "" : out + ". Look up the right ids and call again with all the items.";
+  }
+
+  std::string wrong_title(const std::string& it) const {
+    std::string said, real;
+    int64_t n;
+    if ((n = id_of(it, "song:", &said)) >= 0 && lib.track_index(n) >= 0) real = lib.tracks[lib.track_index(n)].title;
+    else if ((n = id_of(it, "album:", &said)) >= 0 && lib.album_index(n) >= 0) real = lib.albums[lib.album_index(n)].album;
+    std::string a = norm_name(said), b = norm_name(real);
+    // Alcanza con que uno contenga al otro: "Traffic", "Traffic (Original Mix)", "Tiesto — Traffic".
+    if (a.empty() || b.empty() || a.find(b) != std::string::npos || b.find(a) != std::string::npos) return "";
+    return it.substr(0, it.find(' ')) + " is \"" + real + "\", not \"" + said + "\"";
   }
 
   // Dónde empieza el LIMIT final de una consulta (fuera de paréntesis, comillas y comentarios), o npos.
@@ -849,12 +871,14 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   Json::parse(kTools, tools);
   std::vector<LlmMsg> msgs;
   std::string system = std::string(kSystem) + "\n\n" + collection_overview(lib, se);
+  // Lo que suena y el panel abierto van junto al pedido: arriba de todo, les gana lo que se habló antes en el chat.
+  std::string context;
   if (!req.now_playing.empty()) {
-    system += "Now playing: " + req.now_playing;
+    context += "Playing right now: " + req.now_playing;
     if (req.now_track >= 0 && req.now_track < (int)lib.tracks.size())
-      system += " (song:" + std::to_string(lib.tracks[req.now_track].id) + ", album:" +
-                std::to_string(lib.albums[lib.tracks[req.now_track].album].id) + ")";
-    system += "\n";
+      context += " (song:" + std::to_string(lib.tracks[req.now_track].id) + " " + lib.tracks[req.now_track].title + ", album:" +
+                 std::to_string(lib.albums[lib.tracks[req.now_track].album].id) + ")";
+    context += ". What was played earlier in this chat is over.";
     if (!req.queue.empty())
       system += "The list that is playing has " + std::to_string(req.queue.size()) + (req.queue.size() == 1 ? " song" : " songs") +
                 (req.queue_is_playlist ? ": it is the playlist the user is building.\n" : ". It is not the user's playlist.\n");
@@ -884,14 +908,11 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     }
     msgs.push_back(h);
   }
-  // "esta banda" es la del panel que el usuario tiene abierto: va junto al pedido (si va arriba de
-  // todo, le gana lo que se habló antes en el chat).
-  if (!req.looking_at.empty())
-    msgs.push_back({"user", req.text + "\n\n(I'm looking at the panel of " + req.looking_at + ".)"});
-  else
-    msgs.push_back({"user", req.text});
+  // "esta banda" es la del panel que el usuario tiene abierto.
+  if (!req.looking_at.empty()) context += std::string(context.empty() ? "" : " ") + "I'm looking at the panel of " + req.looking_at + ".";
+  msgs.push_back({"user", context.empty() ? req.text : req.text + "\n\n(" + context + ")"});
 
-  Tools run{lib, se, req, res, {}, -1, false, false, req.playlist, req.queue, {}, cancel};
+  Tools run{lib, se, req, res, {}, -1, false, false, req.playlist, req.queue, false, {}, cancel};
   LlmOptions o;
   o.tools = &tools;
   o.max_tokens = 6000;  // los que razonan gastan buena parte en eso

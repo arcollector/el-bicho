@@ -1711,6 +1711,12 @@ int cmd_try(std::vector<std::string> args) {
       continue;
     }
     if (line[0] == '#') continue;
+    // "@now 5952": pasó a sonar ese tema (tracks.id) sin que lo pusiera el bicho.
+    if (line.compare(0, 5, "@now ") == 0) {
+      now = lib.track_index(std::atoll(line.c_str() + 5));
+      queue.clear();
+      continue;
+    }
     if (fresh) std::printf("\n======== conversation %d\n", ++convo);
     fresh = false;
     BrainRequest req;
