@@ -1675,6 +1675,7 @@ int cmd_try(std::vector<std::string> args) {
   se.build(lib);
   std::vector<LlmMsg> hist;
   std::vector<int> own;  // la lista que va armando el usuario
+  int now = -1;          // lo que "suena": el primero de lo último que puso
   int convo = 0;
   bool fresh = true;
   for (std::string line : split(txt, '\n')) {
@@ -1682,6 +1683,7 @@ int cmd_try(std::vector<std::string> args) {
     if (line.empty()) {
       hist.clear();
       own.clear();
+      now = -1;
       fresh = true;
       continue;
     }
@@ -1693,6 +1695,12 @@ int cmd_try(std::vector<std::string> args) {
     req.db_path = db_path;
     req.history = hist;
     req.playlist = own;
+    if (now >= 0) {
+      req.now_track = now;
+      req.now_playing = now_playing_desc(lib, now);
+      req.now_file = lib.track_key(now);
+      req.now_pos_s = 30;
+    }
     double t0 = now_ms();
     BrainResult r = brain_answer(c, lib, se, req);
     std::printf("\n>>> %s\n%s---\n%s\n", line.c_str(), r.log.c_str(), r.answer.text.c_str());
@@ -1703,6 +1711,7 @@ int cmd_try(std::vector<std::string> args) {
       own.clear();
       for (const MsgTrack& m : r.own.play) own.push_back(lib.find_path(m.path));
     }
+    if (r.mode.find("play") != std::string::npos && !r.answer.play.empty()) now = lib.find_path(r.answer.play[0].path);
     if (!r.llm_error.empty()) std::printf(r.llm_cut ? "(cut halfway: %s)\n" : "(no LLM: %s)\n", r.llm_error.c_str());
     std::printf("(%.1f s)\n", (now_ms() - t0) / 1000);
     std::fflush(stdout);
