@@ -109,7 +109,17 @@ Section "Uninstall"
   Delete "$INSTDIR\installed"
   Delete "$INSTDIR\lang\*.json"
   RMDir "$INSTDIR\lang"
-  Delete "$INSTDIR\uninstall.exe"
+  ; El desinstalador corre desde una copia en TEMP: el original puede tardar en cerrarse, y la carpeta no
+  ; se borra si es la actual.
+  SetOutPath "$TEMP"
+  StrCpy $1 0
+  again:
+    Delete "$INSTDIR\uninstall.exe"
+    IfFileExists "$INSTDIR\uninstall.exe" 0 gone
+    IntOp $1 $1 + 1
+    Sleep 250
+    IntCmp $1 20 gone again gone
+  gone:
   RMDir "$INSTDIR"  ; solo si quedó vacía
 
   SetShellVarContext all
