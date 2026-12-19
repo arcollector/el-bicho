@@ -616,7 +616,7 @@ struct Painter : Gui {
     constexpr int kH = kChatRow, kPadL = 10, kDots = 21;
     const ChatData& c = d.chats[i];
     int act = Z_CHAT_ACT + CHAT_ACTIONS * i;
-    bool active = st.screen == Screen::Chat && st.active_chat == i;
+    bool active = st.active_chat == i;  // también en escanear y ajustes: a cuál se vuelve
     bool hot = st.hover == Z_CHAT_ROW + i || (st.hover >= act && st.hover < act + CHAT_ACTIONS);
     Rect row{x, (int)y, w, kH};
     if (active) {
