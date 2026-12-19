@@ -27,7 +27,8 @@ constexpr uint32_t ICON_ADD = 0xE145, ICON_PAUSE = 0xE034, ICON_PLAY = 0xE037, I
 // Espaciados del mock (gutter-xs ... section).
 constexpr int XS = 4, SM = 8, MD = 16, LG = 24, XL = 32, SECTION = 48;
 constexpr int kMainMax = 672, kChatRow = 30;
-constexpr int kColGap = 12;  // entre las dos tarjetas de la columna (lo que suena y las pestañas)
+// entre las tarjetas de la columna (lo que suena, las pestañas, escanear y ajustes): menos en una ventana baja.
+constexpr int col_gap(int window_h) { return window_h < 640 ? 6 : 12; }
 
 // `b` con esa opacidad sobre `a`, ya mezclado (las cajas translúcidas del mock).
 Color over(Color a, Color b, float k) {
@@ -133,6 +134,10 @@ struct Painter : Gui {
 
   // El alto de la tarjeta de arriba de la columna (lo que suena, sola).
   int now_split() const { return now_card_h(compact()); }
+  // Y el de la de abajo de todo: escanear y ajustes, uno debajo del otro (en una ventana baja, en un renglón).
+  static constexpr int kNavItem = 30;
+  int nav_pad() const { return compact() ? 6 : MD; }
+  int nav_foot() const { return 2 * (1 + nav_pad()) + (compact() ? kNavItem : 2 * kNavItem + XS); }
 
   // Lo que suena (rounded-2xl p-md): la tapa, el formato, el tema y la banda; el avance; los botones y el volumen.
   // framed: con su fondo y borde; sin, va sobre la tarjeta de la columna (el fondo ya está).
@@ -1038,14 +1043,15 @@ struct Painter : Gui {
     cv.fill_rect(Rect{track.x, by, track.w, bh}, th.line);
   }
 
-  // La columna, en dos tarjetas: arriba lo que suena (siempre a la vista) y abajo dos pestañas ("chats" y las
-  // listas del chat) y, al fondo, escanear y ajustes.
+  // La columna, en tres tarjetas: arriba lo que suena (siempre a la vista), en el medio dos pestañas ("chats" y
+  // las listas del chat) y, abajo de todo, escanear y ajustes.
   void sidebar() {
     const Rect col = column();
     const bool small = compact();
     const int split = now_split();
     now_card(Rect{col.x, col.y, col.w, split}, small, false);
-    const Rect c{col.x, col.y + split + kColGap, col.w, col.h - split - kColGap};
+    const int foot = nav_foot();
+    const Rect c{col.x, col.y + split + col_gap(cv.height()), col.w, col.h - split - foot - 2 * col_gap(cv.height())};
     const int pad = small ? 10 : MD, x = c.x + 1 + MD, w = c.w - 2 * (1 + MD);
     int y = c.y + 1 + pad;
 
@@ -1070,11 +1076,9 @@ struct Painter : Gui {
     cv.fill_rect(Rect{c.x + 1, y, c.w - 2, 1}, th.line, 0.5f);
     y += 1 + pad;
 
-    // Abajo: "escanear" (mientras trabaja, "escaneando… 54%") y "ajustes". En una ventana baja, en un renglón.
-    constexpr int kItem = 30;
-    int npad = small ? 6 : MD, nh = small ? kItem : 2 * kItem + XS;
-    int by = c.bottom() - 1 - npad - nh, bottom = by - npad - 1;
-    cv.fill_rect(Rect{c.x + 1, bottom, c.w - 2, 1}, th.line, 0.6f);
+    // En su tarjeta: "escanear" (mientras trabaja, "escaneando… 54%") y "ajustes". En una ventana baja, en un renglón.
+    constexpr int kItem = kNavItem;
+    const int by = col.bottom() - foot + 1 + nav_pad(), bottom = c.bottom() - 1;
     bool working = !d.scan.bar.empty();
     struct Item { std::string label; int id; Screen screen; };
     Item items[2] = {{working ? d.scan.bar : t("nav.scan"), Z_SCAN, Screen::Scan}, {t("nav.settings"), Z_SETTINGS, Screen::Settings}};
@@ -2057,12 +2061,13 @@ void Ui::draw_marquee(Canvas& cv, const UiState& s, AppData& data) {
   p.now_title(marquee_);
 }
 
-void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col, int split) {
+void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col, int split, int foot) {
   const int W = cv.width(), H = cv.height();
   if (back_.width() != W || back_.height() != H || col.x != back_col_.x || col.y != back_col_.y || col.w != back_col_.w ||
-      col.h != back_col_.h || split != back_split_) {
+      col.h != back_col_.h || split != back_split_ || foot != back_foot_) {
     back_col_ = col;
     back_split_ = split;
+    back_foot_ = foot;
     // El grano: un mosaico fijo de -1, 0 y 1, que además disimula los escalones del degradado.
     constexpr int T = 128;
     static int8_t grain[T * T];
@@ -2106,11 +2111,13 @@ void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col, int split) {
       std::copy_n(back_.pixels(), (size_t)W * H, cv.pixels());
       return;
     }
-    // split > 0: dos tarjetas, la de arriba (lo que suena) de ese alto y, a kColGap, la de abajo.
+    // split > 0: tres tarjetas, la de arriba (lo que suena) de ese alto, la de abajo (escanear y ajustes) de
+    // `foot`, y la de las pestañas en el medio, a col_gap(H).
     std::vector<Rect> cards;
     if (split > 0) {
       cards.push_back(Rect{col.x, col.y, col.w, split});
-      cards.push_back(Rect{col.x, col.y + split + kColGap, col.w, col.h - split - kColGap});
+      cards.push_back(Rect{col.x, col.y + split + col_gap(H), col.w, col.h - split - foot - 2 * col_gap(H)});
+      cards.push_back(Rect{col.x, col.bottom() - foot, col.w, foot});
     } else {
       cards.push_back(col);
     }
@@ -2147,7 +2154,7 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   marquee_ = Rect{};
   Painter p{{cv, th, zones_, s.hover}, *this, s, data};
   const bool alone = s.screen == Screen::License || s.screen == Screen::Restore;  // sin la columna ni nada más
-  backdrop(cv, th, alone ? Rect{} : p.column(), alone ? 0 : p.now_split());
+  backdrop(cv, th, alone ? Rect{} : p.column(), alone ? 0 : p.now_split(), alone ? 0 : p.nav_foot());
   p.watermark(alone ? 0 : p.main_left());
   if (alone) {
     if (s.screen == Screen::Restore) p.restore();
