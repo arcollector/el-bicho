@@ -146,6 +146,9 @@ Lo que falta, para ir liquidándolo. El detalle de cada fase está en [bicho/pla
   - [ ] Que el bicho le pregunte en tandas (así el usuario no baja el volcado de 600 MB).
   - [ ] Cada banda se etiqueta una sola vez para todos.
   - [ ] Actualizarla con los volcados nuevos.
+  - [ ] **Idea: temas que suenan parecido** (visto el 2026-12-19 en [AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI), libre, con 3.133 estrellas). Analiza el audio, sin depender de los tags: temas parecidos, playlists por cómo suenan, un camino de un tema a otro, buscar por la letra o grabando 20 segundos. El bicho hoy no escucha el audio. Para ver en el server: el usuario analiza sus temas en su PC, manda solo los números (nunca el audio) y cada tema se analiza una sola vez para todos.
+    - Ojo: es AGPL-3.0 y el bicho es cerrado. Su código no se copia ni se mete adentro; sirve para mirar ideas, o para hablarle por su API al que ya lo tenga instalado (confirmar la licencia antes).
+    - Está en Python, con PostgreSQL: lo nuestro sería en C++.
 
 - [ ] **Fase 11 — Mac** (para vender; los de Mac pagan: Roon, Audirvana, Swinsian, Doppler siguen sacando versiones). Todo lo que hace falta:
   - [ ] **Cuentas y máquinas:**
