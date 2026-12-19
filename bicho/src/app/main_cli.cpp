@@ -1300,6 +1300,12 @@ int render_mock(int argc, char** argv) {
   data.models.open = menu;
   data.title_h = title ? kTitleH : 0;
   if (const char* now = std::getenv("BICHO_NOW")) data.now.title = data.now.track = now;  // otro tema sonando
+  // La primera lista del chat es la que tiene el reproductor.
+  data.player_name = "Winamp";
+  for (const Message& m : data.chats.empty() ? std::vector<Message>() : data.chats[0].convo.msgs)
+    if (data.sent.empty())
+      for (const MsgTrack& x : m.play) data.sent.push_back(x.path);
+  if (!data.sent.empty() && std::find(data.sent.begin(), data.sent.end(), data.now.file) == data.sent.end()) data.now.file = data.sent[0];
   if (std::getenv("BICHO_NO_WAVE")) data.wave = 0;  // el avance del tema: la barra lisa
   data.side_tab = chats || std::getenv("BICHO_CHATS") ? 1 : 0;  // BICHO_CHATS: esa pestaña en cualquier pantalla
   data.serial_status = t("serial.trial", (int64_t)9);
