@@ -223,6 +223,29 @@ bool ChatStore::set_mode(int64_t msg_id, int mode) {
   return u.run();
 }
 
+bool ChatStore::set_tracks(const Message& m) {
+  Q u(db_.raw(), "UPDATE messages SET tracks_json = ? WHERE id = ?");
+  if (!u || !m.db_id) return false;
+  u.text(1, tracks_to_json(m));
+  u.i64(2, m.db_id);
+  return u.run();
+}
+
+bool ChatStore::set_sent(const std::vector<std::string>& paths) {
+  if (!db_.is_open()) return false;
+  Json j = Json::array();
+  for (const std::string& p : paths) j.push(p);
+  return db_.set_meta("sent", j.dump());
+}
+
+bool ChatStore::sent(std::vector<std::string>& paths) {
+  paths.clear();
+  Json j;
+  if (!db_.is_open() || !Json::parse(db_.meta("sent"), j)) return false;
+  for (size_t i = 0; i < j.size(); ++i) paths.push_back(j[i].str());
+  return true;
+}
+
 std::vector<Message> ChatStore::load(int64_t chat) {
   std::vector<Message> out;
   Q q(db_.raw(),

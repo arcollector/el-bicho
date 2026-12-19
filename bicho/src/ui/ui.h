@@ -220,6 +220,8 @@ struct ChatData {
   // La que se muestra ahora (-1: este chat no tiene ninguna), y la anterior (dir -1) o siguiente (1) a `from`.
   int shown_list() const;
   int other_list(int from, int dir) const;
+  // La lista que tiene el reproductor (`sent`: lo último que se le mandó; lo encolado va al final); -1: ninguna de este chat.
+  int playing_list(const std::vector<std::string>& sent) const;
   int own_list() const;  // la lista que arma el usuario: la última versión (-1: no armó ninguna)
 };
 
@@ -312,6 +314,8 @@ struct AppData {
   float settings_scroll = 0;               // ajustes no entra en 800x600
   float settings_h = 0;                    // el largo de ajustes, medido al dibujar (para el scroll)
   int side_tab = 0;                        // la columna: 0 = sonando, 1 = chats
+  std::vector<std::string> sent;           // lo último que se le mandó al reproductor (los paths, en orden)
+  std::string player_name;                 // "Winamp"
   float list_scroll = 0;                   // los temas de la lista de la columna, cuando no entran
   bool list_reveal = false;                // que quede a la vista el que suena (si está en esa lista)
   float chats_scroll = 0;                  // la lista de chats de la columna, cuando no entran

@@ -68,6 +68,18 @@ bool PlayerMonitor::command(PlayerCmd c) {
   return ok;
 }
 
+bool PlayerMonitor::remove(const std::string& file) {
+  std::shared_ptr<Player> p;
+  {
+    Lock l(mu_);
+    p = player_;
+    jump_index_ = -1;  // los puestos se corren
+  }
+  bool ok = p && p->remove(file);
+  poke_ = true;
+  return ok;
+}
+
 void PlayerMonitor::seek_when_playing(const std::string& file, int sec) {
   {
     Lock l(mu_);

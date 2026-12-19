@@ -263,6 +263,7 @@ class App : public WindowHandler {
     if (!demo_) start_llm_check();
     if (!cfg_.navidrome_url.empty()) remote_set_key(cfg_.navidrome_url, cfg_.navidrome_key);
     load_library();
+    load_sent();
     // El servidor pudo haber cambiado mientras el bicho estaba cerrado: se baja si escaneó algo nuevo.
     if (!demo_ && !locked_) start_background();
     navidrome_status();  // lo que quedó sin etiquetar (se cortó, o bandas nuevas)
@@ -1892,6 +1893,12 @@ class App : public WindowHandler {
     req.now_playing = now_desc_;
     req.now_track = now_track_;
     req.db_path = db_path_;
+    if (in_sent(data_.now.file)) {
+      for (const std::string& p : data_.sent)
+        if (int tr = lib_.find_path(p); tr >= 0) req.queue.push_back(tr);
+      const int own = chat.own_list();
+      req.queue_is_playlist = own >= 0 && chat.playing_list(data_.sent) == own;
+    }
     if (int own = chat.own_list(); own >= 0)
       for (const MsgTrack& m : c->msgs[own].play)
         if (int tr = lib_.find_path(m.path); tr >= 0) req.playlist.push_back(tr);
@@ -2002,6 +2009,7 @@ class App : public WindowHandler {
           c.add(e);
         }
         if (r.has_control) monitor_.command(r.control);
+        if (!remove_from_player(*chat, r)) r.answer.text += " " + t("answer.not_removed", {{"player", monitor_.player_name()}});
         deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps), now_ms() - j->started_ms, false,
                 r.tokens_in, r.own_changed ? &r.own : nullptr, r.own_play);
         widget_note(r.answer, r.own_play);
@@ -2214,18 +2222,94 @@ class App : public WindowHandler {
     return true;
   }
 
+  bool in_sent(const std::string& path) const {
+    return !path.empty() && std::find(data_.sent.begin(), data_.sent.end(), path) != data_.sent.end();
+  }
+
+  void save_sent() {
+    if (!demo_) chats_.set_sent(data_.sent);
+  }
+
+  // Al abrir: qué lista quedó en el reproductor, y la columna en esa. Antes no se guardaba: sale de la .m3u8.
+  void load_sent() {
+    if (demo_) return;
+    if (!chats_.sent(data_.sent)) {
+      std::string text;
+      read_file(join_path(path_parent(db_path_), "bicho.m3u8"), text);
+      for (const std::string& raw : split(text, '\n')) {
+        std::string line = trim(raw);
+        if (line.empty() || line[0] == '#') continue;
+        int tr = lib_.find_path(line);
+        data_.sent.push_back(tr >= 0 ? lib_.track_key(tr) : line);
+      }
+    }
+    if (ChatData* chat = side_chat()) show_list(*chat, chat->playing_list(data_.sent));
+  }
+
+  // Saca temas de la lista del reproductor sin tocar el resto: los que pidió sacar de ahí y, si lo que suena
+  // es la lista del usuario, los que sacó de ella. La lista guardada en el chat queda igual que la del
+  // reproductor. false: pidió sacar algo y el reproductor no pudo.
+  bool remove_from_player(ChatData& chat, const BrainResult& r) {
+    std::vector<std::string> out;
+    for (int tr : r.removed) out.push_back(lib_.track_key(tr));
+    const int own = chat.own_list();
+    const bool own_playing = own >= 0 && in_sent(data_.now.file) && chat.playing_list(data_.sent) == own;
+    if (own_playing && r.own_changed && !r.own_play && !r.own.play.empty()) {
+      // Solo si lo que queda sigue en el mismo orden (si la rehizo, la que suena no se toca).
+      std::vector<std::string> gone, left;
+      for (const MsgTrack& m : chat.convo.msgs[own].play) {
+        bool stays = std::any_of(r.own.play.begin(), r.own.play.end(), [&](const MsgTrack& x) { return x.path == m.path; });
+        (stays ? left : gone).push_back(m.path);
+      }
+      bool same = !left.empty() && left.size() <= r.own.play.size();
+      for (size_t i = 0; same && i < left.size(); ++i) same = left[i] == r.own.play[i].path;
+      for (const std::string& p : gone)
+        if (same && std::find(out.begin(), out.end(), p) == out.end()) out.push_back(p);
+    }
+    if (out.empty()) return true;
+    // El que suena, al final: así salta una sola vez, a uno que se queda.
+    NowPlaying np = monitor_.now();
+    const std::string now = data_.now.file;
+    std::stable_partition(out.begin(), out.end(), [&](const std::string& p) { return p != now; });
+    std::vector<std::string> done;
+    for (const std::string& p : out)
+      if (monitor_.remove(p == now ? np.file : lib_.playable(p))) done.push_back(p);
+    auto gone = [&](const std::string& p) { return std::find(done.begin(), done.end(), p) != done.end(); };
+    // La del usuario en este chat no se toca acá: llega su versión nueva.
+    std::vector<std::pair<ChatData*, int>> lists;
+    for (ChatData& c : data_.chats)
+      if (int k = c.playing_list(data_.sent); k >= 0 && !(&c == &chat && k == own && r.own_changed)) lists.push_back({&c, k});
+    data_.sent.erase(std::remove_if(data_.sent.begin(), data_.sent.end(), gone), data_.sent.end());
+    save_sent();
+    for (auto& [c, k] : lists) {
+      Message& m = c->convo.msgs[k];
+      m.play.erase(std::remove_if(m.play.begin(), m.play.end(), [&](const MsgTrack& x) { return gone(x.path); }), m.play.end());
+      std::vector<int> tracks;
+      for (const MsgTrack& x : m.play)
+        if (int tr = lib_.find_path(x.path); tr >= 0) tracks.push_back(tr);
+      if (tracks.size() == m.play.size()) {  // los renglones van numerados
+        DjAnswer lines;
+        dj_fill(lib_, tracks, lines);
+        m.tracks = lines.lines;
+      }
+      if (!demo_) chats_.set_tracks(m);
+    }
+    // La columna, en la lista de la que se sacó.
+    if (int k = chat.playing_list(data_.sent); k >= 0 && !r.own_changed && &chat == side_chat()) chat.list_msg = k;
+    data_.list_reveal = true;
+    return done.size() == out.size();
+  }
+
   // Si lo que suena es la lista del usuario y le sumó temas al final, esos temas (van a la cola, sin cortar).
   std::vector<MsgTrack> added_to_playing(const ChatData& chat, const std::vector<MsgTrack>& now_list) {
-    int k = chat.own_list();
-    if (k < 0) return {};
-    const std::vector<MsgTrack>& before = chat.convo.msgs[k].play;
-    if (before.empty() || now_list.size() <= before.size() || sent_.size() != before.size()) return {};
+    const std::vector<std::string>& before = data_.sent;
+    if (chat.own_list() < 0 || before.empty() || now_list.size() <= before.size()) return {};
     for (size_t i = 0; i < before.size(); ++i)
-      if (sent_[i] != before[i].path || now_list[i].path != before[i].path) return {};
+      if (now_list[i].path != before[i]) return {};
     NowPlaying np = monitor_.now();
     if (!np.running || np.state == NowPlaying::Stopped) return {};
     int tr = lib_.find_path(np.file);
-    if (tr < 0 || std::find(sent_.begin(), sent_.end(), lib_.track_key(tr)) == sent_.end()) return {};
+    if (tr < 0 || !in_sent(lib_.track_key(tr))) return {};
     return std::vector<MsgTrack>(now_list.begin() + (std::ptrdiff_t)before.size(), now_list.end());
   }
 
@@ -3693,8 +3777,9 @@ class App : public WindowHandler {
     }
     if (from >= (int)items.size()) from = 0;
     if (!monitor_.open(m3u, enqueue, err, from, from > 0 ? items[from].path : "")) return false;
-    if (!enqueue) sent_.clear();
-    for (const MsgTrack& m : tracks) sent_.push_back(m.path);
+    if (!enqueue) data_.sent.clear();
+    for (const MsgTrack& m : tracks) data_.sent.push_back(m.path);
+    save_sent();
     return true;
   }
 
@@ -3989,6 +4074,7 @@ class App : public WindowHandler {
   // El monitor avisó que cambió algo: se arma "Artista — Tema" (los tags), el tiempo y la tapa.
   void now_playing() {
     NowPlaying np = monitor_.now();
+    data_.player_name = monitor_.player_name();
     NowView& v = data_.now;
     NowView old = v;
     v.title.clear();
@@ -4249,7 +4335,6 @@ class App : public WindowHandler {
   double spin_at_ = 0;          // último tick del giro del CD
   double last_click_t_ = 0;
   int last_click_x_ = 0, last_click_y_ = 0, last_click_z_ = 0, clicks_ = 0;
-  std::vector<std::string> sent_;     // lo último que se le mandó al reproductor (added_to_playing)
   std::vector<std::string> history_;
   int hist_pos_ = -1;
   std::string draft_;

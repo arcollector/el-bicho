@@ -27,6 +27,7 @@ class PlayerMonitor {
   bool open(const std::string& playlist, bool enqueue, std::string* err, int start = 0,
             const std::string& start_file = "");
   bool command(PlayerCmd c);
+  bool remove(const std::string& file);  // de la lista del reproductor
   // El volumen va desde el hilo del monitor: al arrastrar llegan muchos y solo se manda el último.
   void set_volume(int pct) {
     want_volume_ = pct;

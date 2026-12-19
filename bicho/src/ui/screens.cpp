@@ -250,8 +250,11 @@ struct Painter : Gui {
 
     int x = card.x + kPad, w = card.w - 2 * kPad, y = card.y + kPad;
     int prev = chat->other_list(msg, -1), next = chat->other_list(msg, 1);
-    text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f, ellipsize(ui.mono_sm, list_meta(m), w - XS - 2 * 24.0f - 2 - SM),
-         m.own ? th.accent : th.text2);
+    // La que tiene el reproductor lo dice: "en Winamp · 100 temas" (mientras suene uno de los que se le mandaron).
+    const bool in_player = std::find(d.sent.begin(), d.sent.end(), d.now.file) != d.sent.end() && chat->playing_list(d.sent) == msg;
+    text(ui.mono_sm, x + (float)XS, y + (kHead - 16) / 2.0f,
+         ellipsize(ui.mono_sm, list_meta(m, in_player ? t("list.in_player", {{"player", d.player_name}}) : ""), w - XS - 2 * 24.0f - 2 - SM),
+         m.own || in_player ? th.accent : th.text2);
     {
       // Dos botoncitos negros, como "+ nuevo chat": la flecha, amarilla si hay otra lista para ese lado.
       constexpr int kArrow = 24;

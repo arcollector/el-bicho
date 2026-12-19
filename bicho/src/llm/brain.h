@@ -20,6 +20,8 @@ struct BrainRequest {
   std::string now_playing;              // "Icon of Evil — Locust Worship (2011): Locust", o vacío
   int now_track = -1;                   // el tema que suena en la biblioteca (-1: nada o no está)
   std::vector<int> playlist;            // la lista que el usuario va armando en este chat (temas de la biblioteca, en orden)
+  std::vector<int> queue;               // la lista que tiene el reproductor, la que mandó el bicho (vacía: no se sabe)
+  bool queue_is_playlist = false;       // y es la que arma el usuario
   std::string looking_at;               // el panel abierto: "the band Avril Lavigne", "the album Meteora (album:20) by Linkin Park"
   std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda
   std::string now_file;                 // el archivo que suena y en qué segundo va (save_moment); vacío o -1 si nada
@@ -45,6 +47,7 @@ struct BrainResult {
   bool library_changed = false;  // corrigió una banda (correct_band): hay que recargar el índice
   bool has_control = false;
   PlayerCmd control = PlayerCmd::Play;
+  std::vector<int> removed;   // temas a sacar de la lista del reproductor
   std::vector<LlmMsg> steps;  // las herramientas que pidió y lo que devolvieron, en orden: van al chat anterior del próximo pedido
   std::string log;            // cada vuelta con el LLM y cada herramienta, con tiempos (bicho-cli pedir -v)
   // Sumado de todas las llamadas al LLM del pedido (para "5 tok/s · 824 tokens" debajo de la respuesta).

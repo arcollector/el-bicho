@@ -7,6 +7,7 @@
 #include "os/process.h"
 #include "os/win32/utf16.h"
 #include "play/player.h"
+#include "scan/library.h"
 
 namespace {
 
@@ -110,6 +111,32 @@ class Winamp : public Player {
     // El botón play, no IPC_STARTPLAY: ese vuelve al primero de la lista.
     DWORD_PTR r = 0;
     return SendMessageTimeoutW(h, WM_COMMAND, WINAMP_PLAY, 0, SMTO_ABORTIFHUNG, 300, &r) != 0;
+  }
+
+  bool remove(const std::string& file) override {
+    HWND h = window();
+    if (!h || file.empty()) return false;
+    const LRESULT n = ipc(h, 0, IPC_GETLISTLENGTH), cur = ipc(h, 0, IPC_GETLISTPOS);
+    const std::string key = path_key(file);
+    LRESULT at = cur >= 0 && cur < n && path_key(file_at(h, cur)) == key ? cur : -1;
+    for (LRESULT i = 0; at < 0 && i < n; ++i)
+      if (path_key(file_at(h, i)) == key) at = i;
+    HWND pe = at >= 0 ? (HWND)ipc(h, 1, IPC_GETWND) : nullptr;
+    if (!pe || pe == (HWND)(LRESULT)-1) return false;
+    const LRESULT state = ipc(h, 0, IPC_ISPLAYING);
+    DWORD_PTR r = 0;
+    SendMessageTimeoutW(pe, WM_USER, IPC_PE_DELETEINDEX, (LPARAM)at, SMTO_ABORTIFHUNG, 300, &r);
+    if (ipc(h, 0, IPC_GETLISTLENGTH) != n - 1) return false;
+    if (at == cur && state != 0) {
+      // Winamp sigue tocando el que ya no está: al que quedó en su lugar (o a parar, si era el último).
+      if (state == 1 && at < n - 1) {
+        jump((int)at);
+      } else {
+        command(PlayerCmd::Stop);
+        if (at < n - 1) ipc(h, (WPARAM)at, IPC_SETPLAYLISTPOS);
+      }
+    }
+    return true;
   }
 
   bool seek(int sec) override {

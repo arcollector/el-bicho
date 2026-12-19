@@ -70,6 +70,7 @@
     "not_masters": "el archivo no es un volcado de masters de Discogs"
   },
   "brain": {
+    "removed": "Listo, lo saqué.",
     "own_list_one": "Tu lista quedó con {{count}} tema.",
     "own_list_other": "Tu lista quedó con {{count}} temas.",
     "own_list_empty": "Tu lista quedó vacía.",
@@ -140,6 +141,7 @@
     "chats": "chats"
   },
   "list": {
+    "in_player": "en {{player}}",
     "own": "tu lista",
     "own_empty": "vacía",
     "empty": "Cuando el bicho te arme una lista en este chat, aparece acá.",
@@ -168,6 +170,7 @@
     "cancelled": "{gris|cortado.}",
     "llm_cut": "{error|Se cortó a mitad de camino (probé dos veces): {{error}}.}",
     "llm_down": "{error|No llego al LLM: {{error}}.} Busqué directo en tu colección; revisá [ajustes](bicho:ajustes).",
+    "not_removed": "No lo pude sacar de {{player}}: no lo encontré en su lista.",
     "playing_in": "Ya suena en {{player}}.",
     "queued_in": "Lo encolé en {{player}}.",
     "player_error": "{error|No pude abrir {{player}}: {{error}}.} Revisá la ruta en [ajustes](bicho:ajustes)."

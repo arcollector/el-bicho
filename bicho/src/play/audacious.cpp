@@ -7,6 +7,7 @@
 #include "os/fs.h"
 #include "os/process.h"
 #include "play/player.h"
+#include "scan/library.h"
 
 namespace {
 
@@ -37,6 +38,33 @@ class Audacious : public Player {
     // audtool cuenta desde 1.
     return run_capture(audtool_, {"playlist-jump", std::to_string(index + 1)}, out, 2000) &&
            run_capture(audtool_, {"playback-play"}, out, 2000);
+  }
+
+  bool remove(const std::string& file) override {
+    std::string out;
+    if (file.empty() || !run_capture(audtool_, {"playlist-length", "playlist-position", "playback-status"}, out, 2000)) return false;
+    std::vector<std::string> l = split(out, '\n');
+    if (l.size() < 3) return false;
+    const int n = std::atoi(l[0].c_str()), cur = std::atoi(l[1].c_str());  // audtool cuenta desde 1
+    const std::string state = trim(l[2]), key = path_key(file);
+    // Los archivos de la lista, de a 200 por llamada: un renglón por tema.
+    std::vector<int> found;
+    for (int from = 1; from <= n; from += 200) {
+      std::vector<std::string> args;
+      for (int i = from; i <= n && i < from + 200; ++i) {
+        args.push_back("playlist-song-filename");
+        args.push_back(std::to_string(i));
+      }
+      if (!run_capture(audtool_, args, out, 4000)) return false;
+      std::vector<std::string> files = split(out, '\n');
+      for (size_t i = 0; i < files.size() && i < args.size() / 2; ++i)
+        if (path_key(trim(files[i])) == key) found.push_back(from + (int)i);
+    }
+    if (found.empty()) return false;
+    const int at = std::find(found.begin(), found.end(), cur) != found.end() ? cur : found[0];
+    if (!run_capture(audtool_, {"playlist-delete", std::to_string(at)}, out, 2000)) return false;
+    if (at == cur && state == "playing" && at < n) jump(at - 1);
+    return true;
   }
 
   bool command(PlayerCmd c) override {

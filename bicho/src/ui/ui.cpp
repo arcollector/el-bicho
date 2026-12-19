@@ -107,6 +107,19 @@ int ChatData::shown_list() const {
   return other_list((int)convo.msgs.size(), -1);
 }
 
+int ChatData::playing_list(const std::vector<std::string>& sent) const {
+  int best = -1;
+  for (int i = (int)convo.msgs.size() - 1; i >= 0; --i) {
+    const Message& m = convo.msgs[i];
+    if (m.kind != Message::Tracks || m.play.empty() || m.play.size() > sent.size()) continue;
+    if (best >= 0 && m.play.size() <= convo.msgs[best].play.size()) continue;
+    bool same = true;
+    for (size_t k = 0; same && k < m.play.size(); ++k) same = m.play[k].path == sent[k];
+    if (same) best = i;
+  }
+  return best;
+}
+
 TextEdit* AppData::field(int zone) {
   switch (zone) {
     case Z_PROMPT: return &prompt;

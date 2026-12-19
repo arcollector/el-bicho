@@ -29,6 +29,10 @@ class ChatStore {
   bool add(int64_t chat, Message& m);
   bool remove_messages(const std::vector<int64_t>& ids);  // borrar un pedido con su respuesta, o rehacerlo
   bool set_mode(int64_t msg_id, int mode);     // reemplazar (0) / encolar (1), la última que se usó
+  bool set_tracks(const Message& m);           // la lista de un mensaje ya guardado, si cambió
+  // Lo último que se le mandó al reproductor (los paths, en orden): para saber cuál lista suena al reabrir.
+  bool set_sent(const std::vector<std::string>& paths);
+  bool sent(std::vector<std::string>& paths);  // false: nunca se guardó
   std::vector<Message> load(int64_t chat);
 
  private:

@@ -80,7 +80,7 @@ int usage() {
                "  bicho-cli tag [-v] [--db bicho.db] [--no-llm] [--host ... | --key ...] [--model m]\n"
                "  bicho-cli bands [--db bicho.db]\n"
                "  bicho-cli fix [--db bicho.db] band [genres=deathcore;metalcore] [country=...] [notes=...]\n"
-               "  bicho-cli control play|pause|stop|next|prev [--player ...]\n");
+               "  bicho-cli control play|pause|stop|next|prev|remove <file> [--player ...]\n");
   return 2;
 }
 
@@ -883,6 +883,9 @@ void selftest_scan() {
     expect(back_msgs.size() == 2 && back_msgs[0].src == "nasum shift" && back_msgs[1].kind == Message::Tracks &&
                back_msgs[1].play.size() == br.answer.play.size() && back_msgs[1].play[0].path == br.answer.play[0].path && back_msgs[1].mode == 1 && back_msgs[1].own,
            "read messages");
+    std::vector<std::string> sent;
+    expect(!st.sent(sent) && st.set_sent({"a b.mp3", "c.mp3"}) && st.sent(sent) && sent.size() == 2 && sent[0] == "a b.mp3",
+           "what was sent to the player is saved");
     expect(back_msgs.size() == 2 && back_msgs[1].tokens == 824 && back_msgs[1].gen_ms == 17250 && back_msgs[0].tokens == 0 &&
                back_msgs[1].tokens_in == 15240,
            "tokens saved");
@@ -1085,6 +1088,18 @@ int selftest() {
     ch.list_msg = 1;  // no es una lista (se borró algo): la última
     expect(ch.shown_list() == last, "stale list index");
     ch.list_msg = -1;
+    // Cuál tiene el reproductor: lo encolado va al final y no cambia cuál es.
+    {
+      std::vector<std::string> sent;
+      for (const MsgTrack& m : c.msgs[2].play) sent.push_back(m.path);
+      c.msgs[last].play.erase(c.msgs[last].play.begin());
+      expect(ch.playing_list(sent) == 2 && ch.playing_list({}) == -1, "the list in the player");
+      sent.push_back("queued.mp3");
+      expect(ch.playing_list(sent) == 2, "the list in the player, with a queued song");
+      sent.erase(sent.begin());
+      expect(ch.playing_list(sent) == last, "the other list in the player");
+      c.msgs[last].play = c.msgs[2].play;
+    }
     // La lista del usuario: con las flechas, solo la última versión, y si no quedó vacía.
     expect(ch.own_list() == -1, "no playlist yet");
     c.msgs[2].own = c.msgs[last].own = true;
@@ -1676,6 +1691,7 @@ int cmd_try(std::vector<std::string> args) {
   std::vector<LlmMsg> hist;
   std::vector<int> own;  // la lista que va armando el usuario
   int now = -1;          // lo que "suena": el primero de lo último que puso
+  std::vector<int> queue;  // y la lista que tiene el reproductor
   int convo = 0;
   bool fresh = true;
   for (std::string line : split(txt, '\n')) {
@@ -1684,6 +1700,7 @@ int cmd_try(std::vector<std::string> args) {
       hist.clear();
       own.clear();
       now = -1;
+      queue.clear();
       fresh = true;
       continue;
     }
@@ -1700,18 +1717,32 @@ int cmd_try(std::vector<std::string> args) {
       req.now_playing = now_playing_desc(lib, now);
       req.now_file = lib.track_key(now);
       req.now_pos_s = 30;
+      req.queue = queue;
+      req.queue_is_playlist = queue == own;
     }
     double t0 = now_ms();
     BrainResult r = brain_answer(c, lib, se, req);
     std::printf("\n>>> %s\n%s---\n%s\n", line.c_str(), r.log.c_str(), r.answer.text.c_str());
     for (const std::string& l : r.answer.lines) std::printf("  %s\n", l.c_str());
+    for (int t : r.removed) {
+      std::printf("  [out of the player: %s]\n", now_playing_desc(lib, t).c_str());
+      auto at = std::find(queue.begin(), queue.end(), t);
+      if (at == queue.end()) continue;
+      at = queue.erase(at);
+      if (t == now) now = at != queue.end() ? *at : -1;
+    }
     if (r.own_changed) {
       std::printf("  [playlist%s: %d]\n", r.own_play ? ", playing" : "", (int)r.own.play.size());
       for (const std::string& l : r.own.lines) std::printf("  * %s\n", l.c_str());
       own.clear();
       for (const MsgTrack& m : r.own.play) own.push_back(lib.find_path(m.path));
     }
-    if (r.mode.find("play") != std::string::npos && !r.answer.play.empty()) now = lib.find_path(r.answer.play[0].path);
+    const std::vector<MsgTrack>* put = r.own_play ? &r.own.play : !r.answer.play.empty() && !r.answer.show_only ? &r.answer.play : nullptr;
+    if (put && !put->empty()) {
+      queue.clear();
+      for (const MsgTrack& m : *put) queue.push_back(lib.find_path(m.path));
+      now = queue[0];
+    }
     if (!r.llm_error.empty()) std::printf(r.llm_cut ? "(cut halfway: %s)\n" : "(no LLM: %s)\n", r.llm_error.c_str());
     std::printf("(%.1f s)\n", (now_ms() - t0) / 1000);
     std::fflush(stdout);
@@ -1895,6 +1926,7 @@ int cmd_control(std::vector<std::string> args) {
   std::unique_ptr<Player> player(cli_player(args));
   if (args.size() < 3) return usage();
   const std::string& c = args[2];
+  if (c == "remove") return args.size() > 3 && player->remove(args[3]) ? 0 : 1;
   PlayerCmd cmd = c == "pause" ? PlayerCmd::Pause : c == "stop" ? PlayerCmd::Stop : c == "next" ? PlayerCmd::Next
                   : c == "prev" ? PlayerCmd::Prev : PlayerCmd::Play;
   return player->command(cmd) ? 0 : 1;

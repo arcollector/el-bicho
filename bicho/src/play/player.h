@@ -42,6 +42,9 @@ class Player {
   virtual bool set_volume(int pct) { (void)pct; return false; }  // 0..100
   // Hace sonar el tema `index` de la lista (0 = el primero). false: no está o no se pudo.
   virtual bool jump(int index) { (void)index; return false; }
+  // Saca ese archivo de la lista (el que suena, si está repetido); no borra nada del disco. Si era el que
+  // suena, sigue con el próximo. false: no está o no se pudo.
+  virtual bool remove(const std::string& file) { (void)file; return false; }
   // Salta a ese segundo del tema que suena (false: no suena nada o no se pudo).
   virtual bool seek(int sec) { (void)sec; return false; }
 };

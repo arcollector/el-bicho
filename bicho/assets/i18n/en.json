@@ -70,6 +70,7 @@
     "not_masters": "the file isn't a Discogs masters dump"
   },
   "brain": {
+    "removed": "Done, it's out.",
     "own_list_one": "Your list has {{count}} track now.",
     "own_list_other": "Your list has {{count}} tracks now.",
     "own_list_empty": "Your list is empty now.",
@@ -140,6 +141,7 @@
     "chats": "chats"
   },
   "list": {
+    "in_player": "in {{player}}",
     "own": "your list",
     "own_empty": "empty",
     "empty": "When the bicho makes you a list in this chat, it shows up here.",
@@ -168,6 +170,7 @@
     "cancelled": "{gris|stopped.}",
     "llm_cut": "{error|It stopped halfway (tried twice): {{error}}.}",
     "llm_down": "{error|Can't reach the LLM: {{error}}.} I searched your collection directly; check [settings](bicho:ajustes).",
+    "not_removed": "I couldn't take it out of {{player}}: it isn't in its list.",
     "playing_in": "Now playing in {{player}}.",
     "queued_in": "Queued in {{player}}.",
     "player_error": "{error|Couldn't open {{player}}: {{error}}.} Check the path in [settings](bicho:ajustes)."

@@ -50,7 +50,8 @@ struct Message {
 };
 
 // "5 temas · 18:24" de una lista (sin el tiempo si no se sabe); la del usuario, "tu lista · 5 temas · 18:24".
-std::string list_meta(const Message& m);
+// `where`: "en Winamp" si es la lista que tiene el reproductor (va en lugar de "tu lista").
+std::string list_meta(const Message& m, const std::string& where = "");
 // "hace 5 segundos", "hace 12 minutos", "hace 3 horas", "ayer 23:41", "hace 3 días", "12 nov", "12 nov 2025".
 // Los textos están todos acá, para traducirlos de una vez.
 std::string time_ago(int64_t t, int64_t now);
