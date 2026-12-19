@@ -227,10 +227,9 @@ bool voice_transcribe_google(const std::string& key, const std::string& model, c
                              const std::atomic<bool>* cancel) {
   // Todo en inglés: es para el modelo.
   std::string ask =
-      "Transcribe this voice recording exactly as spoken, in the language it is spoken in (" +
-      (lang.empty() || lang == "auto" ? std::string("most likely Rioplatense Spanish, maybe English")
-                                      : "language code: " + lang) +
-      "). It is a person talking to a music assistant: asking to play songs, albums or bands, or asking about them. "
+      "Transcribe this voice recording exactly as spoken, in the language it is spoken in" +
+      (lang.empty() || lang == "auto" ? std::string() : " (language code: " + lang + ")") +
+      ". It is a person talking to a music assistant: asking to play songs, albums or bands, or asking about them. "
       "Keep band, album and song names as they are written in their original language. Output only the "
       "transcription, with no quotes and no comments. If nothing is said, output nothing.";
   if (!names.empty()) ask += "\nArtists in the user's music collection (spell them like this if they are said): " + names;
