@@ -3,7 +3,7 @@
 ;
 ; - Va a Archivos de programa\BiCHO (pide administrador). bicho.ini y bicho.db no van ahí: el bicho los
 ;   guarda en %APPDATA%\bicho si al lado del .exe no puede escribir (os/fs.h, data_dir).
-; - Accesos directos en el menú Inicio y en el escritorio, y la entrada en "Agregar o quitar programas".
+; - Carpeta BiCHO en el menú Inicio (abrir y desinstalar), acceso en el escritorio, y la entrada en "Agregar o quitar programas".
 ; - Desinstalar borra el programa, los accesos y el "arrancar con Windows"; lo del usuario (sus chats, su
 ;   índice, sus ajustes, el serial) y lo de la prueba (HKCU\Software\ochib) quedan.
 
@@ -54,6 +54,9 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "BiCHO"
 LangString CloseFirst ${LANG_ENGLISH} "BiCHO is open. Close it and click Retry."
 LangString CloseFirst ${LANG_SPANISH} "BiCHO está abierto. Cerralo y apretá Reintentar."
 
+LangString UninstallName ${LANG_ENGLISH} "Uninstall BiCHO"
+LangString UninstallName ${LANG_SPANISH} "Desinstalar BiCHO"
+
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\BiCHO"
 
 ; Si el bicho está abierto, sus archivos no se pueden reemplazar: se pide cerrarlo.
@@ -86,7 +89,10 @@ Section "BiCHO"
 
   ; Para todos los usuarios de la máquina.
   SetShellVarContext all
-  CreateShortcut "$SMPROGRAMS\BiCHO.lnk" "$INSTDIR\bicho.exe"
+  Delete "$SMPROGRAMS\BiCHO.lnk"  ; el acceso suelto de los instaladores de antes
+  CreateDirectory "$SMPROGRAMS\BiCHO"
+  CreateShortcut "$SMPROGRAMS\BiCHO\BiCHO.lnk" "$INSTDIR\bicho.exe"
+  CreateShortcut "$SMPROGRAMS\BiCHO\$(UninstallName).lnk" "$INSTDIR\uninstall.exe"
   CreateShortcut "$DESKTOP\BiCHO.lnk" "$INSTDIR\bicho.exe"
 
   WriteRegStr HKLM "${UNINST}" "DisplayName" "BiCHO"
@@ -124,6 +130,8 @@ Section "Uninstall"
 
   SetShellVarContext all
   Delete "$SMPROGRAMS\BiCHO.lnk"
+  Delete "$SMPROGRAMS\BiCHO\*.lnk"
+  RMDir "$SMPROGRAMS\BiCHO"
   Delete "$DESKTOP\BiCHO.lnk"
 
   ; "Arrancar con Windows" (ajustes) del que desinstala.
