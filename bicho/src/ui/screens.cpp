@@ -89,18 +89,39 @@ struct Painter : Gui {
   }
 
   // El avance en barritas: en amarillo lo que ya sonó. Las alturas no son las del audio (el bicho no lo lee):
-  // salen del título, así cada tema tiene siempre las suyas. Sin nada sonando, todas bajitas.
+  // salen del título, así cada tema tiene siempre las suyas. Ruido parejo se ve igual en todos: cada tema se arma con
+  // 3 a 6 partes de largo y volumen bien distintos (parejas o subiendo / bajando). Sin nada sonando, todas bajitas.
   void wave_bar(const Rect& r, float p) {
     constexpr int kGap = 4;
     const int n = std::max(8, (int)std::lround((r.w + kGap) / 13.0f));
     uint32_t h = 2166136261u;
     for (unsigned char ch : d.now.title) h = (h ^ ch) * 16777619u;
     if (!h) h = 1;
+    auto rnd = [&h] {  // 0..1
+      h ^= h << 13, h ^= h >> 17, h ^= h << 5;
+      return ((h >> 8) % 1000) / 999.0f;
+    };
+    for (int i = 0; i < 8; ++i) rnd();  // títulos parecidos: que se separen
+    struct Part { float end, from, to; };
+    std::vector<Part> parts(3 + (int)(rnd() * 3.99f));
+    float sum = 0, level = rnd();
+    for (Part& s : parts) {
+      sum += 0.4f + 1.6f * rnd();
+      s.end = sum;
+      level = std::fmod(level + 0.3f + 0.4f * rnd(), 1.0f);  // lejos del de la parte anterior
+      s.from = s.to = level;
+      if (rnd() < 0.4f) s.from = 1 - level;  // sube o baja
+    }
+    const float jitter = 0.05f + 0.3f * rnd();  // temas parejos y temas nerviosos
     const int edge = r.x + (int)std::lround(r.w * p);
     for (int i = 0; i < n; ++i) {
-      h ^= h << 13, h ^= h >> 17, h ^= h << 5;
+      float t = (i + 0.5f) / n * sum, start = 0;
+      size_t k = 0;
+      while (k + 1 < parts.size() && t >= parts[k].end) start = parts[k++].end;
+      float v = parts[k].from + (parts[k].to - parts[k].from) * (t - start) / (parts[k].end - start);
+      v = std::clamp(v + jitter * (2 * rnd() - 1), 0.0f, 1.0f);
       int x0 = r.x + (r.w + kGap) * i / n, x1 = r.x + (r.w + kGap) * (i + 1) / n - kGap;
-      int bh = d.now.title.empty() ? 4 : std::max(4, (int)std::lround(r.h * (0.35f + 0.65f * ((h >> 8) % 1000) / 999.0f)));
+      int bh = d.now.title.empty() ? 4 : std::max(4, (int)std::lround(r.h * (0.14f + 0.86f * v)));
       Rect b{x0, r.y + (r.h - bh) / 2, x1 - x0, bh};
       if (edge < b.right()) cv.fill_round_rect(b, 2, th.line);
       if (edge > b.x) {  // la que está sonando, por la mitad

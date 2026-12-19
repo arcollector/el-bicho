@@ -1284,6 +1284,7 @@ int render_mock(int argc, char** argv) {
   demo_fill(data, ui);
   data.models.open = menu;
   data.title_h = title ? kTitleH : 0;
+  if (const char* now = std::getenv("BICHO_NOW")) data.now.title = data.now.track = now;  // otro tema sonando
   if (std::getenv("BICHO_NO_WAVE")) data.wave = 0;  // el avance del tema: la barra lisa
   data.side_tab = chats || std::getenv("BICHO_CHATS") ? 1 : 0;  // BICHO_CHATS: esa pestaña en cualquier pantalla
   data.serial_status = t("serial.trial", (int64_t)9);
