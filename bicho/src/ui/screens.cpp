@@ -239,7 +239,7 @@ struct Painter : Gui {
       return;
     }
     const Message& m = chat->convo.msgs[msg];
-    // Las listas muy viejas no guardaban los archivos: solo el renglón, sin ▶.
+    // Las listas muy viejas no guardaban los archivos: solo el renglón, sin clic.
     bool plays = !m.play.empty();
     int n = (int)(plays ? m.play.size() : m.tracks.size());
     int content = std::max(0, n * kPitch - (kPitch - kRow));
@@ -303,8 +303,6 @@ struct Painter : Gui {
         std::string num = (i < 9 ? "0" : "") + std::to_string(i + 1);
         text(ui.mono_sm, tx + (num_w - text_width(ui.mono_sm, num)) / 2, mid, num, c2);
         tx += num_w + SM;
-        icon(ICON_PLAY, ui.icon_14, right - 14, row.y + (kRow - 14) / 2.0f, now ? c1 : hot ? th.accent : th.text2);
-        right -= 14 + SM;
         std::string dur = m.play[i].duration_s > 0 ? format_time(m.play[i].duration_s) : "";
         float dw = text_width(ui.mono_sm, dur);
         text(ui.mono_sm, right - dw, mid, dur, c2);
