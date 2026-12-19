@@ -59,6 +59,7 @@ One dark theme with a yellow edge, Nunito + IBM Plex Mono. On Windows 10/11 it d
 ### Price & license
 - **One-time payment. No subscription, ever.**
 - **14-day trial** with everything unlocked.
+- **One license covers one machine and one operating system.**
 - After that, a single serial you buy here, paste in, and own. It's verified **on your machine** — works offline, works on XP with no connection.
 - Paste it however it comes: with or without dashes, lowercase, split across two lines.
 
