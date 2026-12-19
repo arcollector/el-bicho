@@ -10,7 +10,7 @@
 #include "mbedtls/entropy.h"
 #include "mbedtls/sha256.h"
 
-const char* const kBuyUrl = "";
+const char* const kBuyUrl = "https://mosquita-software.itch.io/bicho";
 
 namespace {
 
