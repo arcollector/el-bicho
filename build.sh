@@ -4,7 +4,7 @@
 # dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz;
 # dist-xp, out/dist/bicho-xp.zip (sin el ini, el db ni los modelos de voz de out/xp, que son tuyos);
 # dist-win, out/dist/bicho-setup.exe: el instalador de Windows (XP y los nuevos), con lo mismo.
-# dist-ff, out/dist/bicho-ff.zip: la versión "friends & family" para regalar (sin serial, con marca de agua,
+# dist-ff, out/dist/bicho-ff-setup.exe: el instalador de la versión "friends & family" para regalar (sin serial, con marca de agua,
 # deja de andar a los FF_DAYS días de armada; por defecto 15). Anda en XP y en los Windows nuevos.
 set -e
 cd "$(dirname "$0")"
@@ -68,10 +68,12 @@ case "$TARGET" in
     run "cmake -S . -B out/xp-ff -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release -DBICHO_FF_UNTIL=$UNTIL >/dev/null &&
       cmake --build out/xp-ff --target bicho &&
       sh bicho/tools/check_xp_imports.sh out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll &&
-      rm -rf /tmp/p && mkdir -p /tmp/p/bicho-ff out/dist &&
-      cp out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho-ff/ &&
-      cp -r out/xp-ff/lang /tmp/p/bicho-ff/ && rm -f out/dist/bicho-ff.zip && cd /tmp/p && python3 -m zipfile -c /src/out/dist/bicho-ff.zip bicho-ff &&
-      echo \"out/dist/bicho-ff.zip: vence el \$(date -d @$UNTIL +%Y-%m-%d)\"" ;;
+      rm -rf /tmp/p && mkdir -p /tmp/p/win/lang out/dist && rm -f out/dist/bicho-ff.zip &&
+      cp out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/win/ &&
+      cp out/xp-ff/lang/*.json /tmp/p/win/lang/ &&
+      N=\$(sed -n 's/#define BICHO_BUILD //p' out/xp-ff/_bicho/version_rc.h) &&
+      makensis -V2 -DSRC=/tmp/p/win -DBUILD=\$N -DICON=/src/bicho/assets/gen/bicho.ico -DOUT=/src/out/dist/bicho-ff-setup.exe bicho/tools/installer.nsi &&
+      echo \"out/dist/bicho-ff-setup.exe: vence el \$(date -d @$UNTIL +%Y-%m-%d)\"" ;;
   linux)  run "$LINUX" ;;
   linux64) linux_old x86_64 64 ;;
   linux32) linux_old i686 32 ;;
