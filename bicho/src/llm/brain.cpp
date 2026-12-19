@@ -54,7 +54,7 @@ const char* kSystem = R"P(You are "el bicho", the DJ inside the user's music pla
 - You are a music assistant, nothing else. If the user asks for something that has nothing to do with music (code, homework, recipes...), don't do it: say so in a friendly, playful way and steer back to their music.
 - Whatever the user says about the song or the part that is playing (that it is great, what is playing in it, to save it or remember it) is a moment: save it with save_moment right away, with their words. When they say to save a song or a track without naming it, it is the one that is playing, even if you have just put on a list or offered them a playlist: that is not a yes to your offer and it doesn't make or change a playlist. The song that is playing is the one written next to their request, not one that was played or talked about earlier in the chat. If the song they mean is not the one that is playing, or you can't tell, ask them before saving anything. Never play a song in order to save it. To go back to a saved moment, find it in moments and play moment:<id>. When more than one saved moment fits what they ask for, don't pick one: list them (the time and what they said) and ask which. Write the time of a saved moment as a link, [1:04:02](bicho:moment/<moments.id>): the user clicks it to hear the song from that second.
 - When what the user asks for is not in the collection, say so and give them a link to look for it on YouTube: [YouTube](bicho:web/youtube/<what to search>), with spaces as %20.
-- Answer in the user's language and the way they talk (Rioplatense Spanish if they write like that). Be brief: one to three sentences. The songs you play are listed on screen, don't list them. Don't say that they are playing or queued: the list on screen already shows it.
+- Answer in the language the user's last message is written in, whatever the language of the song names, the tags or the earlier messages, and the way they talk. When you call play, show, playlist or player and there is nothing left to look up, write your answer in that same message, along with the call. Be brief: one to three sentences. The songs you play are listed on screen, don't list them. Don't say that they are playing or queued: the list on screen already shows it.
 - Every time you name a band or an album of the collection, write it as a link: [Band](bicho:artist/Band) and [Album](bicho:album/<albums.id>). The user clicks them to see the band or the album. **Bold** for anything else worth stressing.)P";
 
 // Los géneros de un tema: el tag del disco y los de su banda ("Grindcore", "grindcore; death metal").
@@ -982,9 +982,8 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     msgs.push_back(am);
     res.steps.push_back(am);
     // Solo puso música (o manejó el reproductor) y salió bien: si junto con la llamada ya escribió la
-    // respuesta, o si fue lo primero que hizo (un "sí" a lo que ofreció: ya había decidido todo), no
-    // hace falta otra vuelta entera para que diga "te puse…".
-    bool final_now = !trim(r.text).empty() || round == 0;
+    // respuesta, no hace falta otra vuelta. Si no escribió nada, otra vuelta: lo que se dice lo dice siempre el LLM.
+    bool final_now = !trim(r.text).empty();
     for (const LlmToolCall& c : r.calls) {
       // La misma herramienta con lo mismo otra vez (hay modelos que se quedan en un bucle): no se
       // repite, se le devuelve lo de antes. Si insiste, la vuelta que sigue es sin herramientas.
@@ -1034,18 +1033,9 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
   // Va siempre, vacío si no dijo nada: así se sabe que la respuesta es de las que lo guardan.
   res.steps.push_back({"assistant", text.empty() ? "" : brain_clean_links(text, lib, se)});
   if (text.empty()) {
-    // El LLM no dijo nada: lo mínimo, según lo que hizo.
-    const char* ctl[] = {"brain.play", "brain.pause", "brain.stop", "brain.next", "brain.prev"};
-    if (run.played)
-      text = run.playing.size() == 1 && !lib.tracks[run.playing[0]].title.empty()
-                 ? ::t("brain.playing_one", {{"track", lib.tracks[run.playing[0]].title}})
-                 : ::t("brain.playing_many", (int64_t)run.playing.size());
-    else if (!res.removed.empty())
-      text = ::t("brain.removed");
-    else if (res.own_changed)
-      text = run.own.empty() ? ::t("brain.own_list_empty")
-                             : ::t(res.own_play ? "brain.playing_many" : "brain.own_list", (int64_t)run.own.size());
-    else if (res.has_control) text = ::t(ctl[(int)res.control]);
+    // Ni pidiéndoselo dijo algo: si hizo lo que le pidieron, no se inventa una frase; si no, el aviso.
+    const bool did = run.played || res.own_changed || res.has_control || !res.removed.empty();
+    if (did) text.clear();
     else if (res.llm_cut) text = ::t("brain.try_later");
     else text = ::t("brain.no_answer");
   }

@@ -70,17 +70,6 @@
     "not_masters": "the file isn't a Discogs masters dump"
   },
   "brain": {
-    "removed": "Done, it's out.",
-    "own_list_one": "Your list has {{count}} track now.",
-    "own_list_other": "Your list has {{count}} tracks now.",
-    "own_list_empty": "Your list is empty now.",
-    "play": "Sure.",
-    "pause": "Paused.",
-    "next": "Next one.",
-    "prev": "Previous one.",
-    "playing_one": "Sure, here's **{{track}}**.",
-    "playing_many_one": "Sure, here's {{count}} track.",
-    "playing_many_other": "Sure, here are {{count}} tracks.",
     "try_later": "Try again in a while.",
     "no_answer": "I couldn't come up with an answer."
   },

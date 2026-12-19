@@ -70,17 +70,6 @@
     "not_masters": "el archivo no es un volcado de masters de Discogs"
   },
   "brain": {
-    "removed": "Listo, lo saqué.",
-    "own_list_one": "Tu lista quedó con {{count}} tema.",
-    "own_list_other": "Tu lista quedó con {{count}} temas.",
-    "own_list_empty": "Tu lista quedó vacía.",
-    "play": "Dale.",
-    "pause": "Pausa.",
-    "next": "Va el que sigue.",
-    "prev": "Va el anterior.",
-    "playing_one": "Dale, ahí va **{{track}}**.",
-    "playing_many_one": "Dale, ahí va {{count}} tema.",
-    "playing_many_other": "Dale, ahí van {{count}} temas.",
     "try_later": "Probá de nuevo en un rato.",
     "no_answer": "No me salió una respuesta."
   },
