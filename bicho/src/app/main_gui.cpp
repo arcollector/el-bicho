@@ -1396,6 +1396,11 @@ class App : public WindowHandler {
           https_set_keep_alive(cfg_.keep_alive);
           data_.keep_alive = opt;
           break;
+        case MG_WAVE:
+          cfg_.wave = opt == 1;
+          if (!demo_) cfg_.save();
+          data_.wave = opt;
+          break;
         case MG_START_MIN:
           cfg_.start_minimized = opt == 1;
           if (!demo_) cfg_.save();
@@ -3053,6 +3058,7 @@ class App : public WindowHandler {
     data_.autostart = !demo_ && autostart_enabled() ? 1 : 0;
     data_.keep_alive = cfg_.keep_alive ? 1 : 0;
     data_.start_minimized = cfg_.start_minimized ? 1 : 0;
+    data_.wave = cfg_.wave ? 1 : 0;
     refresh_models();
     refresh_voice();
     apply_hot_button();

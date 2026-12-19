@@ -148,6 +148,7 @@ bool Config::load(const std::string& path) {
   roots = parse_roots(get("library", "roots"));
   ca_file = trim(ini_.get("network", "ca_file"));
   keep_alive = ini_.get_int("network", "keep_alive", 0) != 0;
+  wave = ini_.get_int("window", "wave", 1) != 0;
   start_minimized = ini_.get_int("window", "start_minimized", 0) != 0;
   voice_engine = trim(ini_.get("voice", "engine")) == "google" ? "google" : "local";
   voice_model = trim(ini_.get("voice", "model"));
@@ -236,6 +237,7 @@ bool Config::save() const {
   }
   if (!serial.empty() || ini_.has("license", "serial")) ini_.set("license", "serial", serial);
   if (keep_alive || ini_.has("network", "keep_alive")) ini_.set("network", "keep_alive", keep_alive ? "1" : "0");
+  if (!wave || ini_.has("window", "wave")) ini_.set("window", "wave", wave ? "1" : "0");
   if (start_minimized || ini_.has("window", "start_minimized"))
     ini_.set("window", "start_minimized", start_minimized ? "1" : "0");
   // Las claves en español se van; las secciones que quedaron vacías, también.

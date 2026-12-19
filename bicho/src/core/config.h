@@ -51,6 +51,7 @@ struct Config {
   std::string navidrome_key;
   std::string ca_file;          // [network] ca_file: otra lista de CA raíz para HTTPS (vacío = la de adentro)
   bool keep_alive = false;      // [network] keep_alive: reusar la conexión al LLM entre pedidos (feature flag, apagado)
+  bool wave = true;             // [window] wave: el avance del tema en barritas (0 = la barra lisa)
   bool start_minimized = false; // [window] start_minimized: abrir la ventana minimizada
   std::string voice_engine = "local";  // [voice] engine: local (whisper, en esta máquina) | google (Gemini, en la nube)
   std::string voice_model;      // [voice] model: el modelo de voz a texto que se usa ("small"; vacío = ninguno)

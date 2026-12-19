@@ -116,7 +116,7 @@ enum ZoneId {
 // Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).
 enum VoiceAction { VOICE_GET, VOICE_USE, VOICE_DEL, VOICE_CANCEL, VOICE_ACTIONS };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET, MG_WIDGET_ORIENT, MG_VOICE_ENGINE, MG_KEEP_ALIVE, MG_START_MIN };
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET, MG_WIDGET_ORIENT, MG_VOICE_ENGINE, MG_KEEP_ALIVE, MG_START_MIN, MG_WAVE };
 
 // Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
 enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_YES, CHAT_DELETE_NO, CHAT_MENU, CHAT_ACTIONS };
@@ -288,6 +288,7 @@ struct AppData {
   int autostart = 0;  // 1: arranca al prender la compu
   int keep_alive = 0;  // 1: reusar la conexión al LLM entre pedidos
   int start_minimized = 0;  // 1: la ventana abre minimizada
+  int wave = 1;             // el avance del tema: 0 = barra lisa, 1 = barritas
   int language = 0;   // índice en i18n_languages()
   std::vector<std::string> nvidia_models;  // la lista de ajustes, con su ×
   std::vector<std::string> deepseek_models;

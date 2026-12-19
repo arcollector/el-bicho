@@ -82,7 +82,34 @@ struct Painter : Gui {
     cv.pop_clip();
   }
 
-  static int now_card_h(bool small) { return 2 * (1 + (small ? 12 : MD)) + 64 + 2 * (small ? 10 : MD) + 24 + (small ? 28 : 32); }
+  // El avance del tema: la barra lisa (4) o las barritas (h-8; menos en una ventana baja).
+  int wave_h(bool small) const { return !d.wave ? 4 : small ? 20 : 32; }
+  int now_card_h(bool small) const {
+    return 2 * (1 + (small ? 12 : MD)) + 64 + 2 * (small ? 10 : MD) + wave_h(small) + 20 + (small ? 28 : 32);
+  }
+
+  // El avance en barritas: en amarillo lo que ya sonó. Las alturas no son las del audio (el bicho no lo lee):
+  // salen del título, así cada tema tiene siempre las suyas. Sin nada sonando, todas bajitas.
+  void wave_bar(const Rect& r, float p) {
+    constexpr int kGap = 4;
+    const int n = std::max(8, (int)std::lround((r.w + kGap) / 13.0f));
+    uint32_t h = 2166136261u;
+    for (unsigned char ch : d.now.title) h = (h ^ ch) * 16777619u;
+    if (!h) h = 1;
+    const int edge = r.x + (int)std::lround(r.w * p);
+    for (int i = 0; i < n; ++i) {
+      h ^= h << 13, h ^= h >> 17, h ^= h << 5;
+      int x0 = r.x + (r.w + kGap) * i / n, x1 = r.x + (r.w + kGap) * (i + 1) / n - kGap;
+      int bh = d.now.title.empty() ? 4 : std::max(4, (int)std::lround(r.h * (0.35f + 0.65f * ((h >> 8) % 1000) / 999.0f)));
+      Rect b{x0, r.y + (r.h - bh) / 2, x1 - x0, bh};
+      if (edge < b.right()) cv.fill_round_rect(b, 2, th.line);
+      if (edge > b.x) {  // la que está sonando, por la mitad
+        cv.push_clip(Rect{b.x, b.y, std::min(b.w, edge - b.x), b.h});
+        cv.fill_round_rect(b, 2, th.accent);
+        cv.pop_clip();
+      }
+    }
+  }
 
   // El alto de la tarjeta de arriba de la columna (lo que suena, sola).
   int now_split() const { return now_card_h(compact()); }
@@ -119,14 +146,20 @@ struct Painter : Gui {
     // El avance: clic o arrastrar lo adelanta (lo que viene por la red, no).
     float p = std::clamp(now.seek >= 0 ? now.seek : now.progress, 0.0f, 1.0f);
     bool hot = now.seekable && (st.hover == Z_SEEK || now.seek >= 0);
-    cv.fill_round_rect(Rect{x, y, w, 4}, 2, th.bg);
-    if (p > 0) cv.fill_round_rect(Rect{x, y, std::max(4, (int)std::round(w * p)), 4}, 2, th.accent);
-    if (hot) cv.fill_ring(std::clamp(x + w * p, x + 5.0f, x + w - 5.0f), y + 2.0f, 0, 5, th.accent);
-    if (now.seekable) ui.add_zone(Rect{x, y - 6, w, 16}, Z_SEEK);
+    const int wh = wave_h(small);
+    if (d.wave) {
+      wave_bar(Rect{x, y, w, wh}, p);
+      if (now.seekable) ui.add_zone(Rect{x, y, w, wh}, Z_SEEK);
+    } else {
+      cv.fill_round_rect(Rect{x, y, w, 4}, 2, th.bg);
+      if (p > 0) cv.fill_round_rect(Rect{x, y, std::max(4, (int)std::round(w * p)), 4}, 2, th.accent);
+      if (hot) cv.fill_ring(std::clamp(x + w * p, x + 5.0f, x + w - 5.0f), y + 2.0f, 0, 5, th.accent);
+      if (now.seekable) ui.add_zone(Rect{x, y - 6, w, 16}, Z_SEEK);
+    }
     const std::string& at = now.seek >= 0 ? now.seek_time : now.time;
-    text(ui.mono_sm, (float)x, y + 8.0f, at, th.text2);
-    text(ui.mono_sm, x + w - text_width(ui.mono_sm, now.length), y + 8.0f, now.length, th.text2);
-    y += 24 + gap;
+    text(ui.mono_sm, (float)x, y + wh + 4.0f, at, th.text2);
+    text(ui.mono_sm, x + w - text_width(ui.mono_sm, now.length), y + wh + 4.0f, now.length, th.text2);
+    y += wh + 20 + gap;
 
     // Anterior, play / pausa (uno solo, como en el widget), siguiente (p-1, gap-xs).
     const int kRow = small ? 28 : 32, bw = 4 + 15 + 4;
@@ -1708,6 +1741,7 @@ struct Painter : Gui {
                   prov_h(d.openrouter_models.size()) + MD + 16;  // + "reusar conexión TLS"
     float total = 24 + SECTION + (16 + MD + 16 + LG) + 1 + LG + llm_h + LG + 1 + LG + (16 + MD + 16 + MD + 16) + LG + 1 +
                   LG + 16 + LG + 1 + LG + 16;
+    total += MD + 16;                     // el avance del tema, abajo de la ruta del reproductor
     total += MD + 16;                     // "arrancar minimizado", abajo de "arrancar al prender la compu"
     total += LG + 1 + LG + 16 + MD + 16;  // el widget: no / al fondo / arriba de todo, y horizontal / vertical
     total += LG + 1 + LG + 16 + MD + (16 + SM + 16 + SM + 16 + MD) + (d.voice.empty() ? 0 : d.voice.size() * (16.0f + XS) - XS);
@@ -1777,6 +1811,9 @@ struct Painter : Gui {
     header(t("settings.player"), {d.player == 1 ? "audacious" : "winamp"}, 0, -1, SS_PLAYER);
     y += MD;
     row(x, t("settings.path"), Z_FIELD_PLAYER);
+    y += MD;
+    // El avance del tema que suena, en la columna.
+    header(t("settings.wave"), {t("settings.wave_off"), t("settings.wave_on")}, d.wave, MG_WAVE, -1);
     divider();
 
     // 2. Cerebro: Ollama y los de internet (NVIDIA, DeepSeek, Google, OpenAI, OpenRouter), cada uno con una raya a la izquierda (border-l + pl-gutter-md).
