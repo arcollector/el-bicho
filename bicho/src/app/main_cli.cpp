@@ -1697,6 +1697,7 @@ int cmd_try(std::vector<std::string> args) {
   std::vector<LlmMsg> hist;
   std::vector<int> own;  // la lista que va armando el usuario
   int now = -1;          // lo que "suena": el primero de lo último que puso
+  int vol = 70;          // y el volumen del reproductor de mentira
   std::vector<int> queue;  // y la lista que tiene el reproductor
   int convo = 0;
   bool fresh = true;
@@ -1729,6 +1730,7 @@ int cmd_try(std::vector<std::string> args) {
       req.now_playing = now_playing_desc(lib, now);
       req.now_file = lib.track_key(now);
       req.now_pos_s = 30;
+      req.now_volume = vol;
       req.queue = queue;
       req.queue_is_playlist = queue == own;
     }
@@ -1736,6 +1738,7 @@ int cmd_try(std::vector<std::string> args) {
     BrainResult r = brain_answer(c, lib, se, req);
     std::printf("\n>>> %s\n%s---\n%s\n", line.c_str(), r.log.c_str(), r.answer.text.c_str());
     for (const std::string& l : r.answer.lines) std::printf("  %s\n", l.c_str());
+    if (r.volume >= 0) std::printf("  [volume: %d]\n", vol = r.volume);
     for (int t : r.removed) {
       std::printf("  [out of the player: %s]\n", now_playing_desc(lib, t).c_str());
       auto at = std::find(queue.begin(), queue.end(), t);

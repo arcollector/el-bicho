@@ -33,7 +33,7 @@ const char* kTools = R"J([
 {"type":"function","function":{"name":"play","description":"Play music now, replacing what is playing. Only when the user asked for music (or said yes to your offer), never while you are still asking. Give items, or a query to play its rows without copying ids.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> <its title>, album:<albums.id> <its title> (the whole album) or moment:<moments.id> (a saved moment: its song starts at that second). The title is checked against the id"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are played in that order"}}}}},
 {"type":"function","function":{"name":"show","description":"Show a list of songs on screen without playing it: the user plays it or queues it from there. For when the user asks to find, search or list songs instead of asking to hear them. Same items or query as play.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"string"},"description":"song:<tracks.id> <its title> or album:<albums.id> <its title>"},"query":{"type":"string","description":"An SQLite SELECT whose first column is tracks.id; its songs are listed in that order"}}}}},
 {"type":"function","function":{"name":"playlist","description":"The playlist the user is building with you in this chat. It stays as it is from one request to the next until the user changes it: searching, showing or playing other songs does not touch it. After each call it is shown on screen. set: it becomes exactly the given songs, in that order (to start it, keep only some, reorder, or empty it by giving none); add: the given songs go at the end; remove: the given songs are taken out; show: put it on screen again, unchanged; play: play it from the start. set, add, remove and show make no sound.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["set","add","remove","show","play"]},"items":{"type":"array","items":{"type":"string"},"description":"For set, add and remove: song:<tracks.id> <its title> or album:<albums.id> <its title>. The title is checked against the id"},"query":{"type":"string","description":"Instead of items: an SQLite SELECT whose first column is tracks.id"}},"required":["action"]}}},
-{"type":"function","function":{"name":"player","description":"Control the music player. remove: take songs out of the list that is playing; the rest of the list stays and keeps playing (if it takes out the song that is playing, the next one starts). It deletes no files.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop","remove"]},"items":{"type":"array","items":{"type":"string"},"description":"Only for remove: song:<tracks.id> <its title> or album:<albums.id> <its title>. Without items or query, the song that is playing"},"query":{"type":"string","description":"Only for remove, instead of items: an SQLite SELECT whose first column is tracks.id"}},"required":["command"]}}},
+{"type":"function","function":{"name":"player","description":"Control the music player. volume: set the volume to level (0 to 100); the volume it has now is told with the request. remove: take songs out of the list that is playing; the rest of the list stays and keeps playing (if it takes out the song that is playing, the next one starts). It deletes no files.","parameters":{"type":"object","properties":{"command":{"type":"string","enum":["pause","resume","next","previous","stop","remove","volume"]},"level":{"type":"integer","description":"Only for volume: the new volume, 0 to 100"},"items":{"type":"array","items":{"type":"string"},"description":"Only for remove: song:<tracks.id> <its title> or album:<albums.id> <its title>. Without items or query, the song that is playing"},"query":{"type":"string","description":"Only for remove, instead of items: an SQLite SELECT whose first column is tracks.id"}},"required":["command"]}}},
 {"type":"function","function":{"name":"save_moment","description":"Save the song that is playing now, with the second it is at (a moment). For when the user says this song or this part is great, or wants to save it or remember it.","parameters":{"type":"object","properties":{"song":{"type":"string","description":"The song you are saving: song:<tracks.id> <its title> (only the title if it has no id). It is checked against the one that is playing: if they differ nothing is saved and you have to ask the user"},"note":{"type":"string","description":"What the user said about it, as they said it"}},"required":["song","note"]}}},
 {"type":"function","function":{"name":"wikipedia","description":"Search Wikipedia on the internet: the start of the best matching articles.","parameters":{"type":"object","properties":{"query":{"type":"string"},"lang":{"type":"string","description":"Wikipedia language code, like en or es (default en)"}},"required":["query"]}}},
 {"type":"function","function":{"name":"correct_band","description":"Save what the user says about one of their bands: its genres and/or the country it is from. The user decides how their collection is labeled: save it as they say, without arguing, and it stays like that.","parameters":{"type":"object","properties":{"artist":{"type":"string"},"genres":{"type":"array","items":{"type":"string"}},"country":{"type":"string"}},"required":["artist"]}}}
@@ -151,7 +151,7 @@ struct Tools {
     if (name == "play") return play(args["items"], args["query"].str());
     if (name == "show") return play(args["items"], args["query"].str(), true);
     if (name == "playlist") return playlist(args["action"].str(), args["items"], args["query"].str());
-    if (name == "player") return player(args["command"].str(), args["items"], args["query"].str());
+    if (name == "player") return player(args["command"].str(), args["items"], args["query"].str(), args["level"]);
     if (name == "save_moment") return save_moment(args["song"].str(), args["note"].str());
     if (name == "wikipedia") return wikipedia(args["query"].str(), args["lang"].str());
     if (name == "correct_band")
@@ -602,16 +602,23 @@ struct Tools {
     return "Done: taken out of the list that is playing, the rest of it stays." + notes + song_list(lib, picked);
   }
 
-  std::string player(const std::string& cmd, const Json& items, const std::string& query) {
+  std::string player(const std::string& cmd, const Json& items, const std::string& query, const Json& level) {
     std::string c = lower_ascii(cmd);
     if (c == "remove") return unqueue(items, query);
+    if (c == "volume") {
+      if (req.now_volume < 0) return "Not done: the player doesn't say its volume, so it can't be changed from here.";
+      double v = level.type() == Json::Number ? level.num() : level.is_string() ? std::atof(level.str().c_str()) : -1;
+      if (v < 0 || (level.is_string() && trim(level.str()).empty())) return "Not done: give level, a number from 0 to 100.";
+      res.volume = std::min(100, (int)std::lround(v));
+      return "Done: volume " + std::to_string(res.volume) + " (it was " + std::to_string(req.now_volume) + ").";
+    }
     PlayerCmd pc;
     if (c == "pause") pc = PlayerCmd::Pause;
     else if (c == "resume" || c == "play") pc = PlayerCmd::Play;
     else if (c == "next") pc = PlayerCmd::Next;
     else if (c == "previous" || c == "prev") pc = PlayerCmd::Prev;
     else if (c == "stop") pc = PlayerCmd::Stop;
-    else return "Unknown command \"" + cmd + "\": use pause, resume, next, previous, stop or remove.";
+    else return "Unknown command \"" + cmd + "\": use pause, resume, next, previous, stop, remove or volume.";
     res.has_control = true;
     res.control = pc;
     return "Done: " + c + ".";
@@ -908,6 +915,7 @@ BrainResult brain_answer(LlmConfig& llm, const Library& lib, const Searcher& se,
     }
     msgs.push_back(h);
   }
+  if (req.now_volume >= 0) context += std::string(context.empty() ? "" : " ") + "The player's volume is " + std::to_string(req.now_volume) + ".";
   // "esta banda" es la del panel que el usuario tiene abierto.
   if (!req.looking_at.empty()) context += std::string(context.empty() ? "" : " ") + "I'm looking at the panel of " + req.looking_at + ".";
   msgs.push_back({"user", context.empty() ? req.text : req.text + "\n\n(" + context + ")"});

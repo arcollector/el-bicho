@@ -1911,6 +1911,7 @@ class App : public WindowHandler {
         req.now_file = tr >= 0 ? lib_.track_key(tr) : !k.empty() ? k : np.file;
         req.now_pos_s = np.pos_s;
       }
+      if (np.running && np.volume >= 0) req.now_volume = np.volume;
     }
     if (data_.band.open) req.looking_at = "the band " + data_.band.name;
     else if (data_.album.open)
@@ -2009,6 +2010,7 @@ class App : public WindowHandler {
           c.add(e);
         }
         if (r.has_control) monitor_.command(r.control);
+        if (r.volume >= 0) set_volume(r.volume);
         if (!remove_from_player(*chat, r)) r.answer.text += " " + t("answer.not_removed", {{"player", monitor_.player_name()}});
         deliver(*chat, r.answer, meta, r.tokens_out, r.gen_ms, brain_steps_json(r.steps), now_ms() - j->started_ms, false,
                 r.tokens_in, r.own_changed ? &r.own : nullptr, r.own_play);

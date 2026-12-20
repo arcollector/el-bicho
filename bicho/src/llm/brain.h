@@ -26,6 +26,7 @@ struct BrainRequest {
   std::string db_path;                  // bicho.db, para leer el .nfo y el sello al preguntar por una banda
   std::string now_file;                 // el archivo que suena y en qué segundo va (save_moment); vacío o -1 si nada
   int now_pos_s = -1;
+  int now_volume = -1;                  // el volumen del reproductor, 0..100 (-1: no se sabe)
 };
 
 // "Icon of Evil — Locust Worship (2011): Locust [Death Metal]": lo que suena, para el LLM.
@@ -47,6 +48,7 @@ struct BrainResult {
   bool library_changed = false;  // corrigió una banda (correct_band): hay que recargar el índice
   bool has_control = false;
   PlayerCmd control = PlayerCmd::Play;
+  int volume = -1;            // el volumen que pidió (0..100), o -1
   std::vector<int> removed;   // temas a sacar de la lista del reproductor
   std::vector<LlmMsg> steps;  // las herramientas que pidió y lo que devolvieron, en orden: van al chat anterior del próximo pedido
   std::string log;            // cada vuelta con el LLM y cada herramienta, con tiempos (bicho-cli pedir -v)
