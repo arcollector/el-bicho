@@ -45,6 +45,13 @@ class Player {
   // Saca ese archivo de la lista (el que suena, si está repetido); no borra nada del disco. Si era el que
   // suena, sigue con el próximo. false: no está o no se pudo.
   virtual bool remove(const std::string& file) { (void)file; return false; }
+  // Saca varios de una: cambia la lista entera por `playlist` (los que quedan) sin cortar lo que suena.
+  // `files`: lo que tiene que haber ahora en la lista, en orden; `out`: cuáles salen. Si sale el que suena,
+  // sigue con el próximo que quedó. false: la lista no es esa (la tocaron en el reproductor) o no se pudo.
+  virtual bool relist(const std::string& playlist, const std::vector<std::string>& files, const std::vector<bool>& out) {
+    (void)playlist, (void)files, (void)out;
+    return false;
+  }
   // Salta a ese segundo del tema que suena (false: no suena nada o no se pudo).
   virtual bool seek(int sec) { (void)sec; return false; }
 };

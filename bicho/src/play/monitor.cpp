@@ -80,6 +80,18 @@ bool PlayerMonitor::remove(const std::string& file) {
   return ok;
 }
 
+bool PlayerMonitor::relist(const std::string& playlist, const std::vector<std::string>& files, const std::vector<bool>& out) {
+  std::shared_ptr<Player> p;
+  {
+    Lock l(mu_);
+    p = player_;
+    jump_index_ = -1;  // los puestos se corren
+  }
+  bool ok = p && p->relist(playlist, files, out);
+  poke_ = true;
+  return ok;
+}
+
 void PlayerMonitor::seek_when_playing(const std::string& file, int sec) {
   {
     Lock l(mu_);

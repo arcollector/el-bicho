@@ -2246,6 +2246,34 @@ class App : public WindowHandler {
     if (ChatData* chat = side_chat()) show_list(*chat, chat->playing_list(data_.sent));
   }
 
+  // La lista que suena sin esos temas, mandada entera (Player::relist). false: hay que sacarlos de a uno.
+  bool relist_without(const std::vector<std::string>& gone) {
+    auto has = [](const std::vector<std::string>& v, const std::string& p) { return std::find(v.begin(), v.end(), p) != v.end(); };
+    for (const std::string& p : gone)
+      if (!has(data_.sent, p)) return false;
+    std::vector<std::string> files;
+    std::vector<bool> out;
+    std::vector<PlaylistItem> left;
+    for (const std::string& key : data_.sent) {
+      std::string p = lib_.playable(key);
+      if (p.empty()) continue;  // no se mandó
+      files.push_back(p);
+      out.push_back(has(gone, key));
+      if (out.back()) continue;
+      PlaylistItem it{p, path_name(key), 0};
+      if (int tr = lib_.find_path(key); tr >= 0) {
+        DjAnswer a;
+        dj_fill(lib_, {tr}, a);
+        it.title = a.play[0].title;
+        it.duration_s = a.play[0].duration_s;
+      }
+      left.push_back(it);
+    }
+    // Aparte de bicho.m3u8: si no se puede, la lista que suena es la de antes.
+    std::string m3u = join_path(path_parent(db_path_), "bicho-left.m3u8");
+    return write_playlist(m3u, left) && monitor_.relist(m3u, files, out);
+  }
+
   // Saca temas de la lista del reproductor sin tocar el resto: los que pidió sacar de ahí y, si lo que suena
   // es la lista del usuario, los que sacó de ella. La lista guardada en el chat queda igual que la del
   // reproductor. false: pidió sacar algo y el reproductor no pudo.
@@ -2272,7 +2300,8 @@ class App : public WindowHandler {
     const std::string now = data_.now.file;
     std::stable_partition(out.begin(), out.end(), [&](const std::string& p) { return p != now; });
     std::vector<std::string> done;
-    for (const std::string& p : out)
+    if (relist_without(out)) done = out;
+    else for (const std::string& p : out)
       if (monitor_.remove(p == now ? np.file : lib_.playable(p))) done.push_back(p);
     auto gone = [&](const std::string& p) { return std::find(done.begin(), done.end(), p) != done.end(); };
     // La del usuario en este chat no se toca acá: llega su versión nueva.

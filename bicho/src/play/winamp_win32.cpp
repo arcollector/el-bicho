@@ -139,6 +139,37 @@ class Winamp : public Player {
     return true;
   }
 
+  // De a uno hay que leerle a Winamp el nombre de cada renglón, y cada tanto uno viene mal: quedaban temas de
+  // más. Así solo se lee el que suena.
+  bool relist(const std::string& playlist, const std::vector<std::string>& files, const std::vector<bool>& out) override {
+    HWND h = window();
+    const LRESULT n = (LRESULT)files.size();
+    if (!h || files.size() != out.size() || ipc(h, 0, IPC_GETLISTLENGTH) != n) return false;
+    const LRESULT cur = ipc(h, 0, IPC_GETLISTPOS), state = ipc(h, 0, IPC_ISPLAYING);
+    if (cur < 0 || cur >= n || state < 0) return false;
+    bool same = false;
+    for (int i = 0; i < 5 && !same; ++i) same = path_key(file_at(h, cur)) == path_key(files[(size_t)cur]);
+    if (!same) return false;
+    LRESULT at = 0, count = 0;  // el puesto nuevo del que suena, o del próximo que queda
+    for (LRESULT i = 0; i < n; ++i)
+      if (!out[(size_t)i]) {
+        ++count;
+        if (i < cur) ++at;
+      }
+    for (int i = 0; i < 2; ++i) {
+      if (ipc(h, 0, IPC_DELETE) < 0) return false;
+      if (count == 0 || (send_playlist(h, playlist, true) && ipc(h, 0, IPC_GETLISTLENGTH) == count)) break;
+    }
+    if (ipc(h, 0, IPC_GETLISTLENGTH) != count) return false;
+    const bool stays = !out[(size_t)cur];
+    if (!stays && state != 0 && (state != 1 || at >= count)) command(PlayerCmd::Stop);
+    if (at < count) {
+      if (!stays && state == 1) jump((int)at);
+      else ipc(h, (WPARAM)at, IPC_SETPLAYLISTPOS);
+    }
+    return true;
+  }
+
   bool seek(int sec) override {
     HWND h = window();
     if (!h || sec < 0) return false;
