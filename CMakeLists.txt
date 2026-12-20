@@ -19,3 +19,4 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 # Los intermedios de cada proyecto van en _gui y _bicho (en Linux el programa ya se llama "bicho").
 add_subdirectory(gui _gui)
 add_subdirectory(bicho _bicho)
+add_subdirectory(gui/demo _gui_demo)

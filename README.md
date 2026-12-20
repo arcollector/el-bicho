@@ -29,6 +29,7 @@ Hace falta Docker. Desde la raíz:
 ./build.sh linux       # Linux (desarrollo): out/linux
 ./build.sh dist-linux  # Linux para entregar, 32 y 64 bits: out/dist
 ./build.sh test        # autotests del bicho
+./build.sh demo        # el catálogo de los widgets: out/xp/gui-demo.exe y out/linux/gui-demo
 ```
 
 Todo lo compilado queda junto en `out/xp` y `out/linux`: los programas con sus DLL al lado (`gui.dll` y `sqlite3.dll`; en Linux, `libgui.so` y `libsqlite3.so`). Los intermedios de cada proyecto van en `out/*/_gui` y `out/*/_bicho`.

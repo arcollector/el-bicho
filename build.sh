@@ -92,10 +92,14 @@ case "$TARGET" in
            i686-w64-mingw32-objdump -p "$f" | awk "/\[Ordinal\/Name Pointer\] Table/{t=1;next} t && /^\t\[/{print \$NF} t && /^$/{t=0}" | sort -u > bicho/tools/xp_exports/$n.txt
            echo "$n: $(wc -l < bicho/tools/xp_exports/$n.txt) funciones"
          done' ;;
+  # El catálogo de los widgets (gui/demo): out/xp/gui-demo.exe y out/linux/gui-demo. No va en los paquetes.
+  demo)   run "cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release >/dev/null &&
+      cmake --build out/xp --target gui-demo && sh bicho/tools/check_xp_imports.sh out/xp/gui-demo.exe &&
+      cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build out/linux --target gui-demo" ;;
   test-x11) run "LANG=C.UTF-8 BICHO_TEST_LLM=${BICHO_TEST_LLM:-0} sh bicho/tools/test_x11.sh" ;;
   # Corre en el host, no en Docker: maneja la VM de VirtualBox con XP (ver tools/test_xp.ps1).
   test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File bicho/tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
   shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
-  *) echo "uso: $0 [xp|dist-xp|dist-ff|linux|linux32|linux64|dist-linux|voice|all|test|test-x11|test-xp|assets|xp-exports|shell]"; exit 1 ;;
+  *) echo "uso: $0 [xp|dist-xp|dist-ff|linux|linux32|linux64|dist-linux|voice|all|test|test-x11|test-xp|demo|assets|xp-exports|shell]"; exit 1 ;;
 esac

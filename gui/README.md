@@ -82,3 +82,16 @@ cmake --build out/gui
 ## Licencias
 
 Usa stb_truetype, stb_image y stb_image_write (dominio público o MIT), que vienen en `third_party/stb`.
+
+## El catálogo (`gui-demo`)
+
+Como un Storybook: cada widget en todos sus estados, y los que dicen "probalo" andan de verdad. Abajo se ve lo último que pasó. Está en [`demo/main.cpp`](demo/main.cpp); usa las fuentes y el tema del bicho, y no va en los paquetes.
+
+```
+./build.sh demo                        # out/xp/gui-demo.exe y out/linux/gui-demo
+gui-demo                               # la ventana
+gui-demo --png CARPETA                 # cada página a un PNG
+gui-demo --check CARPETA               # las dibuja de nuevo y dice cuáles cambiaron (sale con 1)
+```
+
+Antes de tocar un widget, `--png`; después, `--check`. Las fotos de Windows y las de Linux difieren en unos pocos píxeles (redondeo): cada sistema se compara con las suyas.
