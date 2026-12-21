@@ -46,6 +46,9 @@ void ui_fields_init(AppData& d, const Ui& ui) {
   field(d.chat_title, ui.body_sm, "");
   field(d.serial, ui.mono_sm, "");
   d.serial.placeholder = "BICHO-XXXXX-XXXXX-...";
+  field(d.lyrics_size_f, ui.mono_sm, "32");
+  field(d.lyrics_w_f, ui.mono_sm, "900");
+  field(d.lyrics_h_f, ui.mono_sm, "160");
   ui_placeholders(d);
 }
 

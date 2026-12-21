@@ -85,6 +85,7 @@ class Winamp : public Player {
     LRESULT pos = ipc(h, 0, IPC_GETOUTPUTTIME);
     LRESULT len = ipc(h, 1, IPC_GETOUTPUTTIME);
     np.pos_s = pos >= 0 && np.state != NowPlaying::Stopped ? (int)(pos / 1000) : -1;
+    if (np.pos_s >= 0) np.pos_ms = (int)pos;
     np.len_s = len > 0 ? (int)len : -1;
     np.file = file_at(h, ipc(h, 0, IPC_GETLISTPOS));
     np.title = title_from_window(h);

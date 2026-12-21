@@ -140,6 +140,9 @@ TextEdit* AppData::field(int zone) {
     case Z_FIELD_NDURL: return &navidrome_url;
     case Z_FIELD_NDKEY: return &navidrome_key;
     case Z_FIELD_SERIAL: return &serial;
+    case Z_FIELD_LY_SIZE: return &lyrics_size_f;
+    case Z_FIELD_LY_W: return &lyrics_w_f;
+    case Z_FIELD_LY_H: return &lyrics_h_f;
     case Z_FIELD_CHAT: return &chat_title;
   }
   return nullptr;
@@ -157,4 +160,16 @@ const ModelItem* ModelPicker::item(int flat) const {
     flat -= (int)g.items.size();
   }
   return nullptr;
+}
+
+Rect lyrics_rect(const Rect& wa, int pos, int w, int h) {
+  const int m = 24;
+  w = std::max(1, std::min(w, wa.w - 2 * m));
+  h = std::max(1, std::min(h, wa.h - 2 * m));
+  Rect r{wa.x + (wa.w - w) / 2, wa.y + (wa.h - h) / 2, w, h};
+  if (pos == 0) r.x = wa.x + m;
+  else if (pos == 1) r.y = wa.y + m;
+  else if (pos == 2) r.x = wa.right() - w - m;
+  else r.y = wa.bottom() - h - m;
+  return r;
 }

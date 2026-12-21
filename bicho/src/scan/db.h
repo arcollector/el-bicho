@@ -157,6 +157,9 @@ class Db {
   };
   bool album_extra(int64_t id, AlbumExtra* out);
   bool set_album_wiki(int64_t id, const std::string& wiki);
+  // La letra guardada de un tema (`key`: el del índice). false: nunca se buscó. text "": se buscó y no hay.
+  bool lyrics(const std::string& key, std::string* text, std::string* source, int64_t* at);
+  bool set_lyrics(const std::string& key, const std::string& text, const std::string& source);
   // Cuántas bandas hay con discos y cuántas ya están etiquetadas (o corregidas).
   void tag_counts(int& total, int& tagged);
   // Mismo artista escrito distinto. Los artistas con temas; las decisiones ya tomadas (a, b, same);

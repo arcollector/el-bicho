@@ -161,6 +161,12 @@ bool Config::load(const std::string& path) {
   widget_pos = ini_.has("widget", "x") && ini_.has("widget", "y");
   widget_x = ini_.get_int("widget", "x", 0);
   widget_y = ini_.get_int("widget", "y", 0);
+  lyrics_show = ini_.get_int("lyrics", "show", 0) != 0;
+  lyrics_pos = ini_.has("lyrics", "position") ? trim(ini_.get("lyrics", "position")) : "bottom";
+  if (lyrics_pos != "left" && lyrics_pos != "top" && lyrics_pos != "right") lyrics_pos = "bottom";
+  lyrics_size = ini_.get_int("lyrics", "size", 32);
+  lyrics_w = ini_.get_int("lyrics", "width", 900);
+  lyrics_h = ini_.get_int("lyrics", "height", 160);
   win_x = ini_.get_int("window", "x", 0);
   win_y = ini_.get_int("window", "y", 0);
   win_w = ini_.get_int("window", "width", 0);
@@ -224,6 +230,13 @@ bool Config::save() const {
   ini_.set("voice", "hold", voice_hold ? "1" : "0");
   ini_.set("widget", "show", widget_show);
   ini_.set("widget", "orientation", widget_vertical ? "vertical" : "horizontal");
+  if (lyrics_show || ini_.has("lyrics", "show")) {
+    ini_.set("lyrics", "show", lyrics_show ? "1" : "0");
+    ini_.set("lyrics", "position", lyrics_pos);
+    ini_.set("lyrics", "size", std::to_string(lyrics_size));
+    ini_.set("lyrics", "width", std::to_string(lyrics_w));
+    ini_.set("lyrics", "height", std::to_string(lyrics_h));
+  }
   if (widget_pos) {
     ini_.set("widget", "x", std::to_string(widget_x));
     ini_.set("widget", "y", std::to_string(widget_y));

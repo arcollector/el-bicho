@@ -64,6 +64,11 @@ struct Config {
   bool widget_vertical = false;  // [widget] orientation = vertical: parado, 60 x 540 (si no, acostado)
   int widget_x = 0, widget_y = 0;
   bool widget_pos = false;
+  // [lyrics] show = 1: la letra del tema arriba de todo en el escritorio; position: left | top | right | bottom
+  // (centrada en ese borde); size: el tamaño de la letra; width, height: la caja.
+  bool lyrics_show = false;
+  std::string lyrics_pos = "bottom";
+  int lyrics_size = 32, lyrics_w = 900, lyrics_h = 160;
   // [window] x, y, width, height, maximized: dónde quedó la ventana al cerrar (width 0 = centrada).
   int win_x = 0, win_y = 0, win_w = 0, win_h = 0;
   bool win_max = false;

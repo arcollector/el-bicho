@@ -132,6 +132,8 @@ bool Db::open(const std::string& path, std::string* err) {
        "genres TEXT, styles TEXT)");
   exec("CREATE INDEX IF NOT EXISTS discogs_artist ON discogs(artist_id)");
   exec("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)");
+  // La letra de cada tema (para el overlay): LRC o texto suelto; "" = se buscó y no hay. `key`: el del índice.
+  exec("CREATE TABLE IF NOT EXISTS lyrics(key TEXT PRIMARY KEY, text TEXT NOT NULL, source TEXT, at INTEGER)");
   // Dos nombres de la colección que son (o no) el mismo artista, según el LLM ("Yngwie J. Malmsteen" y
   // "Yngwie Malmsteen"). Por norm_name, así sobrevive a los escaneos. same = 1: `a` es el nombre que queda.
   exec("CREATE TABLE IF NOT EXISTS artist_same(a TEXT NOT NULL, b TEXT NOT NULL, same INTEGER NOT NULL, PRIMARY KEY(a, b))");
@@ -591,6 +593,27 @@ bool Db::album_extra(int64_t id, AlbumExtra* out) {
     }
   }
   return true;
+}
+
+bool Db::lyrics(const std::string& key, std::string* text, std::string* source, int64_t* at) {
+  Stmt q(prepare("SELECT text, source, at FROM lyrics WHERE key = ?1"));
+  if (!q) return false;
+  q.text(1, key);
+  if (!q.step_row()) return false;
+  *text = q.col_text(0);
+  if (source) *source = q.col_text(1);
+  if (at) *at = q.col_i64(2);
+  return true;
+}
+
+bool Db::set_lyrics(const std::string& key, const std::string& text, const std::string& source) {
+  Stmt up(prepare("INSERT OR REPLACE INTO lyrics(key, text, source, at) VALUES(?1, ?2, ?3, ?4)"));
+  if (!up) return false;
+  up.text(1, key);
+  up.text(2, text);
+  up.text(3, source);
+  up.i64(4, (int64_t)std::time(nullptr));
+  return up.run();
 }
 
 bool Db::set_album_wiki(int64_t id, const std::string& wiki) {

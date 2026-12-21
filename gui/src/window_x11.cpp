@@ -787,3 +787,14 @@ void popup_set_layer(PopupLayer) {}
 void popup_set_cursor(MouseCursor) {}
 void popup_begin_drag() {}
 bool popup_pos(int*, int*) { return false; }
+
+// El overlay (overlay.h): en Linux todavía no.
+#include "gui/overlay.h"
+bool overlay_show(const Image&, int, int) { return false; }
+void overlay_hide() {}
+bool overlay_visible() { return false; }
+Rect screen_work_area() {
+  if (!g_dpy) return Rect{0, 0, 1920, 1080};
+  int scr = DefaultScreen(g_dpy);
+  return Rect{0, 0, DisplayWidth(g_dpy, scr), DisplayHeight(g_dpy, scr)};
+}

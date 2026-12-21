@@ -1947,6 +1947,52 @@ struct Painter : Gui {
     }
     divider();
 
+    // 4c. La letra del tema en el escritorio: dónde va, el tamaño de la letra y de la caja, y cómo queda.
+    header(t("settings.lyrics"), {t("settings.lyrics_off"), t("settings.lyrics_on")}, d.lyrics, MG_LYRICS, SS_LYRICS);
+    y += MD;
+    {
+      float bl = std::round(baseline_for(ui.mono_sm, y));
+      draw_text(cv, ui.mono_sm, x, bl, t("settings.lyrics_pos"), ink(th.text2));
+      modes(x + w, bl,
+            {t("settings.lyrics_left"), t("settings.lyrics_top"), t("settings.lyrics_right"), t("settings.lyrics_bottom")},
+            d.lyrics_pos, true, MG_LYRICS_POS);
+      y += 16;
+    }
+    y += SM;
+    {
+      const float fw = 56;
+      float rx = x;
+      const std::pair<std::string, int> nums[] = {{t("settings.lyrics_size"), Z_FIELD_LY_SIZE},
+                                                  {t("settings.lyrics_width"), Z_FIELD_LY_W},
+                                                  {t("settings.lyrics_height"), Z_FIELD_LY_H}};
+      for (const auto& [label, zone] : nums) {
+        rx += text(ui.mono_sm, rx, y, label, th.text2) + SM;
+        field(zone, rx, y, fw);
+        rx += fw + LG;
+      }
+      y += 16;
+    }
+    y += MD;
+    {
+      // La pantalla en chico, con la caja donde va y la letra al tamaño que va a tener.
+      const Rect& sc = d.screen;
+      float pw = std::min(w, 420.0f);
+      float k = pw / std::max(1, sc.w);
+      Rect pr{(int)x, (int)y, (int)pw, std::max(1, (int)std::round(sc.h * k))};
+      cv.fill_round_rect(pr, 6, th.raised);
+      cv.stroke_round_rect(pr, 6, th.line);
+      Rect lr = lyrics_rect(sc, d.lyrics_pos, d.lyrics_w, d.lyrics_h);
+      Rect br{pr.x + (int)std::round((lr.x - sc.x) * k), pr.y + (int)std::round((lr.y - sc.y) * k),
+              std::max(1, (int)std::round(lr.w * k)), std::max(1, (int)std::round(lr.h * k))};
+      lyrics_box(br, k);
+      y += pr.h + SM;
+      if (!d.lyrics_status.empty()) {
+        text(ui.mono_sm, x, y, ellipsize(ui.mono_sm, d.lyrics_status, w), th.text2);
+        y += 16;
+      }
+    }
+    divider();
+
     // 5. Idioma: los de la carpeta lang/, cada uno con su nombre.
     std::vector<std::string> langs;
     for (const Language& l : i18n_languages()) langs.push_back(l.name);
@@ -2027,6 +2073,61 @@ struct Painter : Gui {
     // Las zonas que quedaron fuera de la vista (con scroll) no se pueden clickear.
     ui.zones_.clip(first_zone, view);
     scrollbar(Rect{m.x + m.w + 14, m.y, 3, m.h}, total, m.h, d.settings_scroll);
+  }
+
+  // La letra del escritorio en `box`: el fondo oscuro, la línea que se canta en amarillo al medio, las de
+  // antes arriba y las que siguen abajo, cada vez más apagadas. Todo por `scale` (la vista previa).
+  void lyrics_box(const Rect& box, float scale) {
+    cv.fill_round_rect(box, 16 * scale, th.bg, 0.78f);
+    std::vector<std::string> sample;
+    const std::vector<std::string>* lines = &d.lyric_lines;
+    int now = d.lyric_now;
+    if (lines->empty()) {
+      sample = split(t("settings.lyrics_sample"), '\n');
+      lines = &sample;
+      now = 1;
+    }
+    float pad = 20 * scale;
+    float maxw = box.w - 2 * pad;
+    float size = std::max(1.0f, d.lyrics_size * scale);
+    TextStyle st{&ui.sans_800, size, std::round(size * 1.3f)};
+    if (maxw < size || box.h < 4) return;
+    cv.push_clip(Rect{box.x, box.y, box.w, box.h});
+    int anchor = std::clamp(now, 0, (int)lines->size() - 1);
+    auto lay = [&](int i) {
+      return layout_paragraph({Span{st, ink(th.text), (*lines)[i]}}, st, maxw);
+    };
+    auto draw = [&](int i, const ParagraphLayout& l, float top) {
+      int dist = std::abs(i - anchor);
+      bool cur = i == now;
+      Color c = cur ? th.accent : th.text;
+      float op = cur ? 1.0f : dist <= 1 ? 0.6f : 0.35f;
+      for (size_t r = 0; r < l.lines.size(); ++r) {
+        const ParagraphLayout::Line& ln = l.lines[r];
+        float lx = box.x + (box.w - ln.width) / 2;
+        float bl = std::round(baseline_for(st, top + r * l.line_height, l.line_height));
+        for (const ParagraphLayout::Piece& p : ln.pieces) draw_text(cv, st, lx + p.x, bl, p.text, ink(c, op));
+      }
+    };
+    float gap = std::round(size * 0.25f);
+    // Una línea vacía (una pausa) ocupa medio renglón.
+    auto height = [&](const ParagraphLayout& l) { return l.lines.empty() ? st.line_height / 2 : l.height(); };
+    ParagraphLayout al = lay(anchor);
+    float atop = box.y + (box.h - height(al)) / 2;
+    draw(anchor, al, atop);
+    float top = atop;
+    for (int i = anchor - 1; i >= 0 && top > box.y; --i) {
+      ParagraphLayout l = lay(i);
+      top -= height(l) + gap;
+      draw(i, l, top);
+    }
+    float bottom = atop + height(al) + gap;
+    for (int i = anchor + 1; i < (int)lines->size() && bottom < box.bottom(); ++i) {
+      ParagraphLayout l = lay(i);
+      draw(i, l, bottom);
+      bottom += height(l) + gap;
+    }
+    cv.pop_clip();
   }
 
   // "✓ conectado ⟳" alineado a la derecha en (right, top). Clic = probar de nuevo.
@@ -2170,4 +2271,11 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   if (data.band.open) p.band_panel();
   else if (data.album.open) p.album_panel();
   p.window_buttons();
+}
+
+void Ui::draw_lyrics(Canvas& cv, const Rect& box, AppData& data, float scale) {
+  Zones none;
+  UiState s;
+  Painter p{{cv, theme(s), none, 0}, *this, s, data};
+  p.lyrics_box(box, scale);
 }

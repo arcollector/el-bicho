@@ -189,6 +189,7 @@ add_library(bicho_scan STATIC
   src/scan/cover.cpp
   src/scan/remote.cpp
   src/scan/subsonic.cpp
+  src/scan/lyrics.cpp
 )
 target_link_libraries(bicho_scan PUBLIC bicho_core bicho_net sqlite3 taglib_bicho zlib_inflate)
 

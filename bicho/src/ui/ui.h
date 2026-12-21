@@ -80,6 +80,9 @@ enum ZoneId {
   Z_FIELD_NDURL,   // navidrome: la URL del servidor
   Z_FIELD_NDKEY,   // y su clave de API
   Z_FIELD_SERIAL,  // el serial (ajustes y la pantalla del serial)
+  Z_FIELD_LY_SIZE, // la letra del escritorio: el tamaño de la letra
+  Z_FIELD_LY_W,    // el ancho de la caja
+  Z_FIELD_LY_H,    // y el alto
   Z_FIELD_CHAT,    // el nombre de un chat, mientras se lo renombra en la columna
   Z_FIELD_LAST = Z_FIELD_CHAT,
   Z_MODES = 400,         // Z_MODES + 10 * grupo + opción  (hasta 20 grupos)
@@ -116,7 +119,7 @@ enum ZoneId {
 // Lo que se puede hacer con un modelo de voz a texto (Z_VOICE).
 enum VoiceAction { VOICE_GET, VOICE_USE, VOICE_DEL, VOICE_CANCEL, VOICE_ACTIONS };
 
-enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET, MG_WIDGET_ORIENT, MG_VOICE_ENGINE, MG_KEEP_ALIVE, MG_START_MIN, MG_WAVE };
+enum ModeGroup { MG_SCAN, MG_PLAYER, MG_SOURCE, MG_AUTOSTART, MG_LANG, MG_VOICE_LANG, MG_MIC_BUTTON, MG_MIC_SEND, MG_MIC_HOLD, MG_WIDGET, MG_WIDGET_ORIENT, MG_VOICE_ENGINE, MG_KEEP_ALIVE, MG_START_MIN, MG_WAVE, MG_LYRICS, MG_LYRICS_POS };
 
 // Lo que se puede hacer con un chat de la columna (Z_CHAT_ACT).
 enum ChatAction { CHAT_PIN, CHAT_RENAME, CHAT_DELETE, CHAT_DELETE_NO, CHAT_DELETE_YES, CHAT_MENU, CHAT_ACTIONS };
@@ -180,7 +183,7 @@ struct NowView {
   double marquee_ms = 0;  // cuánto hace que suena este título: si no entra, se desplaza como un carrusel
 };
 
-enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_VOICE, SS_WIDGET, SS_SERIAL, SS_COUNT };
+enum SettingsSection { SS_PLAYER, SS_LLM, SS_ROOTS, SS_AUTOSTART, SS_LANG, SS_VOICE, SS_WIDGET, SS_SERIAL, SS_LYRICS, SS_COUNT };
 
 // El selector de modelo al lado del prompt: grupos (OLLAMA, NVIDIA, DEEPSEEK) como un <optgroup>.
 struct ModelItem {
@@ -351,6 +354,15 @@ struct AppData {
   bool thinking = false;   // el bicho está contestando (el widget baila)
   double think_ms = 0;
   std::string widget_note; // lo que contestó, unos segundos en el widget (si no puso música)
+  // La letra del tema en el escritorio (y su vista previa en ajustes).
+  int lyrics = 0;          // 1: se muestra
+  int lyrics_pos = 3;      // 0 izquierda, 1 arriba, 2 derecha, 3 abajo
+  int lyrics_size = 32, lyrics_w = 900, lyrics_h = 160;
+  TextEdit lyrics_size_f, lyrics_w_f, lyrics_h_f;
+  Rect screen{0, 0, 1920, 1080};  // el área de trabajo de la pantalla (para la vista previa)
+  std::vector<std::string> lyric_lines;  // la letra del tema que suena (vacía: no hay)
+  int lyric_now = -1;      // la línea que se canta (-1: todavía ninguna)
+  std::string lyrics_status;  // en ajustes, abajo de la vista previa: de dónde salió, o que no hay
 
   TextEdit* field(int zone);
 };
@@ -379,6 +391,9 @@ class Ui {
   void draw_marquee(Canvas& cv, const UiState& s, AppData& data);
   // El widget del escritorio, entero (w x h), con sus propias zonas. `hover`: la zona bajo el mouse.
   void draw_widget(Canvas& cv, int hover, AppData& data);
+  // La letra del escritorio en `box` (las líneas de data.lyric_lines, o las de muestra si no hay), con todo
+  // multiplicado por `scale` (1 en el overlay; menos en la vista previa de ajustes).
+  void draw_lyrics(Canvas& cv, const Rect& box, AppData& data, float scale);
   int widget_hit(int x, int y) const { return widget_zones_.hit(x, y); }
   const Zone* widget_zone(int id) const { return widget_zones_.find(id); }
   static constexpr int kWidgetW = 540, kWidgetH = 60;
@@ -421,3 +436,7 @@ void demo_fill(AppData& d, const Ui& ui);
 // Estilos de los campos de texto (prompt y ajustes), sin contenido. demo_fill ya lo llama.
 void ui_fields_init(AppData& d, const Ui& ui);
 void ui_placeholders(AppData& d);
+
+// Dónde va la caja de la letra en el área de trabajo `wa`: centrada en el borde `pos` (0 izquierda, 1 arriba,
+// 2 derecha, 3 abajo), a 24 px de él, de w x h (achicada si no entra).
+Rect lyrics_rect(const Rect& wa, int pos, int w, int h);

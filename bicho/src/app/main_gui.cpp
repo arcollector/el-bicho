@@ -16,6 +16,7 @@
 #include "core/version.h"
 #include "core/strutil.h"
 #include "os/fs.h"
+#include "gui/overlay.h"
 #include "gui/popup.h"
 #include "gui/window.h"
 #include "scan/db.h"
@@ -25,6 +26,8 @@
 #include "scan/remote.h"
 #include "scan/subsonic.h"
 #include "scan/search.h"
+#include "scan/lyrics.h"
+#include "scan/tags.h"
 #include "play/dj.h"
 #include "play/monitor.h"
 #include "llm/brain.h"
@@ -478,6 +481,7 @@ class App : public WindowHandler {
         if (check_ && check_->done) finish_llm_check();
         if (nd_check_ && nd_check_->done) finish_nd_check();
         if (wiki_ && wiki_->done) finish_wiki();
+        if (lyr_job_ && lyr_job_->done) finish_lyrics();
         if (stt_ && stt_->done) finish_stt();
         if (dl_ && dl_->done) finish_download();
         break;
@@ -1057,6 +1061,7 @@ class App : public WindowHandler {
         popup_invalidate();
       }
     }
+    if (cfg_.lyrics_show && lyr_playing_ && !lyr_.empty()) lyrics_tick();
     if (data_.now.playing) {
       double dt = std::min(t_ms - spin_at_, 500.0);
       data_.now.angle = (float)std::fmod(data_.now.angle + dt * kSpinRadPerMs, 6.2831853);
@@ -1401,6 +1406,17 @@ class App : public WindowHandler {
           cfg_.wave = opt == 1;
           if (!demo_) cfg_.save();
           data_.wave = opt;
+          break;
+        case MG_LYRICS:
+          cfg_.lyrics_show = opt == 1;
+          if (!demo_) cfg_.save();
+          data_.settings_err[SS_LYRICS].clear();
+          apply_lyrics();
+          break;
+        case MG_LYRICS_POS:
+          cfg_.lyrics_pos = opt == 0 ? "left" : opt == 1 ? "top" : opt == 2 ? "right" : "bottom";
+          if (!demo_) cfg_.save();
+          apply_lyrics();
           break;
         case MG_START_MIN:
           cfg_.start_minimized = opt == 1;
@@ -3175,6 +3191,7 @@ class App : public WindowHandler {
     data_.start_minimized = cfg_.start_minimized ? 1 : 0;
     data_.wave = cfg_.wave ? 1 : 0;
     refresh_models();
+    apply_lyrics();
     refresh_voice();
     apply_hot_button();
   }
@@ -3258,6 +3275,11 @@ class App : public WindowHandler {
       case Z_FIELD_FOLDER:
         if (cfg_.scan_mode == 1) cfg_.folder = trim(data_.folder.text());
         break;
+      case Z_FIELD_LY_SIZE:
+      case Z_FIELD_LY_W:
+      case Z_FIELD_LY_H:
+        commit_lyrics_number(zone);
+        return;
       case Z_FIELD_PLAYER:
         cfg_.player_path[cfg_.player] = trim(data_.player_path.text());
         save_config();
@@ -4185,6 +4207,192 @@ class App : public WindowHandler {
       window_set_timer(timer_ms());
       window_invalidate();
     }
+    lyrics_follow(np);
+  }
+
+  // --- La letra del escritorio -------------------------------------------------------------------------
+
+  // Cada vez que el reproductor dice algo: otro tema (otra letra) y dónde va.
+  void lyrics_follow(const NowPlaying& np) {
+    bool stopped = !np.running || np.state == NowPlaying::Stopped;
+    std::string key = stopped ? std::string() : data_.now.file;
+    lyr_pos_ms_ = np.pos_ms >= 0 ? np.pos_ms : np.pos_s >= 0 ? np.pos_s * 1000 : -1;
+    lyr_at_ = now_ms();
+    lyr_playing_ = np.running && np.state == NowPlaying::Playing;
+    lyr_len_ms_ = now_len_s_ * 1000;
+    if (key != lyr_key_) {
+      lyr_key_ = key;
+      lyr_file_ = np.file;
+      lyr_ = Lyrics();
+      lyr_loaded_ = false;
+      data_.lyric_lines.clear();
+      data_.lyric_now = -1;
+      data_.lyrics_status.clear();
+      lyr_shown_ = -2;
+      if (cfg_.lyrics_show) lyrics_load();
+      window_invalidate();
+    }
+    lyrics_tick();
+  }
+
+  // La letra del tema: la guardada en bicho.db o, si nunca se buscó, se busca en otro hilo.
+  void lyrics_load() {
+    lyr_loaded_ = true;
+    if (lyr_key_.empty()) return;
+    std::string text, source;
+    int64_t at = 0;
+    bool known = false;
+    if (!demo_) {
+      Db db;
+      if (db.open(db_path_)) known = db.lyrics(lyr_key_, &text, &source, &at);
+    }
+    // "No tiene" se vuelve a buscar al mes: a LRCLIB le van sumando letras.
+    if (known && (!text.empty() || (int64_t)std::time(nullptr) - at < 30 * 86400)) {
+      lyrics_set(text, source);
+      return;
+    }
+    if (lyr_failed_.count(lyr_key_)) return;  // sin conexión hace un rato: no se insiste en cada vuelta
+    data_.lyrics_status = t("settings.lyrics_searching");
+    window_invalidate();
+    if (lyr_job_) {  // hay una en camino (la del tema de antes): al terminar se busca esta
+      lyr_wanted_ = true;
+      return;
+    }
+    std::unique_ptr<LyricsJob> j(new LyricsJob);
+    j->key = lyr_key_;
+    if (lyr_file_.find("://") == std::string::npos) j->path = lyr_file_;
+    if (now_track_ >= 0) {
+      const LibTrack& tr = lib_.tracks[now_track_];
+      j->artist = track_artist(lib_, now_track_);
+      j->title = tr.title;
+      if (tr.album >= 0) j->album = lib_.albums[tr.album].album;
+      j->duration_s = tr.duration_s;
+    }
+    if (j->duration_s <= 0) j->duration_s = now_len_s_;
+    LyricsJob* w = j.get();
+    lyr_job_ = std::move(j);
+    w->thread.start([w] {
+      if (!w->path.empty()) w->text = lyrics_from_file(w->path, &w->source);
+      if (w->text.empty() && !w->path.empty() && w->artist.empty()) {
+        FileTags ft = read_tags(w->path);  // no está en el índice: lo que digan sus tags
+        w->artist = ft.artist;
+        w->title = ft.title;
+        w->album = ft.album;
+        if (w->duration_s <= 0) w->duration_s = ft.duration_s;
+      }
+      if (w->text.empty()) {
+        w->source = "lrclib";
+        w->ok = lyrics_from_lrclib(w->artist, w->title, w->album, w->duration_s, &w->text, &w->err);
+      }
+      w->done = true;
+      window_wake();
+    });
+  }
+
+  void finish_lyrics() {
+    lyr_job_->thread.join();
+    std::unique_ptr<LyricsJob> j = std::move(lyr_job_);
+    if (!j->ok) {
+      lyr_failed_.insert(j->key);
+    } else if (!demo_) {
+      Db db;
+      if (db.open(db_path_)) db.set_lyrics(j->key, j->text, j->text.empty() ? "" : j->source);
+    }
+    if (j->key == lyr_key_) {
+      if (j->ok) lyrics_set(j->text, j->source);
+      else data_.lyrics_status = t("settings.lyrics_offline", {{"error", short_error(j->err)}});
+      window_invalidate();
+    } else if (lyr_wanted_) {
+      lyr_wanted_ = false;
+      if (cfg_.lyrics_show && !lyr_key_.empty()) lyrics_load();
+    }
+  }
+
+  void lyrics_set(const std::string& text, const std::string& source) {
+    lyr_ = lyrics_parse(text);
+    data_.lyric_lines.clear();
+    for (const LyricLine& l : lyr_.lines) data_.lyric_lines.push_back(l.text);
+    if (lyr_.empty()) {
+      data_.lyrics_status = t("settings.lyrics_none");
+    } else {
+      std::string src = source == "lrc" || source == "tags" ? source : "lrclib";
+      data_.lyrics_status = t(("settings.lyrics_src_" + src).c_str()) + " \xC2\xB7 " +
+                            t(lyr_.synced ? "settings.lyrics_synced" : "settings.lyrics_unsynced");
+    }
+    lyr_shown_ = -2;
+    lyrics_tick();
+    window_invalidate();
+  }
+
+  // La línea que se canta ahora (entre dos avisos del reproductor se cuenta con el reloj) y, si cambió, el
+  // overlay de nuevo. `force`: también si es la misma (cambió el tamaño o la posición).
+  void lyrics_tick(bool force = false) {
+    int ms = lyr_pos_ms_ < 0 ? 0 : lyr_pos_ms_ + (lyr_playing_ ? (int)(now_ms() - lyr_at_) : 0);
+    int i = lyrics_line_at(lyr_, ms, lyr_len_ms_);
+    if (i != data_.lyric_now) {
+      data_.lyric_now = i;
+      if (state_.screen == Screen::Settings) window_invalidate();
+    }
+    bool show = cfg_.lyrics_show && !locked_ && !lyr_.empty() && !lyr_key_.empty() && !lyr_broken_;
+    if (!show) {
+      if (overlay_visible()) overlay_hide();
+      lyr_shown_ = -2;
+      return;
+    }
+    if (i == lyr_shown_ && !force && overlay_visible()) return;
+    lyr_shown_ = i;
+    Rect r = lyrics_rect(data_.screen, data_.lyrics_pos, data_.lyrics_w, data_.lyrics_h);
+    for (Canvas* c : {&lyr_black_, &lyr_white_}) {
+      if (c->width() != r.w || c->height() != r.h) c->resize(r.w, r.h);
+      c->clear(c == &lyr_black_ ? 0x000000 : 0xFFFFFF);
+      ui_.draw_lyrics(*c, Rect{0, 0, r.w, r.h}, data_, 1.0f);
+    }
+    if (!overlay_show(image_from_black_white(lyr_black_, lyr_white_), r.x, r.y)) {
+      lyr_broken_ = true;  // en Linux todavía no: se avisa en ajustes y no se prueba en cada vuelta
+      data_.settings_err[SS_LYRICS] = t("settings.lyrics_failed");
+      window_invalidate();
+    }
+  }
+
+  // Lo de ajustes, a la vista (y el overlay, con lo nuevo).
+  void apply_lyrics() {
+    data_.lyrics = cfg_.lyrics_show ? 1 : 0;
+    const std::string& p = cfg_.lyrics_pos;
+    data_.lyrics_pos = p == "left" ? 0 : p == "top" ? 1 : p == "right" ? 2 : 3;
+    data_.lyrics_size = std::clamp(cfg_.lyrics_size, 8, 200);
+    data_.lyrics_w = std::clamp(cfg_.lyrics_w, 100, 4000);
+    data_.lyrics_h = std::clamp(cfg_.lyrics_h, 30, 4000);
+    if (state_.focus != Z_FIELD_LY_SIZE) data_.lyrics_size_f.set_text(std::to_string(data_.lyrics_size));
+    if (state_.focus != Z_FIELD_LY_W) data_.lyrics_w_f.set_text(std::to_string(data_.lyrics_w));
+    if (state_.focus != Z_FIELD_LY_H) data_.lyrics_h_f.set_text(std::to_string(data_.lyrics_h));
+    data_.screen = screen_work_area();
+    lyr_broken_ = false;
+    if (cfg_.lyrics_show && !lyr_key_.empty() && !lyr_loaded_) lyrics_load();
+    lyrics_tick(true);
+    window_invalidate();
+  }
+
+  // El tamaño de la letra, el ancho o el alto: un número entre lo que tiene sentido.
+  void commit_lyrics_number(int zone) {
+    int lo = zone == Z_FIELD_LY_SIZE ? 8 : zone == Z_FIELD_LY_W ? 100 : 30;
+    int hi = zone == Z_FIELD_LY_SIZE ? 200 : 4000;
+    int& v = zone == Z_FIELD_LY_SIZE ? cfg_.lyrics_size : zone == Z_FIELD_LY_W ? cfg_.lyrics_w : cfg_.lyrics_h;
+    const char* what = zone == Z_FIELD_LY_SIZE ? "settings.lyrics_size" : zone == Z_FIELD_LY_W ? "settings.lyrics_width"
+                                                                                            : "settings.lyrics_height";
+    std::string s = trim(data_.field(zone)->text());
+    char* end = nullptr;
+    long n = std::strtol(s.c_str(), &end, 10);
+    if (s.empty() || *end || n < lo || n > hi) {
+      data_.settings_err[SS_LYRICS] =
+          t("settings.lyrics_bad", {{"what", t(what)}, {"min", std::to_string(lo)}, {"max", std::to_string(hi)}});
+      data_.field(zone)->set_text(std::to_string(v));
+      window_invalidate();
+      return;
+    }
+    data_.settings_err[SS_LYRICS].clear();
+    v = (int)n;
+    if (!demo_) cfg_.save();
+    apply_lyrics();
   }
 
   // El cerebro trabajando en otro hilo (uno a la vez).
@@ -4255,6 +4463,27 @@ class App : public WindowHandler {
     std::string title, text, err;
   };
   std::unique_ptr<WikiJob> wiki_;
+  // La letra del tema que suena, para el overlay del escritorio.
+  struct LyricsJob {
+    std::atomic<bool> done{false};
+    std::string key, path, artist, title, album;
+    int duration_s = 0;
+    std::string text, source, err;
+    bool ok = true;  // false: no hubo conexión con LRCLIB
+    Thread thread;   // al final: se destruye (espera al hilo) antes que lo que el hilo escribe
+  };
+  std::unique_ptr<LyricsJob> lyr_job_;
+  Lyrics lyr_;
+  std::string lyr_key_, lyr_file_;   // el tema de lyr_ (vacío: no suena nada) y su archivo
+  bool lyr_loaded_ = false;          // ya se buscó la de lyr_key_
+  bool lyr_wanted_ = false;          // hay que buscar la de lyr_key_ cuando termine la que está en camino
+  std::set<std::string> lyr_failed_; // sin conexión en esta sesión
+  int lyr_pos_ms_ = -1, lyr_len_ms_ = 0;
+  double lyr_at_ = 0;                // cuándo dijo el reproductor lyr_pos_ms_
+  bool lyr_playing_ = false;
+  int lyr_shown_ = -2;               // la línea que muestra el overlay (-2: hay que dibujarlo)
+  bool lyr_broken_ = false;          // no se pudo abrir el overlay (Linux)
+  Canvas lyr_black_, lyr_white_;
   // Voz a texto: el micrófono, la transcripción (bicho-whisper) y la descarga de un modelo.
   Mic mic_;
   struct SttJob {

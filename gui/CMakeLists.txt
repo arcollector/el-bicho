@@ -23,11 +23,12 @@ add_library(gui SHARED
   src/rich_text.cpp
   src/textedit.cpp
   src/widgets.cpp
+  src/overlay.cpp
 )
 # La ventana: Win32 en Windows; X11 en Linux, cargada con dlopen al abrir la ventana (libgui.so no
 # pide libX11: solo hacen falta sus headers para compilar).
 if(WIN32)
-  target_sources(gui PRIVATE src/window_win32.cpp src/popup_win32.cpp)
+  target_sources(gui PRIVATE src/window_win32.cpp src/popup_win32.cpp src/overlay_win32.cpp)
   target_link_libraries(gui PRIVATE gdi32 user32 shell32 advapi32 ole32)
 else()
   find_package(X11 REQUIRED)

@@ -24,6 +24,7 @@
 #include "net/license.h"
 #include "os/fs.h"
 #include "scan/db.h"
+#include "scan/lyrics.h"
 #include "scan/remote.h"
 #include "scan/cover.h"
 #include "scan/discogs.h"
@@ -62,6 +63,7 @@ int usage() {
                "  bicho-cli navidrome <url> info | search <text> | play [--mp3] <text> | sync <bicho.db>   (Subsonic API key in NAVIDROME_KEY)\n"
                "  bicho-cli render-mock chat[0-3]|chats|selector|voice|thinking|widget|widget-v|scan|settings|serial out.png [width height] [--lang en]\n"
                "  bicho-cli ping-llm [--ca cacert.pem] [https://... ...]\n"
+               "  bicho-cli lyrics <file> | lyrics <artist> <title> [album] [seconds]   (the overlay lyrics)\n"
                "  bicho-cli selftest      (text engine, editor, selection, scanner, i18n...)\n"
                "  bicho-cli bench         (300-message chat)\n"
                "  bicho-cli scan [--db bicho.db] folder...   (no folders: the roots in the ini)\n"
@@ -827,6 +829,18 @@ void selftest_scan() {
     std::string tt = chat_title_from("dame grindcore!!!!!!!!!!!!!!!!!!!!");
     expect(tt == "dame grindcore!!!!!!!!!!!!!!!!!!!!", "chat title: the request as typed", tt);
     expect(brain_tool_count() == 8, "the LLM tools parse (valid JSON)", std::to_string(brain_tool_count()));
+    {
+      // La letra: LRC con dos tiempos en una línea, [offset:] y metadatos; y texto suelto.
+      Lyrics l = lyrics_parse("[ar:X]\r\n[offset:+500]\n[00:10.50][01:00.00]coro\n[00:05.2]uno\n[Coro]\n");
+      expect(l.synced && l.lines.size() == 3 && l.lines[0].text == "uno" && l.lines[0].ms == 4700 &&
+                 l.lines[1].ms == 10000 && l.lines[2].ms == 59500,
+             "lyrics: LRC parse", std::to_string(l.lines.size()));
+      expect(lyrics_line_at(l, 4000, 0) == -1 && lyrics_line_at(l, 10000, 0) == 1 && lyrics_line_at(l, 99000, 0) == 2,
+             "lyrics: line at time", "");
+      Lyrics p = lyrics_parse("\nuno\n\ndos\n");
+      expect(!p.synced && p.lines.size() == 3 && lyrics_line_at(p, 50000, 100000) == 1, "lyrics: plain text",
+             std::to_string(p.lines.size()));
+    }
 #ifndef _WIN32
     {
       // Arrancar con el sistema: el .desktop aparece y se va (en una carpeta de prueba, no la del usuario).
@@ -2305,6 +2319,30 @@ int main(int argc, char** argv) {
   if (args[1] == "cover") return cmd_cover(args);
   if (args[1] == "ask") return cmd_ask(args);
   if (args[1] == "try") return cmd_try(args);
+  // La letra de un tema: de un archivo (el .lrc de al lado, sus tags, y si no LRCLIB con sus tags) o de LRCLIB.
+  if (args[1] == "lyrics" && args.size() >= 3) {
+    std::string text, source = "lrclib", err;
+    bool ok = true;
+    if (args.size() == 3) {
+      text = lyrics_from_file(args[2], &source);
+      if (text.empty()) {
+        FileTags ft = read_tags(args[2]);
+        source = "lrclib";
+        ok = lyrics_from_lrclib(ft.artist, ft.title, ft.album, ft.duration_s, &text, &err);
+      }
+    } else {
+      ok = lyrics_from_lrclib(args[2], args[3], args.size() > 4 ? args[4] : "", args.size() > 5 ? std::atoi(args[5].c_str()) : 0,
+                              &text, &err);
+    }
+    if (!ok) {
+      std::fprintf(stderr, "error: %s\n", err.c_str());
+      return 1;
+    }
+    Lyrics l = lyrics_parse(text);
+    std::printf("source: %s, %s, %d lines\n", source.c_str(), l.empty() ? "none" : l.synced ? "synced" : "plain", (int)l.lines.size());
+    for (const LyricLine& x : l.lines) std::printf("%s%s\n", l.synced ? ("[" + format_time(x.ms / 1000) + "] ").c_str() : "", x.text.c_str());
+    return l.empty() ? 2 : 0;
+  }
   // Mirar un serial con la clave del bicho: bueno (y su número) o por qué no.
   if (args[1] == "serial" && args.size() == 3) {
     uint32_t n = 0;
