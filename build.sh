@@ -78,6 +78,8 @@ case "$TARGET" in
       echo \"out/dist/bicho-ff-setup.exe: vence el \$(date -d @$UNTIL +%Y-%m-%d)\""
     linux_old x86_64 64 $UNTIL && linux_old i686 32 $UNTIL ;;
   linux)  run "$LINUX" ;;
+  # El server de la web (bicho/src/web): out/linux/bicho-web. Va en el VPS, no en los paquetes.
+  web)    run "cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build out/linux --target bicho-web" ;;
   linux64) linux_old x86_64 64 ;;
   linux32) linux_old i686 32 ;;
   dist-linux) linux_old x86_64 64 && linux_old i686 32 ;;

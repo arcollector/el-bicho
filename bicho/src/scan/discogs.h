@@ -13,16 +13,32 @@
 
 #include "scan/db.h"
 
+// Un video de YouTube de un disco: el id (11 letras), su título y cuánto dura.
+struct DiscogsVideo {
+  std::string yt, title;
+  int duration = 0;
+  bool official = false;  // "Provided to YouTube by …": la grabación del sello, tal cual
+};
+
 // Un <master> del volcado.
 struct DiscogsMaster {
+  int64_t id = 0;
   std::vector<std::string> artists;  // los nombres de los artistas, tal cual ("Inhumation (3)")
+  std::vector<int64_t> artist_ids;   // los de Discogs, en el mismo orden (0 si no vino)
   std::string credit;                // el crédito entero con sus uniones ("X & Y"), si hay más de uno
   int year = 0;
   std::string title;
   std::vector<std::string> genres, styles;
+  std::vector<DiscogsVideo> videos;  // solo con `videos` en discogs_parse_master
 };
-// Lee un <master>…</master>. false si no tiene artistas.
-bool discogs_parse_master(std::string_view xml, DiscogsMaster& m);
+// Lee un <master>…</master>. false si no tiene artistas. `videos`: también los de YouTube.
+bool discogs_parse_master(std::string_view xml, DiscogsMaster& m, bool videos = false);
+
+// Recorre el volcado de una pasada (descomprimiendo de a pedazos) y llama a `each` con cada
+// <master …>…</master> completo. `progress`: cada 4 MB del .gz leídos.
+bool discogs_each(const std::string& gz_path, const std::atomic<bool>* cancel,
+                  const std::function<void(std::string_view xml)>& each,
+                  const std::function<void(int64_t bytes, int64_t total)>& progress, std::string* err);
 // "Inhumation (3)" → "Inhumation": Discogs numera así a los artistas con el mismo nombre.
 std::string discogs_base_name(const std::string& name);
 

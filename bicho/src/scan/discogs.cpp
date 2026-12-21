@@ -110,8 +110,11 @@ std::string discogs_base_name(const std::string& name) {
   return n;
 }
 
-bool discogs_parse_master(std::string_view xml, DiscogsMaster& m) {
+bool discogs_parse_master(std::string_view xml, DiscogsMaster& m, bool videos) {
   m = DiscogsMaster();
+  // <master id="113">
+  size_t q = xml.find("id=\"");
+  if (q != std::string_view::npos && q < 20) m.id = std::atoll(std::string(xml.substr(q + 4, 20)).c_str());
   // Los videos traen sus propios <title>: se mira solo lo de antes.
   size_t vid = xml.find("<videos");
   std::string_view head = vid == std::string_view::npos ? xml : xml.substr(0, vid);
@@ -124,6 +127,7 @@ bool discogs_parse_master(std::string_view xml, DiscogsMaster& m) {
     std::string name = first(a, "name");
     if (name.empty()) continue;
     m.artists.push_back(name);
+    m.artist_ids.push_back(std::atoll(first(a, "id").c_str()));
     std::string j = trim(first(a, "join"));
     credit += discogs_base_name(name);
     if (j == ",") credit += ", ";
@@ -136,6 +140,31 @@ bool discogs_parse_master(std::string_view xml, DiscogsMaster& m) {
   m.title = trim(first(head, "title"));
   m.genres = list(head, "genres", "genre");
   m.styles = list(head, "styles", "style");
+  if (videos && vid != std::string_view::npos) {
+    // <video src="https://www.youtube.com/watch?v=XXXXXXXXXXX" duration="321" embed="true"><title>…</title>
+    // <description>…</description></video>
+    std::string_view vs = xml.substr(vid);
+    size_t p = 0;
+    while ((p = vs.find("<video ", p)) != std::string_view::npos) {
+      size_t end = vs.find("</video>", p);
+      if (end == std::string_view::npos) break;
+      std::string_view v = vs.substr(p, end - p);
+      p = end + 8;
+      size_t gt = v.find('>');
+      if (gt == std::string_view::npos) continue;
+      std::string_view tag = v.substr(0, gt);
+      size_t w = tag.find("watch?v=");
+      if (w == std::string_view::npos || tag.find("youtube.com") == std::string_view::npos || w + 8 + 11 > tag.size())
+        continue;
+      DiscogsVideo dv;
+      dv.yt = std::string(tag.substr(w + 8, 11));
+      size_t d = tag.find("duration=\"");
+      if (d != std::string_view::npos) dv.duration = std::atoi(std::string(tag.substr(d + 10, 8)).c_str());
+      dv.title = trim(first(v, "title"));
+      dv.official = v.find("Provided to YouTube by") != std::string_view::npos;
+      m.videos.push_back(std::move(dv));
+    }
+  }
   return true;
 }
 
@@ -193,26 +222,14 @@ std::vector<std::string> discogs_lines(const std::vector<DiscogsRow>& rows, cons
   return out;
 }
 
-bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std::atomic<bool>* cancel,
-                    const std::function<void(const DiscogsProgress&)>& progress, DiscogsProgress* out,
-                    std::string* err) {
+bool discogs_each(const std::string& gz_path, const std::atomic<bool>* cancel,
+                  const std::function<void(std::string_view xml)>& each,
+                  const std::function<void(int64_t bytes, int64_t total)>& progress, std::string* err) {
   auto fail = [&](const std::string& e) {
     if (err) *err = e;
     return false;
   };
-  DiscogsProgress p;
-  p.total = file_info(gz_path).size;
-  std::vector<std::pair<int64_t, std::string>> bands = db.band_names(only_new);
-  p.bands = (int)bands.size();
-  if (bands.empty()) {
-    if (out) *out = p;
-    return true;
-  }
-  std::unordered_map<std::string, std::vector<int64_t>> by_norm;
-  for (const auto& b : bands) {
-    std::string n = norm_name(b.second);
-    if (!n.empty()) by_norm[n].push_back(b.first);
-  }
+  int64_t total = file_info(gz_path).size, bytes = 0;
   FileReader f;
   if (!f.open(gz_path)) return fail(::t("common.open_failed", {{"path", gz_path}}));
   z_stream zs = {};
@@ -220,37 +237,9 @@ bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std
   std::vector<char> in(1 << 18), outbuf(1 << 20);
   std::string buf;   // lo descomprimido que todavía no se leyó
   size_t scan = 0;   // desde dónde buscar el próximo <master
-  std::vector<std::pair<int64_t, DiscogsRow>> rows;
-  std::unordered_map<int64_t, size_t> per_band;
   int64_t next_report = 0;
   bool eof = false, ok = true;
   std::string error;
-
-  auto take = [&](std::string_view xml) {
-    ++p.masters;
-    DiscogsMaster m;
-    if (!discogs_parse_master(xml, m)) return;
-    std::set<int64_t> hit;
-    auto match = [&](const std::string& dname, const std::string& key) {
-      auto it = by_norm.find(norm_name(key));
-      if (it == by_norm.end()) return;
-      for (int64_t id : it->second) {
-        if (!hit.insert(id).second || per_band[id] >= kMaxRowsPerBand) continue;
-        ++per_band[id];
-        DiscogsRow r;
-        r.dname = dname;
-        r.year = m.year;
-        r.title = m.title;
-        r.genres = join(m.genres, "; ");
-        r.styles = join(m.styles, "; ");
-        rows.push_back({id, std::move(r)});
-        ++p.matched;
-      }
-    };
-    for (const std::string& a : m.artists) match(a, discogs_base_name(a));
-    if (!m.credit.empty()) match(m.credit, m.credit);
-  };
-
   while (ok) {
     if (cancel && *cancel) {
       inflateEnd(&zs);
@@ -266,7 +255,7 @@ bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std
       if (n == 0) eof = true;
       zs.next_in = (Bytef*)in.data();
       zs.avail_in = (uInt)n;
-      p.bytes += n;
+      bytes += n;
     }
     if (zs.avail_in == 0 && eof) break;
     zs.next_out = (Bytef*)outbuf.data();
@@ -294,20 +283,76 @@ bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std
         scan = a;
         break;
       }
-      take(std::string_view(buf).substr(a, b - a));
+      each(std::string_view(buf).substr(a, b - a));
       scan = b + 9;
     }
     if (scan > (1u << 20)) {
       buf.erase(0, scan);
       scan = 0;
     }
-    if (p.bytes >= next_report) {
-      next_report = p.bytes + (4 << 20);
-      if (progress) progress(p);
+    if (bytes >= next_report) {
+      next_report = bytes + (4 << 20);
+      if (progress) progress(bytes, total);
     }
   }
   inflateEnd(&zs);
   if (!ok) return fail(error);
+  if (progress) progress(bytes, total);
+  return true;
+}
+
+bool discogs_import(const std::string& gz_path, Db& db, bool only_new, const std::atomic<bool>* cancel,
+                    const std::function<void(const DiscogsProgress&)>& progress, DiscogsProgress* out,
+                    std::string* err) {
+  auto fail = [&](const std::string& e) {
+    if (err) *err = e;
+    return false;
+  };
+  DiscogsProgress p;
+  p.total = file_info(gz_path).size;
+  std::vector<std::pair<int64_t, std::string>> bands = db.band_names(only_new);
+  p.bands = (int)bands.size();
+  if (bands.empty()) {
+    if (out) *out = p;
+    return true;
+  }
+  std::unordered_map<std::string, std::vector<int64_t>> by_norm;
+  for (const auto& b : bands) {
+    std::string n = norm_name(b.second);
+    if (!n.empty()) by_norm[n].push_back(b.first);
+  }
+  std::vector<std::pair<int64_t, DiscogsRow>> rows;
+  std::unordered_map<int64_t, size_t> per_band;
+
+  auto take = [&](std::string_view xml) {
+    ++p.masters;
+    DiscogsMaster m;
+    if (!discogs_parse_master(xml, m)) return;
+    std::set<int64_t> hit;
+    auto match = [&](const std::string& dname, const std::string& key) {
+      auto it = by_norm.find(norm_name(key));
+      if (it == by_norm.end()) return;
+      for (int64_t id : it->second) {
+        if (!hit.insert(id).second || per_band[id] >= kMaxRowsPerBand) continue;
+        ++per_band[id];
+        DiscogsRow r;
+        r.dname = dname;
+        r.year = m.year;
+        r.title = m.title;
+        r.genres = join(m.genres, "; ");
+        r.styles = join(m.styles, "; ");
+        rows.push_back({id, std::move(r)});
+        ++p.matched;
+      }
+    };
+    for (const std::string& a : m.artists) match(a, discogs_base_name(a));
+    if (!m.credit.empty()) match(m.credit, m.credit);
+  };
+  auto report = [&](int64_t bytes, int64_t) {
+    p.bytes = bytes;
+    if (progress) progress(p);
+  };
+  if (!discogs_each(gz_path, cancel, take, report, err)) return false;
   if (p.masters == 0) return fail(::t("discogs.not_masters"));
   std::vector<int64_t> checked;
   for (const auto& b : bands) checked.push_back(b.first);
