@@ -15,6 +15,10 @@ using SteadyClock = std::chrono::steady_clock;
 
 const int kMaxRounds = 12;
 const int kMaxTracks = 50;  // lo que acepta watch_videos
+// La nota de cada búsqueda: la página se la muestra al visitante mientras espera.
+const char* const kNoteDesc =
+    "A few words for the visitor about what you are looking for right now, in their language and your voice "
+    "(the page shows it while they wait)";
 
 std::string system_prompt() {
   return std::string(
@@ -26,7 +30,8 @@ std::string system_prompt() {
              "in one call. Use the sql tool (read-only SQLite, schema below) only for what songs can't do: looking up "
              "exact names, bands you know of, bios (artists.profile), band members, or checking something specific. If "
              "a scene is small and little comes back, widen the filters once (more years, related styles) and then go "
-             "with what there is: a short playlist is better than a long wait.\n"
+             "with what there is: a short playlist is better than a long wait. Fill in the note of every songs and sql "
+             "call: the visitor reads it while waiting.\n"
              "2. Pick songs from what came back. Skip full-album uploads and long mixes unless asked. One video per "
              "song. Vary the artists: at most 2 songs per artist unless the visitor asks for one artist.\n"
              "3. Unless the visitor asks for hits, favor what they probably don't know: lesser-known bands and deep cuts "
@@ -55,6 +60,10 @@ Json tools() {
     q.set("type", "string");
     q.set("description", "The SELECT query");
     props.set("query", q);
+    Json note = Json::object();
+    note.set("type", "string");
+    note.set("description", kNoteDesc);
+    props.set("note", note);
     p.set("properties", props);
     Json req = Json::array();
     req.push("query");
@@ -97,6 +106,7 @@ Json tools() {
     props.set("official_only", prop("boolean", "Only official uploads (rare for underground music; default false)"));
     props.set("per_artist", prop("integer", "Songs per artist (default 1; 5 when artists is given)"));
     props.set("limit", prop("integer", "How many songs (default 60, at most 100)"));
+    props.set("note", prop("string", kNoteDesc));
     p.set("properties", props);
     f.set("parameters", p);
     Json w = Json::object();
@@ -249,6 +259,27 @@ std::string unknown_names(sqlite3* h, const char* what, const char* table, const
   return out;
 }
 
+// Los filtros de un songs, para mostrar si el modelo no escribió nota: "Grindcore, Goregrind · Argentina · 2000–2009".
+std::string filters_note(const Json& a) {
+  std::vector<std::string> parts;
+  auto add = [&](const std::vector<std::string>& v) {
+    std::string s;
+    for (const std::string& x : v) s += (s.empty() ? "" : ", ") + x;
+    if (!s.empty()) parts.push_back(s);
+  };
+  add(strings(a["styles"]));
+  add(strings(a["genres"]));
+  add(strings(a["countries"]));
+  add(strings(a["labels"]));
+  add(strings(a["artists"]));
+  int y1 = a["year_from"].integer(0), y2 = a["year_to"].integer(0);
+  if (y1 || y2)
+    parts.push_back((y1 ? std::to_string(y1) : std::string()) + "\xE2\x80\x93" + (y2 ? std::to_string(y2) : std::string()));
+  std::string out;
+  for (const std::string& p : parts) out += (out.empty() ? "" : " \xC2\xB7 ") + p;
+  return out;
+}
+
 // songs: temas al azar que cumplen los filtros, `per_artist` por artista (los oficiales primero).
 std::string run_songs(const std::string& db_path, const Json& a, std::set<std::string>* shown) {
   std::vector<std::string> styles = strings(a["styles"]), genres = strings(a["genres"]),
@@ -366,7 +397,7 @@ std::string youtube_list_url(const std::vector<WebTrack>& tracks) {
 }
 
 WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string& request,
-                  const std::atomic<bool>* cancel) {
+                  const std::atomic<bool>* cancel, const WebStep& step) {
   WebAnswer a;
   auto t0 = SteadyClock::now();
   std::vector<LlmMsg> msgs = {LlmMsg("system", system_prompt()), LlmMsg("user", request)};
@@ -423,6 +454,12 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
     msgs.push_back(LlmMsg::assistant_calls(r.text, r.calls));
     for (const LlmToolCall& c : r.calls) {
       std::string out;
+      if (c.name == "songs" || c.name == "sql") {
+        // Lo que se le muestra al visitante: la nota del modelo; si no puso, los filtros de songs.
+        std::string note = trim(c.args["note"].str());
+        if (note.empty() && c.name == "songs") note = filters_note(c.args);
+        if (step && !note.empty()) step(note);
+      }
       if (c.name == "songs") {
         out = run_songs(db_path, c.args, &shown);
         a.trace += "songs: " + c.args.dump() + "\n";

@@ -332,9 +332,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div id="state-thinking" hidden class="flex flex-col gap-gutter-md py-gutter-sm">
             <div class="flex items-center gap-gutter-sm">
               <span class="material-symbols-outlined text-title-md text-dark-primary animate-pulse" aria-hidden="true">graphic_eq</span>
-              <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface">
-                Digging through the crates...
-              </span>
+              <span id="thinking-text" data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface">Digging through the crates...</span>
             </div>
             <div class="flex flex-col gap-gutter-sm">
               <div class="h-10 rounded-lg bg-dark-surface-container-high animate-pulse"></div>
@@ -454,10 +452,38 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         if (!q || busy) return;
         busy = true;
         lastQ = q;
+        $('thinking-text').textContent = 'Digging through the crates...';
         setState('thinking');
         try {
-          const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q }) });
-          const j = await r.json().catch(() => ({ ok: false, error: 'server' }));
+          const r = await fetch('/api/ask', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+            body: JSON.stringify({ q })
+          });
+          let j = { ok: false, error: 'server' };
+          if ((r.headers.get('Content-Type') || '').startsWith('text/event-stream') && r.body) {
+            // What the bicho is doing comes as {"step": "..."} while it works; the answer comes last.
+            const reader = r.body.getReader();
+            const dec = new TextDecoder();
+            let buf = '';
+            for (;;) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buf += dec.decode(value, { stream: true });
+              let cut;
+              while ((cut = buf.indexOf('\n\n')) >= 0) {
+                const ev = buf.slice(0, cut);
+                buf = buf.slice(cut + 2);
+                if (!ev.startsWith('data: ')) continue;
+                let m;
+                try { m = JSON.parse(ev.slice(6)); } catch (e) { continue; }
+                if (m.step !== undefined) $('thinking-text').textContent = m.step.replace(/[.…\s]+$/, '') + '...';
+                else j = m;
+              }
+            }
+          } else {
+            j = await r.json().catch(() => ({ ok: false, error: 'server' }));
+          }
           if (j.ok && j.tracks && j.tracks.length) showResult(j);
           else if (j.error === 'limit') setState('limit');
           else if (j.error === 'busy' || j.error === 'budget')

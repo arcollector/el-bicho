@@ -2,6 +2,7 @@
 // El bicho web: un pedido ("haceme grindcore argentino de los 2000") → el LLM busca en web.db y arma una
 // lista de videos de YouTube. Dos herramientas: sql (solo lectura) y playlist (los ids elegidos).
 #include <atomic>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -25,8 +26,12 @@ struct WebAnswer {
   std::string trace;   // las herramientas que usó y qué le devolvieron (para el log)
 };
 
+// `step`: lo que va haciendo, para mostrarle al visitante mientras espera (lo escribe el modelo, en su idioma; si no
+// escribió nada, los filtros de la búsqueda).
+using WebStep = std::function<void(const std::string& note)>;
+
 WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string& request,
-                  const std::atomic<bool>* cancel = nullptr);
+                  const std::atomic<bool>* cancel = nullptr, const WebStep& step = {});
 
 // https://www.youtube.com/watch_videos?video_ids=a,b,c (hasta 50): YouTube la abre como una lista sin nombre.
 std::string youtube_list_url(const std::vector<WebTrack>& tracks);

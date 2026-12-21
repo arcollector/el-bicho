@@ -158,7 +158,8 @@ int cmd_ask(const Opts& o) {
     std::fprintf(stderr, "no LLM: give --ini or a key variable, and --model\n");
     return 2;
   }
-  WebAnswer a = web_ask(llm, o.db, o.rest[0]);
+  WebAnswer a = web_ask(llm, o.db, o.rest[0], nullptr,
+                        [](const std::string& note) { std::fprintf(stderr, "> %s\n", note.c_str()); });
   std::fprintf(stderr, "%s", a.trace.c_str());
   std::fprintf(stderr, "%d ms, %d rounds, %d tokens in, %d out\n", a.ms, a.rounds, a.tokens_in, a.tokens_out);
   if (!a.ok) std::fprintf(stderr, "error: %s\n", a.error.c_str());
@@ -327,7 +328,10 @@ struct Server {
     reply(fd, 200, type, data);
   }
 
-  void ask(int fd, const std::string& ip, const std::string& body) {
+  // Un evento de text/event-stream: "data: {...}\n\n".
+  static void send_event(int fd, const Json& j) { send_all(fd, "data: " + j.dump() + "\n\n"); }
+
+  void ask(int fd, const std::string& ip, const std::string& body, bool stream) {
     Json in;
     if (!Json::parse(body, in) || !in["q"].is_string()) return reply_json(fd, 400, error_json("bad request"));
     std::string q = in["q"].str();
@@ -347,14 +351,27 @@ struct Server {
       return reply_json(fd, 503, error_json("busy"));
     }
     LlmConfig c = llm;  // cada pedido con su copia
-    WebAnswer a = web_ask(c, o.db, q);
+    // Con stream, lo que va haciendo le llega a la página en el momento ({"step": "…"}), y al final la respuesta.
+    // Sin Content-Length: la respuesta termina cuando se cierra la conexión.
+    WebStep step;
+    if (stream) {
+      send_all(fd, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-store\r\n"
+                   "X-Accel-Buffering: no\r\nConnection: close\r\n\r\n");
+      step = [fd](const std::string& note) {
+        Json j = Json::object();
+        j.set("step", note);
+        send_event(fd, j);
+      };
+    }
+    WebAnswer a = web_ask(c, o.db, q, nullptr, step);
     running.fetch_sub(1);
     {
       std::lock_guard<std::mutex> l(mu);
       tokens_today += a.tokens_in + a.tokens_out;
     }
     write_log(q, a);
-    reply_json(fd, a.ok ? 200 : 500, answer_json(a));
+    if (stream) send_event(fd, answer_json(a));
+    else reply_json(fd, a.ok ? 200 : 500, answer_json(a));
   }
 
   void handle(int fd, std::string peer) {
@@ -379,6 +396,7 @@ struct Server {
     std::string method = first.size() > 0 ? first[0] : "", path = first.size() > 1 ? first[1] : "/";
     size_t length = 0;
     std::string fwd;
+    bool stream = false;
     for (size_t i = 1; i < lines.size(); ++i) {
       std::string l = trim(lines[i]);
       size_t colon = l.find(':');
@@ -386,6 +404,7 @@ struct Server {
       std::string k = lower_ascii(trim(l.substr(0, colon))), v = trim(l.substr(colon + 1));
       if (k == "content-length") length = (size_t)std::atoll(v.c_str());
       else if (k == "x-forwarded-for") fwd = trim(v.substr(0, v.find(',')));
+      else if (k == "accept") stream = v.find("text/event-stream") != std::string::npos;
     }
     // Detrás de Caddy todo viene de 127.0.0.1: la IP de verdad la dice X-Forwarded-For.
     std::string ip = (peer == "127.0.0.1" || peer == "::1") && !fwd.empty() ? fwd : peer;
@@ -400,7 +419,7 @@ struct Server {
       if (n <= 0) break;
       body.append(buf, (size_t)n);
     }
-    if (method == "POST" && path == "/api/ask") ask(fd, ip, body);
+    if (method == "POST" && path == "/api/ask") ask(fd, ip, body, stream);
     else if (method == "GET" && path == "/api/health") reply(fd, 200, "text/plain", "ok");
     else if (method == "GET") serve_file(fd, path);
     else reply(fd, 404, "text/plain", "not found");
