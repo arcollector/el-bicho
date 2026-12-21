@@ -4372,7 +4372,7 @@ class App : public WindowHandler {
     data_.lyrics = cfg_.lyrics_show ? 1 : 0;
     const std::string& p = cfg_.lyrics_pos;
     data_.lyrics_pos = p == "left" ? 0 : p == "top" ? 1 : p == "right" ? 2 : 3;
-    data_.lyrics_size = std::clamp(cfg_.lyrics_size, 8, 200);
+    data_.lyrics_size = std::clamp(cfg_.lyrics_size, 8, 4000);
     data_.lyrics_w = std::clamp(cfg_.lyrics_w, 100, 4000);
     data_.lyrics_h = std::clamp(cfg_.lyrics_h, 30, 4000);
     if (state_.focus != Z_FIELD_LY_SIZE) data_.lyrics_size_f.set_text(std::to_string(data_.lyrics_size));
@@ -4388,7 +4388,7 @@ class App : public WindowHandler {
   // El tamaño de la letra, el ancho o el alto: un número entre lo que tiene sentido.
   void commit_lyrics_number(int zone) {
     int lo = zone == Z_FIELD_LY_SIZE ? 8 : zone == Z_FIELD_LY_W ? 100 : 30;
-    int hi = zone == Z_FIELD_LY_SIZE ? 200 : 4000;
+    int hi = 4000;
     int& v = zone == Z_FIELD_LY_SIZE ? cfg_.lyrics_size : zone == Z_FIELD_LY_W ? cfg_.lyrics_w : cfg_.lyrics_h;
     const char* what = zone == Z_FIELD_LY_SIZE ? "settings.lyrics_size" : zone == Z_FIELD_LY_W ? "settings.lyrics_width"
                                                                                             : "settings.lyrics_height";
