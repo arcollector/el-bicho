@@ -1,3 +1,5 @@
+    // Lo que escriba, sin topes. Si no es un número, queda el que estaba.
+    if (s.empty() || *end || n < 1 || n > 2000000000) {
 // bicho(.exe): la ventana. Fase 2: chat con datos de muestra, texto seleccionable y campos editables.
 // Fase 3: escáner en segundo plano, índice y ajustes guardados en bicho.ini.
 #include <algorithm>
@@ -4372,9 +4374,9 @@ class App : public WindowHandler {
     data_.lyrics = cfg_.lyrics_show ? 1 : 0;
     const std::string& p = cfg_.lyrics_pos;
     data_.lyrics_pos = p == "left" ? 0 : p == "top" ? 1 : p == "right" ? 2 : 3;
-    data_.lyrics_size = std::clamp(cfg_.lyrics_size, 8, 4000);
-    data_.lyrics_w = std::clamp(cfg_.lyrics_w, 100, 4000);
-    data_.lyrics_h = std::clamp(cfg_.lyrics_h, 30, 4000);
+    data_.lyrics_size = std::max(1, cfg_.lyrics_size);
+    data_.lyrics_w = std::max(1, cfg_.lyrics_w);
+    data_.lyrics_h = std::max(1, cfg_.lyrics_h);
     if (state_.focus != Z_FIELD_LY_SIZE) data_.lyrics_size_f.set_text(std::to_string(data_.lyrics_size));
     if (state_.focus != Z_FIELD_LY_W) data_.lyrics_w_f.set_text(std::to_string(data_.lyrics_w));
     if (state_.focus != Z_FIELD_LY_H) data_.lyrics_h_f.set_text(std::to_string(data_.lyrics_h));
@@ -4387,17 +4389,12 @@ class App : public WindowHandler {
 
   // El tamaño de la letra, el ancho o el alto: un número entre lo que tiene sentido.
   void commit_lyrics_number(int zone) {
-    int lo = zone == Z_FIELD_LY_SIZE ? 8 : zone == Z_FIELD_LY_W ? 100 : 30;
-    int hi = 4000;
     int& v = zone == Z_FIELD_LY_SIZE ? cfg_.lyrics_size : zone == Z_FIELD_LY_W ? cfg_.lyrics_w : cfg_.lyrics_h;
-    const char* what = zone == Z_FIELD_LY_SIZE ? "settings.lyrics_size" : zone == Z_FIELD_LY_W ? "settings.lyrics_width"
-                                                                                            : "settings.lyrics_height";
     std::string s = trim(data_.field(zone)->text());
     char* end = nullptr;
     long n = std::strtol(s.c_str(), &end, 10);
-    if (s.empty() || *end || n < lo || n > hi) {
-      data_.settings_err[SS_LYRICS] =
-          t("settings.lyrics_bad", {{"what", t(what)}, {"min", std::to_string(lo)}, {"max", std::to_string(hi)}});
+    // Lo que escriba, sin topes. Si no es un número, queda el que estaba.
+    if (s.empty() || *end || n < 1 || n > 2000000000) {
       data_.field(zone)->set_text(std::to_string(v));
       window_invalidate();
       return;

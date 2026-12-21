@@ -2095,7 +2095,8 @@ struct Painter : Gui {
     }
     float pad = 20 * scale;
     float maxw = box.w - 2 * pad;
-    float size = std::max(1.0f, d.lyrics_size * scale);
+    // Más de 8000 px por letra no entra en ninguna pantalla (y el dibujo de cada letra ocuparía gigas).
+    float size = std::clamp(d.lyrics_size * scale, 1.0f, 8000.0f);
     TextStyle st{&ui.sans_800, size, std::round(size * 1.3f)};
     if (maxw < 4 || box.h < 4) return;  // una letra más grande que la caja queda cortada, pero se ve
     cv.push_clip(Rect{box.x, box.y, box.w, box.h});
