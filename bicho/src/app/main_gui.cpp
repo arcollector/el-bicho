@@ -1,5 +1,3 @@
-    // Lo que escriba, sin topes. Si no es un número, queda el que estaba.
-    if (s.empty() || *end || n < 1 || n > 2000000000) {
 // bicho(.exe): la ventana. Fase 2: chat con datos de muestra, texto seleccionable y campos editables.
 // Fase 3: escáner en segundo plano, índice y ajustes guardados en bicho.ini.
 #include <algorithm>
