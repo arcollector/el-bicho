@@ -203,7 +203,7 @@ bool lyrics_from_lrclib(const std::string& artist, const std::string& title, con
     const Json& e = j[i];
     if (pick(e).empty()) continue;
     double d = duration_s > 0 && e["duration"].type() == Json::Number ? std::abs(e["duration"].num() - duration_s) : 0;
-    if (duration_s > 0 && d > 10) continue;  // otra versión (en vivo, remix): la letra no va a coincidir
+    // Aunque la duración no coincida (otra edición, silencio al final), la letra es la misma: la más parecida.
     double score = d + (e["syncedLyrics"].is_string() && !e["syncedLyrics"].str().empty() ? 0 : 5);
     if (score < best_score) {
       best_score = score;
