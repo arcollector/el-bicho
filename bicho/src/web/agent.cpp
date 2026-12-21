@@ -2,7 +2,9 @@
 
 #include <sqlite3.h>
 
+#include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <map>
 #include <set>
 
@@ -167,6 +169,20 @@ bool open_ro(const std::string& path, sqlite3** h, Deadline* dl, std::string* er
 }
 
 // `binds`: los ?1, ?2… de la consulta, como texto (los arma songs; los del LLM no traen).
+// Las filas que dice el final de una respuesta de run_sql ("(12 rows)"); -1 si fue un error.
+int rows_in(const std::string& out) {
+  if (out.find("(more rows than shown") != std::string::npos) return 200;
+  size_t p = out.rfind('(');
+  if (p == std::string::npos || p + 1 >= out.size() || !std::isdigit((unsigned char)out[p + 1])) return -1;
+  return std::atoi(out.c_str() + p + 1);
+}
+
+std::string cut_utf8(const std::string& s, size_t n) {
+  if (s.size() <= n) return s;
+  while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80) --n;
+  return s.substr(0, n) + "...";
+}
+
 std::string run_sql(const std::string& db_path, const std::string& q, std::set<std::string>* shown,
                     const std::vector<std::string>& binds = {}) {
   if (trim(q).empty()) return "Write the query.";
@@ -454,11 +470,26 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
     msgs.push_back(LlmMsg::assistant_calls(r.text, r.calls));
     for (const LlmToolCall& c : r.calls) {
       std::string out;
+      auto c0 = SteadyClock::now();
+      WebCall wc;
+      wc.tool = c.name;
       if (c.name == "songs" || c.name == "sql") {
         // Lo que se le muestra al visitante: la nota del modelo; si no puso, los filtros de songs.
         std::string note = trim(c.args["note"].str());
         if (note.empty() && c.name == "songs") note = filters_note(c.args);
         if (step && !note.empty()) step(note);
+        wc.note = note;
+        if (c.name == "sql") {
+          wc.input = c.args["query"].str();
+        } else {
+          Json f = Json::object();
+          for (const auto& kv : c.args.items())
+            if (kv.first != "note") f.set(kv.first, kv.second);
+          wc.input = f.dump();
+        }
+      } else if (c.name == "playlist") {
+        wc.note = trim(c.args["title"].str());
+        wc.input = c.args["videos"].dump();
       }
       if (c.name == "songs") {
         out = run_songs(db_path, c.args, &shown);
@@ -509,6 +540,11 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
       } else {
         out = "Unknown tool: use songs, sql or playlist.";
       }
+      wc.ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::now() - c0).count();
+      if (c.name == "songs" || c.name == "sql") wc.rows = rows_in(out);
+      else if (c.name == "playlist") wc.rows = (int)a.tracks.size();
+      wc.result = cut_utf8(out, 3000);
+      a.calls.push_back(std::move(wc));
       msgs.push_back(LlmMsg::tool_result(c, out));
     }
   }

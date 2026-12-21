@@ -16,6 +16,15 @@ struct WebTrack {
   int year = 0, duration = 0;
 };
 
+// Un paso del bicho: qué herramienta usó, con qué, y qué le volvió (para el panel).
+struct WebCall {
+  std::string tool;    // songs, sql o playlist
+  std::string note;    // lo que se le mostró al visitante
+  std::string input;   // la consulta, o los filtros de songs en JSON
+  std::string result;  // lo que le volvió (cortado)
+  int rows = -1, ms = 0;
+};
+
 struct WebAnswer {
   bool ok = false;
   std::string text;    // lo que contesta el bicho (en el idioma del pedido)
@@ -24,6 +33,7 @@ struct WebAnswer {
   std::string error;
   int ms = 0, rounds = 0, tokens_in = 0, tokens_out = 0;
   std::string trace;   // las herramientas que usó y qué le devolvieron (para el log)
+  std::vector<WebCall> calls;
 };
 
 // `step`: lo que va haciendo, para mostrarle al visitante mientras espera (lo escribe el modelo, en su idioma; si no

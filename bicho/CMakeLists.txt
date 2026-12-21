@@ -250,5 +250,5 @@ target_link_libraries(bicho-cli PRIVATE bicho_demo bicho_core bicho_scan bicho_p
 # bicho-web: el server de la web (pedido → lista de YouTube). Solo Linux (va en el VPS), y aparte.
 if(NOT WIN32)
   add_executable(bicho-web EXCLUDE_FROM_ALL src/web/main_web.cpp src/web/webdb.cpp src/web/agent.cpp)
-  target_link_libraries(bicho-web PRIVATE bicho_core bicho_scan bicho_llm pthread)
+  target_link_libraries(bicho-web PRIVATE bicho_core bicho_scan bicho_llm mbedcrypto pthread)
 endif()

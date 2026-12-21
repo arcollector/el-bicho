@@ -488,6 +488,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           else if (j.error === 'limit') setState('limit');
           else if (j.error === 'busy' || j.error === 'budget')
             showEmpty('hourglass_top', 'BiCHO is swamped right now.', 'Too many people digging at once. Give it a minute and try again.', 'Try again');
+          else if (j.error === 'offline')
+            showEmpty('bedtime', 'BiCHO is resting.', 'Some maintenance going on. Come back in a while.', 'Try again');
           else if (j.error === 'no playlist')
             showEmpty('search_off', 'Nothing in the crates for that one.', "BiCHO couldn't match enough tracks with YouTube uploads. Try a broader genre, decade, or mood.", 'Try again');
           else

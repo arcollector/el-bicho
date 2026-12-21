@@ -80,6 +80,8 @@ case "$TARGET" in
   linux)  run "$LINUX" ;;
   # El server de la web (bicho/src/web): out/linux/bicho-web. Va en el VPS, no en los paquetes.
   web)    run "cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build out/linux --target bicho-web" ;;
+  # El panel (web/admin, Svelte): web/public/admin/. Node solo para compilar, en su contenedor.
+  admin)  docker run --rm -v "$(pwd)/web":/web -w /web/admin node:22-alpine sh -c "npm install --no-audit --no-fund --loglevel=error && npm run build" ;;
   linux64) linux_old x86_64 64 ;;
   linux32) linux_old i686 32 ;;
   dist-linux) linux_old x86_64 64 && linux_old i686 32 ;;

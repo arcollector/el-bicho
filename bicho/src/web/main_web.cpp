@@ -3,7 +3,8 @@
 //   bicho-web ask   [--db web.db] [--ini bicho.ini] [--model proveedor:modelo] "pedido"
 //   bicho-web eval  [--db web.db] [--ini bicho.ini] [--model ...] [--jobs 4] [--out eval-out.txt] web/eval.txt
 //   bicho-web serve [--db web.db] [--ini bicho.ini] [--model ...] [--port 8080] [--host 127.0.0.1]
-//                   [--public carpeta] [--log web-log.db] [--per-ip 20] [--max-tokens-day 5000000] [--busy 8]
+//                   [--public carpeta] [--log web-log.db] [--per-ip 20] [--cap-usd 5] [--busy 8]
+//                   [--admin-pass x] [--tests eval.txt]   (sin contraseña, el panel /admin no anda)
 // Las claves del LLM: las de bicho.ini (--ini) o las variables DEEPSEEK_KEY, OPENROUTER_KEY, OPENAI_KEY, NVIDIA_KEY.
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -13,14 +14,19 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <mbedtls/sha256.h>
+
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -38,9 +44,9 @@ namespace {
 
 struct Opts {
   std::string db = "web.db", ini, model = "deepseek:deepseek-chat", host = "127.0.0.1", pub = "public",
-              log = "web-log.db", out = "eval-out.txt";
+              log = "web-log.db", out = "eval-out.txt", admin_pass, tests;
   int port = 8080, per_ip = 20, busy = 8, jobs = 4;
-  long long max_tokens_day = 5000000;
+  double cap_usd = 5;
   std::vector<std::string> rest;
 };
 
@@ -60,15 +66,17 @@ Opts parse(int argc, char** argv, int from) {
     else if (a == "--busy") o.busy = std::atoi(val().c_str());
     else if (a == "--jobs") o.jobs = std::atoi(val().c_str());
     else if (a == "--out") o.out = val();
-    else if (a == "--max-tokens-day") o.max_tokens_day = std::atoll(val().c_str());
+    else if (a == "--cap-usd") o.cap_usd = std::atof(val().c_str());
+    else if (a == "--admin-pass") o.admin_pass = val();
+    else if (a == "--tests") o.tests = val();
     else o.rest.push_back(a);
   }
+  if (o.admin_pass.empty())
+    if (const char* v = std::getenv("BICHO_ADMIN_PASS"); v) o.admin_pass = v;
   return o;
 }
 
-LlmConfig make_llm(const Opts& o) {
-  Config cfg;
-  if (!o.ini.empty()) cfg.load(o.ini);
+void keys_from_env(Config& cfg) {
   auto env = [](const char* n, std::string& dst) {
     if (const char* v = std::getenv(n); v && *v) dst = v;
   };
@@ -76,6 +84,12 @@ LlmConfig make_llm(const Opts& o) {
   env("OPENROUTER_KEY", cfg.openrouter_key);
   env("OPENAI_KEY", cfg.openai_key);
   env("NVIDIA_KEY", cfg.nvidia_key);
+}
+
+LlmConfig make_llm(const Opts& o) {
+  Config cfg;
+  if (!o.ini.empty()) cfg.load(o.ini);
+  keys_from_env(cfg);
   LlmConfig c = llm_config(cfg, o.model);
   c.timeout_ms = 60000;
   return c;
@@ -240,52 +254,225 @@ int cmd_eval(const Opts& o) {
 
 // --- El server ------------------------------------------------------------------------------------
 
+// Una consulta al log, con lo justo.
+struct Stmt {
+  sqlite3_stmt* st = nullptr;
+  Stmt(sqlite3* db, const std::string& sql) {
+    if (db) sqlite3_prepare_v2(db, sql.c_str(), -1, &st, nullptr);
+  }
+  ~Stmt() { sqlite3_finalize(st); }
+  Stmt& bind(int i, const std::string& s) {
+    sqlite3_bind_text(st, i, s.c_str(), (int)s.size(), SQLITE_TRANSIENT);
+    return *this;
+  }
+  Stmt& bind(int i, long long v) {
+    sqlite3_bind_int64(st, i, (sqlite3_int64)v);
+    return *this;
+  }
+  Stmt& bind(int i, int v) { return bind(i, (long long)v); }
+  Stmt& bind(int i, double v) {
+    sqlite3_bind_double(st, i, v);
+    return *this;
+  }
+  bool row() { return st && sqlite3_step(st) == SQLITE_ROW; }
+  void run() {
+    if (st) sqlite3_step(st);
+  }
+  long long i(int c) { return sqlite3_column_int64(st, c); }
+  double d(int c) { return sqlite3_column_double(st, c); }
+  std::string s(int c) {
+    const unsigned char* v = sqlite3_column_text(st, c);
+    return v ? std::string((const char*)v, (size_t)sqlite3_column_bytes(st, c)) : "";
+  }
+};
+
+// Lo que se cambia desde el panel (se guarda en el log y vale al toque).
+struct Settings {
+  std::string model;
+  int per_ip = 20;
+  double cap_usd = 5;                     // lo que se puede gastar por día (UTC)
+  bool online = true;                     // apagado: la página dice que vuelve en un rato
+  double price_in = 0.28, price_out = 0.42;  // USD por millón de tokens
+};
+
+struct Request {
+  std::string method, path, body, ip, cookie;
+  std::map<std::string, std::string> query;
+  bool stream = false, https = false;
+};
+
+std::string url_decode(const std::string& s) {
+  std::string out;
+  for (size_t i = 0; i < s.size(); ++i) {
+    if (s[i] == '+') out += ' ';
+    else if (s[i] == '%' && i + 2 < s.size() && std::isxdigit((unsigned char)s[i + 1]) &&
+             std::isxdigit((unsigned char)s[i + 2])) {
+      out += (char)std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16);
+      i += 2;
+    } else out += s[i];
+  }
+  return out;
+}
+
+std::string hex(const unsigned char* p, size_t n) {
+  static const char* d = "0123456789abcdef";
+  std::string s;
+  for (size_t i = 0; i < n; ++i) {
+    s += d[p[i] >> 4];
+    s += d[p[i] & 15];
+  }
+  return s;
+}
+
+std::string random_hex(size_t bytes) {
+  std::vector<unsigned char> b(bytes);
+  FILE* f = std::fopen("/dev/urandom", "rb");
+  if (f) {
+    size_t got = std::fread(b.data(), 1, bytes, f);
+    (void)got;
+    std::fclose(f);
+  }
+  return hex(b.data(), bytes);
+}
+
+std::string sha256_hex(const std::string& s, size_t bytes = 32) {
+  unsigned char out[32];
+  mbedtls_sha256((const unsigned char*)s.data(), s.size(), out, 0);
+  return hex(out, std::min<size_t>(bytes, 32));
+}
+
+// Los modelos que se ofrecen en el panel (se puede escribir otro).
+const char* kModels[] = {"deepseek:deepseek-chat", "deepseek:deepseek-reasoner", "openrouter:deepseek/deepseek-chat",
+                         "openrouter:openai/gpt-5.4-nano"};
+
 struct Server {
   Opts o;
+  Config cfg;
   LlmConfig llm;
-  std::mutex mu;
+  Settings set;
+  std::string secret;                 // para el hash del visitante (cambia el hash todos los días)
+  std::mutex mu;                      // todo lo de abajo y el log
   std::map<std::string, int> per_ip;  // pedidos de hoy por IP (se borra al cambiar el día; no se guarda)
-  long long tokens_today = 0;
+  std::map<std::string, time_t> sessions;  // las sesiones del panel: token → vence
   int today = 0;
   std::atomic<int> running{0};
   sqlite3* log = nullptr;
+  time_t started = std::time(nullptr);
+  // La prueba fija corriendo desde el panel.
+  bool testing = false;
+  int test_done = 0, test_total = 0;
 
   static int day() { return (int)(std::time(nullptr) / 86400); }
 
+  void exec(const char* sql) { sqlite3_exec(log, sql, nullptr, nullptr, nullptr); }
+
+  std::string get_setting(const std::string& k, const std::string& def) {
+    Stmt q(log, "SELECT v FROM settings WHERE k = ?1");
+    q.bind(1, k);
+    return q.row() ? q.s(0) : def;
+  }
+
+  void put_setting(const std::string& k, const std::string& v) {
+    Stmt(log, "INSERT OR REPLACE INTO settings(k, v) VALUES(?1, ?2)").bind(1, k).bind(2, v).run();
+  }
+
   void open_log() {
-    if (sqlite3_open(o.log.c_str(), &log) != SQLITE_OK) {
+    if (sqlite3_open_v2(o.log.c_str(), &log, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX,
+                        nullptr) != SQLITE_OK) {
       std::fprintf(stderr, "can't open the log %s\n", o.log.c_str());
       sqlite3_close(log);
       log = nullptr;
       return;
     }
-    // Lo que se pidió y lo que salió, sin nada de quién lo pidió.
-    sqlite3_exec(log,
-                 "CREATE TABLE IF NOT EXISTS asks(at INTEGER, q TEXT, ok INTEGER, n INTEGER, title TEXT, text TEXT, "
-                 "ms INTEGER, rounds INTEGER, tokens_in INTEGER, tokens_out INTEGER, error TEXT, trace TEXT)",
-                 nullptr, nullptr, nullptr);
+    exec("PRAGMA journal_mode=WAL");
+    // Lo que se pidió y lo que salió. Del visitante, solo un hash que cambia cada día (para contar visitantes).
+    exec("CREATE TABLE IF NOT EXISTS asks(at INTEGER, q TEXT, ok INTEGER, n INTEGER, title TEXT, text TEXT, "
+         "ms INTEGER, rounds INTEGER, tokens_in INTEGER, tokens_out INTEGER, error TEXT, trace TEXT)");
+    for (const char* c : {"model TEXT", "cost REAL DEFAULT 0", "visitor TEXT", "rating INTEGER DEFAULT 0",
+                          "rated_at INTEGER", "tracks TEXT", "calls TEXT"})
+      exec(("ALTER TABLE asks ADD COLUMN " + std::string(c)).c_str());  // falla si ya está: da igual
+    exec("CREATE INDEX IF NOT EXISTS asks_at ON asks(at)");
+    exec("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)");
+    exec("CREATE TABLE IF NOT EXISTS tests(q TEXT PRIMARY KEY, added INTEGER, from_ask INTEGER)");
+    exec("CREATE TABLE IF NOT EXISTS test_runs(id INTEGER PRIMARY KEY, at INTEGER, model TEXT, total INTEGER, "
+         "ok INTEGER, median_ms INTEGER, tokens INTEGER, cost REAL, done INTEGER DEFAULT 0)");
+    exec("CREATE TABLE IF NOT EXISTS test_results(run INTEGER, q TEXT, ok INTEGER, n INTEGER, artists INTEGER, "
+         "ms INTEGER, cost REAL, error TEXT, title TEXT)");
+
+    // La prueba fija arranca con el archivo de --tests (la primera vez).
+    Stmt cnt(log, "SELECT count(*) FROM tests");
+    if (cnt.row() && cnt.i(0) == 0 && !o.tests.empty()) {
+      std::string text;
+      if (read_file(o.tests, text))
+        for (const std::string& l : split(text, '\n')) {
+          std::string q = trim(l);
+          if (!q.empty() && q[0] != '#')
+            Stmt(log, "INSERT OR IGNORE INTO tests VALUES(?1, ?2, 0)").bind(1, q).bind(2, (long long)std::time(nullptr)).run();
+        }
+    }
+
+    secret = get_setting("secret", "");
+    if (secret.empty()) put_setting("secret", secret = random_hex(16));
+    set.model = get_setting("model", o.model);
+    set.per_ip = std::atoi(get_setting("per_ip", std::to_string(o.per_ip)).c_str());
+    set.cap_usd = std::atof(get_setting("cap_usd", std::to_string(o.cap_usd)).c_str());
+    set.online = get_setting("online", "1") == "1";
+    set.price_in = std::atof(get_setting("price_in", "0.28").c_str());
+    set.price_out = std::atof(get_setting("price_out", "0.42").c_str());
+    // Los pedidos de antes del panel no tenían costo: con los precios de ahora.
+    Stmt(log, "UPDATE asks SET cost = (tokens_in * ?1 + tokens_out * ?2) / 1e6 WHERE model IS NULL AND coalesce(cost, 0) = 0")
+        .bind(1, set.price_in).bind(2, set.price_out).run();
   }
 
-  void write_log(const std::string& q, const WebAnswer& a) {
+  double cost_of(int tin, int tout) const { return (tin * set.price_in + tout * set.price_out) / 1e6; }
+
+  double spent_since(long long from) {
+    Stmt q(log, "SELECT coalesce(sum(cost), 0) FROM asks WHERE at >= ?1");
+    q.bind(1, from);
+    return q.row() ? q.d(0) : 0;
+  }
+
+  static Json tracks_json(const std::vector<WebTrack>& tracks) {
+    Json ts = Json::array();
+    for (const WebTrack& t : tracks) {
+      Json x = Json::object();
+      x.set("yt", t.yt);
+      x.set("artist", t.artist);
+      x.set("title", t.title);
+      x.set("album", t.album);
+      x.set("year", t.year);
+      x.set("duration", t.duration);
+      ts.push(x);
+    }
+    return ts;
+  }
+
+  static Json calls_json(const std::vector<WebCall>& calls) {
+    Json cs = Json::array();
+    for (const WebCall& c : calls) {
+      Json x = Json::object();
+      x.set("tool", c.tool);
+      x.set("note", c.note);
+      x.set("input", c.input);
+      x.set("result", c.result);
+      x.set("rows", c.rows);
+      x.set("ms", c.ms);
+      cs.push(x);
+    }
+    return cs;
+  }
+
+  void write_log(const std::string& q, const WebAnswer& a, const std::string& visitor) {
     std::lock_guard<std::mutex> l(mu);
     if (!log) return;
-    sqlite3_stmt* st = nullptr;
-    sqlite3_prepare_v2(log, "INSERT INTO asks VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)", -1, &st, nullptr);
-    if (!st) return;
-    sqlite3_bind_int64(st, 1, (sqlite3_int64)std::time(nullptr));
-    sqlite3_bind_text(st, 2, q.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(st, 3, a.ok ? 1 : 0);
-    sqlite3_bind_int(st, 4, (int)a.tracks.size());
-    sqlite3_bind_text(st, 5, a.title.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(st, 6, a.text.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(st, 7, a.ms);
-    sqlite3_bind_int(st, 8, a.rounds);
-    sqlite3_bind_int(st, 9, a.tokens_in);
-    sqlite3_bind_int(st, 10, a.tokens_out);
-    sqlite3_bind_text(st, 11, a.error.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(st, 12, a.trace.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_step(st);
-    sqlite3_finalize(st);
+    Stmt st(log,
+            "INSERT INTO asks(at, q, ok, n, title, text, ms, rounds, tokens_in, tokens_out, error, trace, model, cost, "
+            "visitor, tracks, calls) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)");
+    st.bind(1, (long long)std::time(nullptr)).bind(2, q).bind(3, a.ok ? 1 : 0).bind(4, (int)a.tracks.size());
+    st.bind(5, a.title).bind(6, a.text).bind(7, a.ms).bind(8, a.rounds).bind(9, a.tokens_in).bind(10, a.tokens_out);
+    st.bind(11, a.error).bind(12, a.trace).bind(13, set.model).bind(14, cost_of(a.tokens_in, a.tokens_out));
+    st.bind(15, visitor).bind(16, tracks_json(a.tracks).dump()).bind(17, calls_json(a.calls).dump());
+    st.run();
   }
 
   static void send_all(int fd, const std::string& s) {
@@ -297,15 +484,18 @@ struct Server {
     }
   }
 
-  static void reply(int fd, int code, const std::string& type, const std::string& body) {
-    const char* msg = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 404 ? "Not Found" : code == 429
+  static void reply(int fd, int code, const std::string& type, const std::string& body, const std::string& extra = "") {
+    const char* msg = code == 200 ? "OK" : code == 301 ? "Moved Permanently" : code == 400 ? "Bad Request" : code == 401
+                      ? "Unauthorized" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 429
                       ? "Too Many Requests" : code == 503 ? "Service Unavailable" : "Error";
     send_all(fd, "HTTP/1.1 " + std::to_string(code) + " " + msg + "\r\nContent-Type: " + type +
                      "\r\nContent-Length: " + std::to_string(body.size()) +
-                     "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + body);
+                     "\r\nCache-Control: no-store\r\nConnection: close\r\n" + extra + "\r\n" + body);
   }
 
-  static void reply_json(int fd, int code, const Json& j) { reply(fd, code, "application/json; charset=utf-8", j.dump()); }
+  static void reply_json(int fd, int code, const Json& j, const std::string& extra = "") {
+    reply(fd, code, "application/json; charset=utf-8", j.dump(), extra);
+  }
 
   static Json error_json(const std::string& e) {
     Json j = Json::object();
@@ -314,9 +504,16 @@ struct Server {
     return j;
   }
 
+  static Json ok_json() {
+    Json j = Json::object();
+    j.set("ok", true);
+    return j;
+  }
+
   void serve_file(int fd, const std::string& path) {
     std::string p = path.substr(0, path.find('?'));
-    if (p == "/") p = "/index.html";
+    if (p == "/admin") return reply(fd, 301, "text/plain", "", "Location: /admin/\r\n");
+    if (!p.empty() && p.back() == '/') p += "index.html";
     if (p.find("..") != std::string::npos) return reply(fd, 404, "text/plain", "not found");
     std::string data;
     if (!read_file(o.pub + p, data, 8u << 20)) return reply(fd, 404, "text/plain", "not found");
@@ -324,37 +521,40 @@ struct Server {
     std::string type = ends(".html") ? "text/html; charset=utf-8" : ends(".css") ? "text/css" : ends(".js")
                        ? "text/javascript" : ends(".png") ? "image/png" : ends(".svg") ? "image/svg+xml" : ends(".ico")
                        ? "image/x-icon" : ends(".webp") ? "image/webp" : ends(".json") ? "application/json"
-                       : "application/octet-stream";
+                       : ends(".woff2") ? "font/woff2" : "application/octet-stream";
     reply(fd, 200, type, data);
   }
 
   // Un evento de text/event-stream: "data: {...}\n\n".
   static void send_event(int fd, const Json& j) { send_all(fd, "data: " + j.dump() + "\n\n"); }
 
-  void ask(int fd, const std::string& ip, const std::string& body, bool stream) {
+  void ask(int fd, const Request& r) {
     Json in;
-    if (!Json::parse(body, in) || !in["q"].is_string()) return reply_json(fd, 400, error_json("bad request"));
+    if (!Json::parse(r.body, in) || !in["q"].is_string()) return reply_json(fd, 400, error_json("bad request"));
     std::string q = in["q"].str();
     if (trim(q).empty() || q.size() > 500) return reply_json(fd, 400, error_json("bad request"));
+    LlmConfig c;
+    std::string visitor;
     {
       std::lock_guard<std::mutex> l(mu);
+      if (!set.online) return reply_json(fd, 503, error_json("offline"));
       if (today != day()) {
         today = day();
         per_ip.clear();
-        tokens_today = 0;
       }
-      if (tokens_today >= o.max_tokens_day) return reply_json(fd, 429, error_json("budget"));
-      if (++per_ip[ip] > o.per_ip) return reply_json(fd, 429, error_json("limit"));
+      if (spent_since((long long)today * 86400) >= set.cap_usd) return reply_json(fd, 429, error_json("budget"));
+      if (++per_ip[r.ip] > set.per_ip) return reply_json(fd, 429, error_json("limit"));
+      c = llm;  // cada pedido con su copia
+      visitor = sha256_hex(secret + "|" + std::to_string(today) + "|" + r.ip, 8);
     }
     if (running.fetch_add(1) >= o.busy) {
       running.fetch_sub(1);
       return reply_json(fd, 503, error_json("busy"));
     }
-    LlmConfig c = llm;  // cada pedido con su copia
     // Con stream, lo que va haciendo le llega a la página en el momento ({"step": "…"}), y al final la respuesta.
     // Sin Content-Length: la respuesta termina cuando se cierra la conexión.
     WebStep step;
-    if (stream) {
+    if (r.stream) {
       send_all(fd, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-store\r\n"
                    "X-Accel-Buffering: no\r\nConnection: close\r\n\r\n");
       step = [fd](const std::string& note) {
@@ -365,13 +565,441 @@ struct Server {
     }
     WebAnswer a = web_ask(c, o.db, q, nullptr, step);
     running.fetch_sub(1);
+    write_log(q, a, visitor);
+    if (r.stream) send_event(fd, answer_json(a));
+    else reply_json(fd, a.ok ? 200 : 500, answer_json(a));
+  }
+
+  // --- El panel (/admin) ---
+
+  bool authed(const Request& r) {
+    std::string tok;
+    for (const std::string& part : split(r.cookie, ';')) {
+      std::string p = trim(part);
+      if (starts_with(p, "bicho_admin=")) tok = p.substr(12);
+    }
+    if (tok.empty()) return false;
+    std::lock_guard<std::mutex> l(mu);
+    auto it = sessions.find(tok);
+    if (it == sessions.end()) return false;
+    if (it->second < std::time(nullptr)) {
+      sessions.erase(it);
+      return false;
+    }
+    return true;
+  }
+
+  std::string cookie(const Request& r, const std::string& value, int max_age) {
+    return "Set-Cookie: bicho_admin=" + value + "; Path=/api/admin; Max-Age=" + std::to_string(max_age) +
+           "; HttpOnly; SameSite=Strict" + (r.https ? "; Secure" : "") + "\r\n";
+  }
+
+  void login(int fd, const Request& r) {
+    Json in;
+    Json::parse(r.body, in);
+    std::string pass = in["password"].str();
+    // Comparación de largo fijo: los dos con hash.
+    if (pass.empty() || sha256_hex(pass) != sha256_hex(o.admin_pass)) {
+      std::this_thread::sleep_for(std::chrono::seconds(1));  // de a uno por segundo, para el que prueba
+      return reply_json(fd, 401, error_json("wrong password"));
+    }
+    std::string tok = random_hex(24);
     {
       std::lock_guard<std::mutex> l(mu);
-      tokens_today += a.tokens_in + a.tokens_out;
+      sessions[tok] = std::time(nullptr) + 30 * 86400;
     }
-    write_log(q, a);
-    if (stream) send_event(fd, answer_json(a));
-    else reply_json(fd, a.ok ? 200 : 500, answer_json(a));
+    reply_json(fd, 200, ok_json(), cookie(r, tok, 30 * 86400));
+  }
+
+  Json settings_json() {
+    Json s = Json::object();
+    s.set("model", set.model);
+    s.set("per_ip", set.per_ip);
+    s.set("cap_usd", set.cap_usd);
+    s.set("online", set.online);
+    s.set("price_in", set.price_in);
+    s.set("price_out", set.price_out);
+    return s;
+  }
+
+  Json overview() {
+    std::lock_guard<std::mutex> l(mu);
+    long long now = std::time(nullptr), d0 = (now / 86400) * 86400;
+    Json j = Json::object();
+    Json t = Json::object();
+    {
+      Stmt q(log, "SELECT count(*), coalesce(sum(ok), 0), coalesce(sum(cost), 0), count(DISTINCT visitor), "
+                  "coalesce(max(ms), 0), coalesce(sum(tokens_in), 0), coalesce(sum(tokens_out), 0) "
+                  "FROM asks WHERE at >= ?1");
+      q.bind(1, d0);
+      if (q.row()) {
+        t.set("requests", (double)q.i(0));
+        t.set("ok", (double)q.i(1));
+        t.set("cost", q.d(2));
+        t.set("visitors", (double)q.i(3));
+        t.set("slowest_ms", (double)q.i(4));
+        t.set("tokens_in", (double)q.i(5));
+        t.set("tokens_out", (double)q.i(6));
+      }
+    }
+    {
+      std::vector<long long> ms;
+      Stmt q(log, "SELECT ms FROM asks WHERE at >= ?1 AND ok = 1 ORDER BY ms");
+      q.bind(1, d0);
+      while (q.row()) ms.push_back(q.i(0));
+      t.set("median_ms", ms.empty() ? 0.0 : (double)ms[ms.size() / 2]);
+    }
+    j.set("today", t);
+    // Los últimos 30 días, con los que no tuvieron nada.
+    std::map<long long, std::pair<long long, double>> by;
+    std::map<long long, long long> failed;
+    {
+      Stmt q(log, "SELECT at / 86400, count(*), sum(ok = 0), coalesce(sum(cost), 0) FROM asks WHERE at >= ?1 GROUP BY 1");
+      q.bind(1, d0 - 29 * 86400);
+      while (q.row()) {
+        by[q.i(0)] = {q.i(1), q.d(3)};
+        failed[q.i(0)] = q.i(2);
+      }
+    }
+    Json days = Json::array();
+    for (long long d = d0 / 86400 - 29; d <= d0 / 86400; ++d) {
+      Json x = Json::object();
+      x.set("day", (double)d * 86400);
+      x.set("requests", (double)by[d].first);
+      x.set("failed", (double)failed[d]);
+      x.set("cost", by[d].second);
+      days.push(x);
+    }
+    j.set("days", days);
+    {
+      Stmt q(log, "SELECT avg(cost) FROM asks WHERE at >= ?1 AND model = ?2");
+      q.bind(1, d0 - 29 * 86400).bind(2, set.model);
+      j.set("avg_cost", q.row() ? q.d(0) : 0.0);
+    }
+    j.set("settings", settings_json());
+    Json h = Json::object();
+    h.set("up_s", (double)(now - started));
+    h.set("running", running.load());
+    h.set("busy", o.busy);
+    FileInfo fi = file_info(o.db);
+    h.set("db_bytes", (double)fi.size);
+    h.set("db_built", (double)fi.mtime);
+    j.set("health", h);
+    return j;
+  }
+
+  Json ask_row(Stmt& q, bool full) {
+    // Columnas: rowid, at, q, ok, n, ms, cost, rating, error, model [, title, text, rounds, tokens_in, tokens_out,
+    // tracks, calls, trace]
+    Json x = Json::object();
+    x.set("id", (double)q.i(0));
+    x.set("at", (double)q.i(1));
+    x.set("q", q.s(2));
+    x.set("ok", q.i(3) != 0);
+    x.set("n", (int)q.i(4));
+    x.set("ms", (int)q.i(5));
+    x.set("cost", q.d(6));
+    x.set("rating", (int)q.i(7));
+    x.set("error", q.s(8));
+    x.set("model", q.s(9));
+    if (full) {
+      x.set("title", q.s(10));
+      x.set("text", q.s(11));
+      x.set("rounds", (int)q.i(12));
+      x.set("tokens_in", (int)q.i(13));
+      x.set("tokens_out", (int)q.i(14));
+      Json tr, cs;
+      Json::parse(q.s(15).empty() ? "[]" : q.s(15), tr);
+      Json::parse(q.s(16).empty() ? "[]" : q.s(16), cs);
+      x.set("tracks", tr);
+      x.set("calls", cs);
+      x.set("trace", q.s(17));
+    }
+    return x;
+  }
+
+  static constexpr const char* kRowCols = "rowid, at, q, ok, n, ms, coalesce(cost, 0), coalesce(rating, 0), error, model";
+
+  Json requests(const Request& r) {
+    std::string f = r.query.count("filter") ? r.query.at("filter") : "all";
+    std::string text = r.query.count("q") ? r.query.at("q") : "";
+    long long before = r.query.count("before") ? std::atoll(r.query.at("before").c_str()) : 0;
+    std::string w = "1";
+    if (f == "ok") w += " AND ok = 1";
+    else if (f == "failed") w += " AND ok = 0";
+    else if (f == "good") w += " AND rating = 1";
+    else if (f == "bad") w += " AND rating = -1";
+    else if (f == "unrated") w += " AND coalesce(rating, 0) = 0";
+    if (!text.empty()) w += " AND (instr(lower(q), lower(?1)) > 0 OR instr(lower(title), lower(?1)) > 0)";
+    if (before) w += " AND rowid < ?2";
+    std::lock_guard<std::mutex> l(mu);
+    Stmt q(log, std::string("SELECT ") + kRowCols + " FROM asks WHERE " + w + " ORDER BY rowid DESC LIMIT 51");
+    if (!text.empty()) q.bind(1, text);
+    if (before) q.bind(2, before);
+    Json rows = Json::array();
+    bool more = false;
+    while (q.row()) {
+      if (rows.size() == 50) {
+        more = true;
+        break;
+      }
+      rows.push(ask_row(q, false));
+    }
+    Json j = Json::object();
+    j.set("rows", rows);
+    j.set("more", more);
+    Json counts = Json::object();
+    Stmt c(log, "SELECT count(*), coalesce(sum(ok = 0), 0), coalesce(sum(rating = 1), 0), coalesce(sum(rating = -1), 0) FROM asks");
+    if (c.row()) {
+      counts.set("all", (double)c.i(0));
+      counts.set("failed", (double)c.i(1));
+      counts.set("good", (double)c.i(2));
+      counts.set("bad", (double)c.i(3));
+    }
+    j.set("counts", counts);
+    return j;
+  }
+
+  bool request_detail(long long id, Json& out) {
+    std::lock_guard<std::mutex> l(mu);
+    Stmt q(log, std::string("SELECT ") + kRowCols +
+                    ", title, text, rounds, tokens_in, tokens_out, tracks, calls, trace FROM asks WHERE rowid = ?1");
+    q.bind(1, id);
+    if (!q.row()) return false;
+    out = ask_row(q, true);
+    Stmt t(log, "SELECT 1 FROM tests WHERE from_ask = ?1");
+    t.bind(1, id);
+    out.set("in_tests", t.row());
+    return true;
+  }
+
+  // 👍 / 👎 / nada. El 👎 manda el pedido a la prueba fija; al sacarlo, sale.
+  Json rate(const Json& in) {
+    long long id = (long long)in["id"].num();
+    int rating = std::max(-1, std::min(1, in["rating"].integer()));
+    std::lock_guard<std::mutex> l(mu);
+    Stmt(log, "UPDATE asks SET rating = ?1, rated_at = ?2 WHERE rowid = ?3")
+        .bind(1, rating).bind(2, (long long)std::time(nullptr)).bind(3, id).run();
+    if (rating == -1) {
+      Stmt q(log, "SELECT q FROM asks WHERE rowid = ?1");
+      q.bind(1, id);
+      if (q.row())
+        Stmt(log, "INSERT OR IGNORE INTO tests VALUES(?1, ?2, ?3)").bind(1, q.s(0)).bind(2, (long long)std::time(nullptr)).bind(3, id).run();
+    } else {
+      Stmt(log, "DELETE FROM tests WHERE from_ask = ?1").bind(1, id).run();
+    }
+    Json j = ok_json();
+    j.set("rating", rating);
+    j.set("in_tests", rating == -1);
+    return j;
+  }
+
+  Json run_json(Stmt& q) {
+    // id, at, model, total, ok, median_ms, tokens, cost, done
+    Json x = Json::object();
+    x.set("id", (double)q.i(0));
+    x.set("at", (double)q.i(1));
+    x.set("model", q.s(2));
+    x.set("total", (int)q.i(3));
+    x.set("ok", (int)q.i(4));
+    x.set("median_ms", (int)q.i(5));
+    x.set("tokens", (double)q.i(6));
+    x.set("cost", q.d(7));
+    x.set("done", q.i(8) != 0);
+    return x;
+  }
+
+  Json settings_page() {
+    std::lock_guard<std::mutex> l(mu);
+    Json j = Json::object();
+    j.set("settings", settings_json());
+    j.set("spent_today", spent_since((long long)day() * 86400));
+    Json models = Json::array();
+    for (const char* m : kModels) models.push(m);
+    j.set("models", models);
+    // Las dos últimas corridas, y cómo le fue a cada pedido en cada una.
+    Json runs = Json::array();
+    std::vector<long long> ids;
+    {
+      Stmt q(log, "SELECT id, at, model, total, ok, median_ms, tokens, cost, done FROM test_runs ORDER BY id DESC LIMIT 2");
+      while (q.row()) {
+        ids.push_back(q.i(0));
+        runs.push(run_json(q));
+      }
+    }
+    j.set("runs", runs);
+    Json tests = Json::array();
+    Stmt q(log, "SELECT q, added, from_ask FROM tests ORDER BY added, rowid");
+    while (q.row()) {
+      Json x = Json::object();
+      x.set("q", q.s(0));
+      x.set("added", (double)q.i(1));
+      x.set("from_ask", (double)q.i(2));
+      for (size_t k = 0; k < ids.size(); ++k) {
+        Stmt r(log, "SELECT ok, n, ms, error, title, artists FROM test_results WHERE run = ?1 AND q = ?2");
+        r.bind(1, ids[k]).bind(2, q.s(0));
+        if (!r.row()) continue;
+        Json y = Json::object();
+        y.set("ok", r.i(0) != 0);
+        y.set("n", (int)r.i(1));
+        y.set("ms", (int)r.i(2));
+        y.set("error", r.s(3));
+        y.set("title", r.s(4));
+        y.set("artists", (int)r.i(5));
+        x.set(k == 0 ? "last" : "prev", y);
+      }
+      tests.push(x);
+    }
+    j.set("tests", tests);
+    Json t = Json::object();
+    t.set("running", testing);
+    t.set("done", test_done);
+    t.set("total", test_total);
+    j.set("testing", t);
+    return j;
+  }
+
+  Json save_settings(const Json& in, int* code) {
+    Settings s;
+    LlmConfig c;
+    {
+      std::lock_guard<std::mutex> l(mu);
+      s = set;
+    }
+    if (in.has("model")) s.model = trim(in["model"].str());
+    if (in.has("per_ip")) s.per_ip = std::max(0, in["per_ip"].integer());
+    if (in.has("cap_usd")) s.cap_usd = std::max(0.0, in["cap_usd"].num());
+    if (in.has("online")) s.online = in["online"].boolean();
+    if (in.has("price_in")) s.price_in = std::max(0.0, in["price_in"].num());
+    if (in.has("price_out")) s.price_out = std::max(0.0, in["price_out"].num());
+    // Un proveedor que no existe hace que llm_config elija otro solo: tiene que ser el mismo que se pidió.
+    c = llm_config(cfg, s.model);
+    if (c.kind == LlmKind::None || !starts_with(s.model, std::string(llm_kind_id(c.kind)) + ":") ||
+        s.model.size() <= std::strlen(llm_kind_id(c.kind)) + 1) {
+      *code = 400;
+      return error_json("unknown model or no key");
+    }
+    c.timeout_ms = 60000;
+    std::lock_guard<std::mutex> l(mu);
+    set = s;
+    llm = c;
+    put_setting("model", s.model);
+    put_setting("per_ip", std::to_string(s.per_ip));
+    put_setting("cap_usd", std::to_string(s.cap_usd));
+    put_setting("online", s.online ? "1" : "0");
+    put_setting("price_in", std::to_string(s.price_in));
+    put_setting("price_out", std::to_string(s.price_out));
+    *code = 200;
+    Json j = ok_json();
+    j.set("settings", settings_json());
+    return j;
+  }
+
+  // La prueba fija, de a 4, en un hilo aparte. Cuesta plata: la cuenta va en la corrida.
+  bool start_tests() {
+    std::vector<std::string> qs;
+    LlmConfig c;
+    long long run_id;
+    std::string model;
+    {
+      std::lock_guard<std::mutex> l(mu);
+      if (testing) return false;
+      Stmt q(log, "SELECT q FROM tests ORDER BY added, rowid");
+      while (q.row()) qs.push_back(q.s(0));
+      if (qs.empty()) return false;
+      testing = true;
+      test_done = 0;
+      test_total = (int)qs.size();
+      c = llm;
+      model = set.model;
+      Stmt(log, "INSERT INTO test_runs(at, model, total, ok, median_ms, tokens, cost) VALUES(?1, ?2, ?3, 0, 0, 0, 0)")
+          .bind(1, (long long)std::time(nullptr)).bind(2, model).bind(3, (int)qs.size()).run();
+      run_id = sqlite3_last_insert_rowid(log);
+    }
+    std::thread([this, qs, c, run_id] {
+      std::atomic<size_t> next{0};
+      std::mutex rmu;
+      int ok = 0;
+      long long tokens = 0;
+      double cost = 0;
+      std::vector<int> times;
+      std::vector<std::thread> pool;
+      for (int j = 0; j < 4; ++j)
+        pool.emplace_back([&]() {
+          for (size_t i; (i = next.fetch_add(1)) < qs.size();) {
+            LlmConfig cc = c;
+            WebAnswer a = web_ask(cc, o.db, qs[i]);
+            std::set<std::string> artists;
+            for (const WebTrack& t : a.tracks) artists.insert(t.artist);
+            std::lock_guard<std::mutex> l(mu);
+            double ct = cost_of(a.tokens_in, a.tokens_out);
+            Stmt(log, "INSERT INTO test_results VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
+                .bind(1, run_id).bind(2, qs[i]).bind(3, a.ok ? 1 : 0).bind(4, (int)a.tracks.size())
+                .bind(5, (int)artists.size()).bind(6, a.ms).bind(7, ct).bind(8, a.error).bind(9, a.title).run();
+            ++test_done;
+            std::lock_guard<std::mutex> rl(rmu);
+            ok += a.ok;
+            tokens += a.tokens_in + a.tokens_out;
+            cost += ct;
+            times.push_back(a.ms);
+          }
+        });
+      for (std::thread& t : pool) t.join();
+      std::sort(times.begin(), times.end());
+      std::lock_guard<std::mutex> l(mu);
+      Stmt(log, "UPDATE test_runs SET ok = ?1, median_ms = ?2, tokens = ?3, cost = ?4, done = 1 WHERE id = ?5")
+          .bind(1, ok).bind(2, times.empty() ? 0 : times[times.size() / 2]).bind(3, tokens).bind(4, cost)
+          .bind(5, run_id).run();
+      testing = false;
+    }).detach();
+    return true;
+  }
+
+  void admin(int fd, const Request& r) {
+    if (o.admin_pass.empty()) return reply(fd, 404, "text/plain", "not found");
+    const std::string& p = r.path;
+    if (r.method == "POST" && p == "/api/admin/login") return login(fd, r);
+    if (!authed(r)) return reply_json(fd, 401, error_json("login"));
+    Json in = Json::object();
+    if (r.method == "POST" && !trim(r.body).empty() && !Json::parse(r.body, in)) return reply_json(fd, 400, error_json("bad request"));
+    if (r.method == "POST" && p == "/api/admin/logout") {
+      std::string tok;
+      for (const std::string& part : split(r.cookie, ';'))
+        if (starts_with(trim(part), "bicho_admin=")) tok = trim(part).substr(12);
+      {
+        std::lock_guard<std::mutex> l(mu);
+        sessions.erase(tok);
+      }
+      return reply_json(fd, 200, ok_json(), cookie(r, "", 0));
+    }
+    if (r.method == "GET" && p == "/api/admin/me") return reply_json(fd, 200, ok_json());
+    if (r.method == "GET" && p == "/api/admin/overview") return reply_json(fd, 200, overview());
+    if (r.method == "GET" && p == "/api/admin/requests") return reply_json(fd, 200, requests(r));
+    if (r.method == "GET" && p == "/api/admin/request") {
+      Json d;
+      long long id = r.query.count("id") ? std::atoll(r.query.at("id").c_str()) : 0;
+      return request_detail(id, d) ? reply_json(fd, 200, d) : reply_json(fd, 404, error_json("not found"));
+    }
+    if (r.method == "POST" && p == "/api/admin/rate") return reply_json(fd, 200, rate(in));
+    if (r.method == "GET" && p == "/api/admin/settings") return reply_json(fd, 200, settings_page());
+    if (r.method == "POST" && p == "/api/admin/settings") {
+      int code = 200;
+      Json j = save_settings(in, &code);
+      return reply_json(fd, code, j);
+    }
+    if (r.method == "POST" && p == "/api/admin/tests/run")
+      return start_tests() ? reply_json(fd, 200, ok_json()) : reply_json(fd, 409, error_json("running"));
+    if (r.method == "POST" && (p == "/api/admin/tests/add" || p == "/api/admin/tests/remove")) {
+      std::string q = trim(in["q"].str());
+      if (q.empty() || q.size() > 500) return reply_json(fd, 400, error_json("bad request"));
+      std::lock_guard<std::mutex> l(mu);
+      if (p == "/api/admin/tests/add")
+        Stmt(log, "INSERT OR IGNORE INTO tests VALUES(?1, ?2, 0)").bind(1, q).bind(2, (long long)std::time(nullptr)).run();
+      else
+        Stmt(log, "DELETE FROM tests WHERE q = ?1").bind(1, q).run();
+      return reply_json(fd, 200, ok_json());
+    }
+    reply_json(fd, 404, error_json("not found"));
   }
 
   void handle(int fd, std::string peer) {
@@ -390,13 +1018,20 @@ struct Server {
       ::close(fd);
       return;
     }
+    Request r;
     std::string head = req.substr(0, head_end);
     std::vector<std::string> lines = split(head, '\n');
     std::vector<std::string> first = split(trim(lines[0]), ' ');
-    std::string method = first.size() > 0 ? first[0] : "", path = first.size() > 1 ? first[1] : "/";
+    r.method = first.size() > 0 ? first[0] : "";
+    std::string target = first.size() > 1 ? first[1] : "/";
+    r.path = target.substr(0, target.find('?'));
+    if (target.find('?') != std::string::npos)
+      for (const std::string& kv : split(target.substr(target.find('?') + 1), '&')) {
+        size_t eq = kv.find('=');
+        if (eq != std::string::npos) r.query[url_decode(kv.substr(0, eq))] = url_decode(kv.substr(eq + 1));
+      }
     size_t length = 0;
     std::string fwd;
-    bool stream = false;
     for (size_t i = 1; i < lines.size(); ++i) {
       std::string l = trim(lines[i]);
       size_t colon = l.find(':');
@@ -404,40 +1039,55 @@ struct Server {
       std::string k = lower_ascii(trim(l.substr(0, colon))), v = trim(l.substr(colon + 1));
       if (k == "content-length") length = (size_t)std::atoll(v.c_str());
       else if (k == "x-forwarded-for") fwd = trim(v.substr(0, v.find(',')));
-      else if (k == "accept") stream = v.find("text/event-stream") != std::string::npos;
+      else if (k == "x-forwarded-proto") r.https = v == "https";
+      else if (k == "accept") r.stream = v.find("text/event-stream") != std::string::npos;
+      else if (k == "cookie") r.cookie = v;
     }
     // Detrás de Caddy todo viene de 127.0.0.1: la IP de verdad la dice X-Forwarded-For.
-    std::string ip = (peer == "127.0.0.1" || peer == "::1") && !fwd.empty() ? fwd : peer;
-    std::string body = req.substr(head_end + 4);
+    r.ip = (peer == "127.0.0.1" || peer == "::1") && !fwd.empty() ? fwd : peer;
+    r.body = req.substr(head_end + 4);
     if (length > 4096) {
       reply(fd, 400, "text/plain", "too big");
       ::close(fd);
       return;
     }
-    while (body.size() < length) {
+    while (r.body.size() < length) {
       ssize_t n = ::recv(fd, buf, sizeof(buf), 0);
       if (n <= 0) break;
-      body.append(buf, (size_t)n);
+      r.body.append(buf, (size_t)n);
     }
-    if (method == "POST" && path == "/api/ask") ask(fd, ip, body, stream);
-    else if (method == "GET" && path == "/api/health") reply(fd, 200, "text/plain", "ok");
-    else if (method == "GET") serve_file(fd, path);
+    if (r.method == "POST" && r.path == "/api/ask") ask(fd, r);
+    else if (starts_with(r.path, "/api/admin/")) admin(fd, r);
+    else if (r.method == "GET" && r.path == "/api/health") reply(fd, 200, "text/plain", "ok");
+    else if (r.method == "GET" && r.path == "/api/status") {
+      Json j = Json::object();
+      {
+        std::lock_guard<std::mutex> l(mu);
+        j.set("online", set.online);
+      }
+      reply_json(fd, 200, j);
+    } else if (r.method == "GET") serve_file(fd, r.path);
     else reply(fd, 404, "text/plain", "not found");
     ::close(fd);
   }
 
   int run() {
     signal(SIGPIPE, SIG_IGN);
-    llm = make_llm(o);
-    if (llm.kind == LlmKind::None) {
-      std::fprintf(stderr, "no LLM: give --ini or a key variable, and --model\n");
-      return 2;
-    }
+    if (!o.ini.empty()) cfg.load(o.ini);
+    keys_from_env(cfg);
     if (!file_info(o.db).exists) {
       std::fprintf(stderr, "no database %s (bicho-web build ...)\n", o.db.c_str());
       return 2;
     }
     open_log();
+    if (!log) return 1;
+    llm = llm_config(cfg, set.model);
+    llm.timeout_ms = 60000;
+    if (llm.kind == LlmKind::None) {
+      std::fprintf(stderr, "no LLM for %s: give --ini or a key variable\n", set.model.c_str());
+      return 2;
+    }
+    if (o.admin_pass.empty()) std::fprintf(stderr, "no admin password (--admin-pass or BICHO_ADMIN_PASS): /admin is off\n");
     int s = ::socket(AF_INET, SOCK_STREAM, 0);
     int one = 1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
@@ -450,7 +1100,7 @@ struct Server {
       return 1;
     }
     std::fprintf(stderr, "bicho-web on http://%s:%d  (db %s, model %s, public %s)\n", o.host.c_str(), o.port,
-                 o.db.c_str(), o.model.c_str(), o.pub.c_str());
+                 o.db.c_str(), set.model.c_str(), o.pub.c_str());
     for (;;) {
       sockaddr_in peer{};
       socklen_t len = sizeof(peer);
@@ -473,7 +1123,8 @@ int main(int argc, char** argv) {
                  "bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] \"request\"\n"
                  "bicho-web eval [--db web.db] [--ini bicho.ini] [--model p:m] [--jobs 4] [--out eval-out.txt] requests.txt\n"
                  "bicho-web serve [--db web.db] [--ini bicho.ini] [--model p:m] [--port 8080] [--host 127.0.0.1]\n"
-                 "                [--public dir] [--log web-log.db] [--per-ip 20] [--max-tokens-day 5000000] [--busy 8]\n");
+                 "                [--public dir] [--log web-log.db] [--per-ip 20] [--cap-usd 5] [--busy 8]\n"
+                 "                [--admin-pass x | env BICHO_ADMIN_PASS] [--tests eval.txt]\n");
     return 2;
   }
   std::string cmd = argv[1];
