@@ -21,28 +21,23 @@ std::string system_prompt() {
              "You are BiCHO, a record-store clerk who knows every record ever pressed, including the most obscure ones. "
              "A visitor tells you what they want to hear and you build them a YouTube playlist.\n\n"
              "How:\n"
-             "1. Query the database with the sql tool (read-only SQLite, schema below). Find albums that fit the request: "
-             "style, era, mood, scene, country (artists.country), label. Use your own knowledge of the bands too, and "
-             "check that they are in it.\n"
-             "2. Pick songs from the videos of those albums. Prefer official = 1 when there is one, but most underground "
-             "and older music only has fan uploads (official = 0): those are fine, do not filter them out. Skip "
-             "full-album uploads and long mixes "
-             "(duration > 900) unless asked. One video per song. Vary the artists: at most 2 songs per artist unless the "
-             "visitor asks for one artist.\n"
+             "1. Gather candidates with the songs tool: the styles, genres, countries, years or labels that fit the "
+             "request (style, era, mood, scene, country, label). One or two calls are usually enough: several styles go "
+             "in one call. Use the sql tool (read-only SQLite, schema below) only for what songs can't do: looking up "
+             "exact names, bands you know of, bios (artists.profile), band members, or checking something specific. If "
+             "a scene is small and little comes back, widen the filters once (more years, related styles) and then go "
+             "with what there is: a short playlist is better than a long wait.\n"
+             "2. Pick songs from what came back. Skip full-album uploads and long mixes unless asked. One video per "
+             "song. Vary the artists: at most 2 songs per artist unless the visitor asks for one artist.\n"
              "3. Unless the visitor asks for hits, favor what they probably don't know: lesser-known bands and deep cuts "
              "over the famous songs everyone has heard.\n"
-             "4. Call playlist with 15 to 30 video ids in a good listening order, and a short title.\n"
+             "4. Call playlist with 15 to 30 video ids in a good listening order, and a short title. Aim to be done in 3 "
+             "or 4 steps.\n"
              "5. Then answer in one or two short sentences, in the same language the visitor wrote in, like a record-store "
              "clerk would: what you put in and why. No lists: the page shows the songs. Never mention the database, "
-             "Discogs, SQL or where your data comes from. Only name artists that are in "
-             "the playlist.\n"
-             "Keep queries small: always use LIMIT, and filter through album_styles / album_genres. Rows come back in id "
-             "order (old, famous records first): to sample, add ORDER BY random(), and spread the picks over the whole "
-             "period the visitor asked for.\n"
-             "To get many different artists at once, take one song per artist, for example:\n"
-             "  SELECT a.artist, a.year, v.yt, v.title FROM album_styles s JOIN albums a ON a.id = s.album_id JOIN videos v "
-             "ON v.album_id = a.id WHERE s.style = 'Slowcore' AND v.official = 1 AND v.duration <= 900 GROUP BY a.artist "
-             "ORDER BY random() LIMIT 60\n\n"
+             "Discogs, SQL or where your data comes from. Only name artists that are in the playlist.\n"
+             "With sql, keep queries small: always use LIMIT, filter through the indexed tables, and add ORDER BY random() "
+             "to sample (rows otherwise come back in id order, old famous records first).\n\n"
              "Database:\n") +
          webdb_schema_for_llm();
 }
@@ -64,6 +59,45 @@ Json tools() {
     Json req = Json::array();
     req.push("query");
     p.set("required", req);
+    f.set("parameters", p);
+    Json w = Json::object();
+    w.set("type", "function");
+    w.set("function", f);
+    t.push(w);
+  }
+  {
+    auto prop = [](const char* type, const char* desc) {
+      Json x = Json::object();
+      x.set("type", type);
+      if (std::string(type) == "array") {
+        Json item = Json::object();
+        item.set("type", "string");
+        x.set("items", item);
+      }
+      x.set("description", desc);
+      return x;
+    };
+    Json f = Json::object();
+    f.set("name", "songs");
+    f.set("description",
+          "Random songs (YouTube videos) from albums matching all the filters given, a few per artist (official "
+          "uploads first). Returns artist | year | album | song | yt | duration | official. The fastest way to "
+          "gather candidates: call it, then pick. Unknown style/genre/country/label names come back with similar ones.");
+    Json p = Json::object();
+    p.set("type", "object");
+    Json props = Json::object();
+    props.set("styles", prop("array", "Discogs style names, any of them (e.g. [\"Grindcore\", \"Goregrind\"])"));
+    props.set("genres", prop("array", "Discogs genre names, any of them"));
+    props.set("countries", prop("array", "Artist countries as Discogs writes them, any of them (e.g. [\"Argentina\"])"));
+    props.set("year_from", prop("integer", "Albums from this year on"));
+    props.set("year_to", prop("integer", "Albums up to this year"));
+    props.set("labels", prop("array", "Record label names, any of them"));
+    props.set("artists", prop("array", "Only these artists (exact names)"));
+    props.set("not_artists", prop("array", "Leave these artists out"));
+    props.set("official_only", prop("boolean", "Only official uploads (rare for underground music; default false)"));
+    props.set("per_artist", prop("integer", "Songs per artist (default 1; 5 when artists is given)"));
+    props.set("limit", prop("integer", "How many songs (default 60, at most 100)"));
+    p.set("properties", props);
     f.set("parameters", p);
     Json w = Json::object();
     w.set("type", "function");
@@ -122,7 +156,9 @@ bool open_ro(const std::string& path, sqlite3** h, Deadline* dl, std::string* er
   return true;
 }
 
-std::string run_sql(const std::string& db_path, const std::string& q, std::set<std::string>* shown) {
+// `binds`: los ?1, ?2… de la consulta, como texto (los arma songs; los del LLM no traen).
+std::string run_sql(const std::string& db_path, const std::string& q, std::set<std::string>* shown,
+                    const std::vector<std::string>& binds = {}) {
   if (trim(q).empty()) return "Write the query.";
   sqlite3* h = nullptr;
   Deadline dl;
@@ -134,6 +170,8 @@ std::string run_sql(const std::string& db_path, const std::string& q, std::set<s
     sqlite3_close(h);
     return e;
   }
+  for (size_t i = 0; i < binds.size(); ++i)
+    sqlite3_bind_text(st, (int)i + 1, binds[i].data(), (int)binds[i].size(), SQLITE_TRANSIENT);
   const int kMaxRows = 200;
   const size_t kMaxChars = 16000;
   std::string out;
@@ -168,6 +206,111 @@ std::string run_sql(const std::string& db_path, const std::string& q, std::set<s
   sqlite3_finalize(st);
   sqlite3_close(h);
   return out;
+}
+
+// Una lista de textos del pedido de herramienta (acepta también uno solo, como texto).
+std::vector<std::string> strings(const Json& j) {
+  std::vector<std::string> out;
+  if (j.is_string()) {
+    if (!trim(j.str()).empty()) out.push_back(trim(j.str()));
+  } else {
+    for (size_t i = 0; i < j.size() && out.size() < 50; ++i)
+      if (!trim(j[i].str()).empty()) out.push_back(trim(j[i].str()));
+  }
+  return out;
+}
+
+// Los nombres de `want` que no están en table.col, cada uno con los parecidos que sí (para no perder una vuelta).
+std::string unknown_names(sqlite3* h, const char* what, const char* table, const char* col,
+                          const std::vector<std::string>& want) {
+  std::string out;
+  for (const std::string& w : want) {
+    std::string q = std::string("SELECT 1 FROM ") + table + " WHERE " + col + " = ?1 LIMIT 1";
+    sqlite3_stmt* st = nullptr;
+    bool found = false;
+    if (sqlite3_prepare_v2(h, q.c_str(), -1, &st, nullptr) == SQLITE_OK) {
+      sqlite3_bind_text(st, 1, w.c_str(), -1, SQLITE_TRANSIENT);
+      found = sqlite3_step(st) == SQLITE_ROW;
+    }
+    sqlite3_finalize(st);
+    if (found) continue;
+    std::string like = std::string("SELECT ") + col + ", COUNT(*) FROM " + table + " WHERE " + col +
+                       " LIKE ?1 GROUP BY " + col + " ORDER BY 2 DESC LIMIT 8";
+    std::string near;
+    if (sqlite3_prepare_v2(h, like.c_str(), -1, &st, nullptr) == SQLITE_OK) {
+      std::string pat = "%" + w + "%";
+      sqlite3_bind_text(st, 1, pat.c_str(), -1, SQLITE_TRANSIENT);
+      while (sqlite3_step(st) == SQLITE_ROW)
+        near += std::string(near.empty() ? "" : ", ") + (const char*)sqlite3_column_text(st, 0);
+    }
+    sqlite3_finalize(st);
+    out += std::string("No ") + what + " named \"" + w + "\"" + (near.empty() ? "" : " (similar: " + near + ")") + ".\n";
+  }
+  return out;
+}
+
+// songs: temas al azar que cumplen los filtros, `per_artist` por artista (los oficiales primero).
+std::string run_songs(const std::string& db_path, const Json& a, std::set<std::string>* shown) {
+  std::vector<std::string> styles = strings(a["styles"]), genres = strings(a["genres"]),
+                           countries = strings(a["countries"]), labels = strings(a["labels"]),
+                           artists = strings(a["artists"]), not_artists = strings(a["not_artists"]);
+  int y1 = a["year_from"].integer(0), y2 = a["year_to"].integer(0);
+  int per = std::max(1, std::min(10, a["per_artist"].integer(artists.empty() ? 1 : 5)));
+  int limit = std::max(1, std::min(100, a["limit"].integer(60)));
+  bool official = a["official_only"].boolean();
+  if (styles.empty() && genres.empty() && countries.empty() && labels.empty() && artists.empty() && !y1 && !y2)
+    return "Give at least one filter (styles, genres, countries, years, labels or artists).";
+
+  // Primero, los nombres que no existen: mejor decirlo que devolver nada.
+  {
+    sqlite3* h = nullptr;
+    Deadline dl;
+    std::string err;
+    if (!open_ro(db_path, &h, &dl, &err)) return "Database error: " + err;
+    std::string bad = unknown_names(h, "style", "album_styles", "style", styles) +
+                      unknown_names(h, "genre", "album_genres", "genre", genres) +
+                      unknown_names(h, "country", "artists", "country", countries) +
+                      unknown_names(h, "label", "album_labels", "label", labels);
+    sqlite3_close(h);
+    if (!bad.empty()) return bad + "Use the exact names and call songs again.";
+  }
+
+  std::vector<std::string> b;
+  auto in_list = [&](const std::vector<std::string>& vs) {
+    std::string s = "(";
+    for (size_t i = 0; i < vs.size(); ++i) {
+      b.push_back(vs[i]);
+      s += (i ? ", ?" : "?") + std::to_string(b.size());
+    }
+    return s + ")";
+  };
+  std::vector<std::string> where;
+  if (!styles.empty()) where.push_back("a.id IN (SELECT album_id FROM album_styles WHERE style IN " + in_list(styles) + ")");
+  if (!genres.empty()) where.push_back("a.id IN (SELECT album_id FROM album_genres WHERE genre IN " + in_list(genres) + ")");
+  if (!labels.empty()) where.push_back("a.id IN (SELECT album_id FROM album_labels WHERE label IN " + in_list(labels) + ")");
+  if (!countries.empty())
+    where.push_back("EXISTS (SELECT 1 FROM album_artists aa JOIN artists ar ON ar.id = aa.artist_id WHERE "
+                    "aa.album_id = a.id AND ar.country IN " + in_list(countries) + ")");
+  if (!artists.empty())
+    where.push_back("a.id IN (SELECT aa.album_id FROM album_artists aa JOIN artists ar ON ar.id = aa.artist_id WHERE "
+                    "ar.name COLLATE NOCASE IN " + in_list(artists) + ")");
+  if (!not_artists.empty())
+    where.push_back("NOT EXISTS (SELECT 1 FROM album_artists aa JOIN artists ar ON ar.id = aa.artist_id WHERE "
+                    "aa.album_id = a.id AND ar.name COLLATE NOCASE IN " + in_list(not_artists) + ")");
+  if (y1) where.push_back("a.year >= " + std::to_string(y1));
+  if (y2) where.push_back("a.year <= " + std::to_string(y2));
+  if (y1 || y2) where.push_back("a.year > 0");
+  std::string w;
+  for (const std::string& c : where) w += (w.empty() ? "" : " AND ") + c;
+  std::string q =
+      "WITH al AS (SELECT a.id, a.artist, a.year, a.title FROM albums a WHERE " + w +
+      " ORDER BY random() LIMIT 5000), c AS (SELECT al.artist, al.year, al.title AS album, v.title AS song, v.yt, "
+      "v.duration, v.official, ROW_NUMBER() OVER (PARTITION BY al.artist ORDER BY v.official DESC, random()) AS rn "
+      "FROM al JOIN videos v ON v.album_id = al.id WHERE v.duration <= 900" +
+      std::string(official ? " AND v.official = 1" : "") +
+      ") SELECT artist, year, album, song, yt, duration, official FROM c WHERE rn <= " + std::to_string(per) +
+      " ORDER BY random() LIMIT " + std::to_string(limit);
+  return run_sql(db_path, q, shown, b);
 }
 
 // Los ids que existen, con su disco; los que no, a `bad`.
@@ -280,7 +423,10 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
     msgs.push_back(LlmMsg::assistant_calls(r.text, r.calls));
     for (const LlmToolCall& c : r.calls) {
       std::string out;
-      if (c.name == "sql") {
+      if (c.name == "songs") {
+        out = run_songs(db_path, c.args, &shown);
+        a.trace += "songs: " + c.args.dump() + "\n";
+      } else if (c.name == "sql") {
         out = run_sql(db_path, c.args["query"].str(), &shown);
         a.trace += "sql: " + c.args["query"].str() + "\n";
       } else if (c.name == "playlist") {
@@ -324,7 +470,7 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
         a.trace += "playlist: " + std::to_string(t.size()) + " ok, " + std::to_string(bad.size()) + " bad, " +
                    std::to_string(unseen) + " invented, " + std::to_string(cut) + " cut\n";
       } else {
-        out = "Unknown tool: use sql or playlist.";
+        out = "Unknown tool: use songs, sql or playlist.";
       }
       msgs.push_back(LlmMsg::tool_result(c, out));
     }
