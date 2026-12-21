@@ -330,6 +330,8 @@
     "lyrics_height": "height",
     "lyrics_bad": "{what}: a number from {min} to {max}",
     "lyrics_failed": "not on this system yet",
+    "lyrics_preview": "show on desktop",
+    "lyrics_preview_off": "hide",
     "lyrics_sample": "this is how the lyrics look\nthe line being sung is yellow\nand the next one goes below",
     "lyrics_searching": "looking for the lyrics…",
     "lyrics_none": "this song has no lyrics",

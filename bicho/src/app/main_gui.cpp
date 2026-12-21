@@ -1062,6 +1062,10 @@ class App : public WindowHandler {
       }
     }
     if (cfg_.lyrics_show && lyr_playing_ && !lyr_.empty()) lyrics_tick();
+    if (data_.lyrics_preview && state_.screen != Screen::Settings) {  // se fue de ajustes: la muestra se va
+      data_.lyrics_preview = false;
+      lyrics_tick(true);
+    }
     if (data_.now.playing) {
       double dt = std::min(t_ms - spin_at_, 500.0);
       data_.now.angle = (float)std::fmod(data_.now.angle + dt * kSpinRadPerMs, 6.2831853);
@@ -1241,7 +1245,12 @@ class App : public WindowHandler {
       return;
     }
     data_.models.open = false;
-    if (z == Z_OLLAMA_CHECK) {
+    if (z == Z_LYRICS_PREVIEW) {
+      data_.lyrics_preview = !data_.lyrics_preview;
+      data_.settings_err[SS_LYRICS].clear();
+      lyr_broken_ = false;
+      lyrics_tick(true);
+    } else     if (z == Z_OLLAMA_CHECK) {
       start_llm_check(kCheckOllama);
     } else if (z == Z_ND_CHECK) {
       remote_error_.clear();
@@ -4333,7 +4342,8 @@ class App : public WindowHandler {
       data_.lyric_now = i;
       if (state_.screen == Screen::Settings) window_invalidate();
     }
-    bool show = cfg_.lyrics_show && !locked_ && !lyr_.empty() && !lyr_key_.empty() && !lyr_broken_;
+    // Desde ajustes ("ver en el escritorio"): aunque esté apagada o no suene nada (sin letra, la de muestra).
+    bool show = !lyr_broken_ && !locked_ && (data_.lyrics_preview || (cfg_.lyrics_show && !lyr_.empty() && !lyr_key_.empty()));
     if (!show) {
       if (overlay_visible()) overlay_hide();
       lyr_shown_ = -2;
@@ -4356,6 +4366,9 @@ class App : public WindowHandler {
 
   // Lo de ajustes, a la vista (y el overlay, con lo nuevo).
   void apply_lyrics() {
+#ifndef _WIN32
+    cfg_.lyrics_show = false;  // en Linux no hay overlay: ni se muestra ni se busca la letra
+#endif
     data_.lyrics = cfg_.lyrics_show ? 1 : 0;
     const std::string& p = cfg_.lyrics_pos;
     data_.lyrics_pos = p == "left" ? 0 : p == "top" ? 1 : p == "right" ? 2 : 3;

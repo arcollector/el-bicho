@@ -1947,6 +1947,8 @@ struct Painter : Gui {
     }
     divider();
 
+    // 4c. Solo en Windows (en Linux no hay overlay).
+#ifdef _WIN32
     // 4c. La letra del tema en el escritorio: dónde va, el tamaño de la letra y de la caja, y cómo queda.
     header(t("settings.lyrics"), {t("settings.lyrics_off"), t("settings.lyrics_on")}, d.lyrics, MG_LYRICS, SS_LYRICS);
     y += MD;
@@ -1970,6 +1972,8 @@ struct Painter : Gui {
         field(zone, rx, y, fw);
         rx += fw + LG;
       }
+      action(ui.mono_sm, ui.icon_12, x + w, y, t(d.lyrics_preview ? "settings.lyrics_preview_off" : "settings.lyrics_preview"), 0, 0,
+             Z_LYRICS_PREVIEW);
       y += 16;
     }
     y += MD;
@@ -1992,6 +1996,7 @@ struct Painter : Gui {
       }
     }
     divider();
+#endif
 
     // 5. Idioma: los de la carpeta lang/, cada uno con su nombre.
     std::vector<std::string> langs;

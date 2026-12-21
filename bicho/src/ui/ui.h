@@ -61,6 +61,7 @@ enum ZoneId {
   Z_BUY,           // "comprar en itch.io"
   Z_RESTORE_YES,   // al abrir, con bicho.db o bicho.ini roto: "restaurar" el backup
   Z_RESTORE_NO,    // "no, seguir así"
+  Z_LYRICS_PREVIEW, // ajustes: la letra de muestra en el escritorio (y otra vez: se saca)
   Z_CONVO = 300,   // la conversación (selección, links, rueda)
   Z_PROMPT,        // campos editables: Z_PROMPT .. Z_FIELD_LAST
   Z_FIELD_FOLDER,
@@ -362,6 +363,7 @@ struct AppData {
   Rect screen{0, 0, 1920, 1080};  // el área de trabajo de la pantalla (para la vista previa)
   std::vector<std::string> lyric_lines;  // la letra del tema que suena (vacía: no hay)
   int lyric_now = -1;      // la línea que se canta (-1: todavía ninguna)
+  bool lyrics_preview = false;  // la caja en el escritorio desde ajustes, aunque no suene nada
   std::string lyrics_status;  // en ajustes, abajo de la vista previa: de dónde salió, o que no hay
 
   TextEdit* field(int zone);
