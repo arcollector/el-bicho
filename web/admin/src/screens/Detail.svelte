@@ -54,7 +54,7 @@
     <span class="material-symbols-outlined text-headline-lg text-dark-error" aria-hidden="true">error_outline</span>
     <p class="font-title text-title-md text-dark-on-surface">Could not load request #{id}</p>
     <p class="font-mono text-mono-sm text-dark-error">{error}</p>
-    <a href="#/requests" class="mt-1 px-4 py-2 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary font-label text-label-md text-dark-on-surface">Back to requests</a>
+    <a href="/admin/requests" class="mt-1 px-4 py-2 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary font-label text-label-md text-dark-on-surface">Back to requests</a>
   </div>
 {:else if !r}
   <div class="h-10 w-72 rounded-lg bg-dark-surface-container-high animate-pulse"></div>
@@ -64,7 +64,7 @@
 {:else}
   <div class="flex flex-wrap items-center justify-between gap-gutter-md">
     <div class="flex items-center gap-gutter-sm">
-      <a href="#/requests" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-dark-surface-container-low border border-dark-outline-variant hover:border-dark-primary font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-primary transition-colors duration-state-change">
+      <a href="/admin/requests" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-dark-surface-container-low border border-dark-outline-variant hover:border-dark-primary font-mono text-mono-sm text-dark-on-surface-variant hover:text-dark-primary transition-colors duration-state-change">
         <span class="material-symbols-outlined text-body-sm" aria-hidden="true">arrow_back</span>
         <span>Requests</span>
       </a>
@@ -89,7 +89,7 @@
   {#if r.in_tests}
     <div class="rounded-lg bg-dark-error-container text-dark-on-error-container px-4 py-2.5 flex items-center justify-between gap-gutter-sm">
       <span class="font-mono text-mono-sm">in the test set · runs with every test pass</span>
-      <a href="#/settings" class="font-mono text-mono-sm underline underline-offset-2">{ratedNow ? 'added just now' : 'see test set'}</a>
+      <a href="/admin/settings" class="font-mono text-mono-sm underline underline-offset-2">{ratedNow ? 'added just now' : 'see test set'}</a>
     </div>
   {/if}
 

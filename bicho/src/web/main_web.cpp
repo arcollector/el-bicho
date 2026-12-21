@@ -4,7 +4,7 @@
 //   bicho-web eval  [--db web.db] [--ini bicho.ini] [--model ...] [--jobs 4] [--out eval-out.txt] web/eval.txt
 //   bicho-web serve [--db web.db] [--ini bicho.ini] [--model ...] [--port 8080] [--host 127.0.0.1]
 //                   [--public carpeta] [--log web-log.db] [--per-ip 20] [--cap-usd 5] [--busy 8]
-//                   [--admin-pass x] [--tests eval.txt]   (sin contraseña, el panel /admin no anda)
+//                   [--admin-pass x] [--admin-secret y] [--tests eval.txt]   (sin contraseña, el panel /admin no anda)
 // Las claves del LLM: las de bicho.ini (--ini) o las variables DEEPSEEK_KEY, OPENROUTER_KEY, OPENAI_KEY, NVIDIA_KEY.
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -44,7 +44,7 @@ namespace {
 
 struct Opts {
   std::string db = "web.db", ini, model = "deepseek:deepseek-chat", host = "127.0.0.1", pub = "public",
-              log = "web-log.db", out = "eval-out.txt", admin_pass, tests;
+              log = "web-log.db", out = "eval-out.txt", admin_pass, admin_secret, tests;
   int port = 8080, per_ip = 20, busy = 8, jobs = 4;
   double cap_usd = 5;
   std::vector<std::string> rest;
@@ -68,11 +68,14 @@ Opts parse(int argc, char** argv, int from) {
     else if (a == "--out") o.out = val();
     else if (a == "--cap-usd") o.cap_usd = std::atof(val().c_str());
     else if (a == "--admin-pass") o.admin_pass = val();
+    else if (a == "--admin-secret") o.admin_secret = val();
     else if (a == "--tests") o.tests = val();
     else o.rest.push_back(a);
   }
   if (o.admin_pass.empty())
     if (const char* v = std::getenv("BICHO_ADMIN_PASS"); v) o.admin_pass = v;
+  if (o.admin_secret.empty())
+    if (const char* v = std::getenv("BICHO_ADMIN_SECRET"); v) o.admin_secret = v;
   return o;
 }
 
@@ -485,7 +488,7 @@ struct Server {
   }
 
   static void reply(int fd, int code, const std::string& type, const std::string& body, const std::string& extra = "") {
-    const char* msg = code == 200 ? "OK" : code == 301 ? "Moved Permanently" : code == 400 ? "Bad Request" : code == 401
+    const char* msg = code == 200 ? "OK" : code == 301 ? "Moved Permanently" : code == 302 ? "Found" : code == 400 ? "Bad Request" : code == 401
                       ? "Unauthorized" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 429
                       ? "Too Many Requests" : code == 503 ? "Service Unavailable" : "Error";
     send_all(fd, "HTTP/1.1 " + std::to_string(code) + " " + msg + "\r\nContent-Type: " + type +
@@ -514,6 +517,8 @@ struct Server {
     std::string p = path.substr(0, path.find('?'));
     if (p == "/admin") return reply(fd, 301, "text/plain", "", "Location: /admin/\r\n");
     if (!p.empty() && p.back() == '/') p += "index.html";
+    // El panel: /admin/requests, /admin/request/12… son todas la misma página (lo que no es un archivo).
+    if (starts_with(p, "/admin/") && p.find('.', p.rfind('/')) == std::string::npos) p = "/admin/index.html";
     if (p.find("..") != std::string::npos) return reply(fd, 404, "text/plain", "not found");
     std::string data;
     if (!read_file(o.pub + p, data, 8u << 20)) return reply(fd, 404, "text/plain", "not found");
@@ -571,6 +576,36 @@ struct Server {
   }
 
   // --- El panel (/admin) ---
+
+  static std::string cookie_value(const Request& r, const std::string& name) {
+    for (const std::string& part : split(r.cookie, ';')) {
+      std::string p = trim(part);
+      if (starts_with(p, name + "=")) return p.substr(name.size() + 1);
+    }
+    return "";
+  }
+
+  // Con --admin-secret, /admin no existe (404) salvo con ?secret=… una vez: queda una cookie y se va a la
+  // dirección sin el secreto. Así nadie encuentra ni el login.
+  bool gate_open(const Request& r) {
+    return o.admin_secret.empty() || cookie_value(r, "bicho_gate") == sha256_hex("gate|" + o.admin_secret);
+  }
+
+  // true si ya contestó.
+  bool gate(int fd, const Request& r) {
+    if (o.admin_secret.empty()) return false;
+    auto it = r.query.find("secret");
+    if (it != r.query.end() && sha256_hex(it->second) == sha256_hex(o.admin_secret)) {
+      reply(fd, 302, "text/plain", "",
+            "Location: " + r.path + "\r\nSet-Cookie: bicho_gate=" + sha256_hex("gate|" + o.admin_secret) +
+                "; Path=/; Max-Age=" + std::to_string(365 * 86400) + "; HttpOnly; SameSite=Strict" +
+                (r.https ? "; Secure" : "") + "\r\n");
+      return true;
+    }
+    if (gate_open(r)) return false;
+    reply(fd, 404, "text/plain", "not found");
+    return true;
+  }
 
   bool authed(const Request& r) {
     std::string tok;
@@ -1057,7 +1092,8 @@ struct Server {
       r.body.append(buf, (size_t)n);
     }
     if (r.method == "POST" && r.path == "/api/ask") ask(fd, r);
-    else if (starts_with(r.path, "/api/admin/")) admin(fd, r);
+    else if ((r.path == "/admin" || starts_with(r.path, "/admin/") || starts_with(r.path, "/api/admin/")) && gate(fd, r)) {
+    } else if (starts_with(r.path, "/api/admin/")) admin(fd, r);
     else if (r.method == "GET" && r.path == "/api/health") reply(fd, 200, "text/plain", "ok");
     else if (r.method == "GET" && r.path == "/api/status") {
       Json j = Json::object();
@@ -1124,7 +1160,7 @@ int main(int argc, char** argv) {
                  "bicho-web eval [--db web.db] [--ini bicho.ini] [--model p:m] [--jobs 4] [--out eval-out.txt] requests.txt\n"
                  "bicho-web serve [--db web.db] [--ini bicho.ini] [--model p:m] [--port 8080] [--host 127.0.0.1]\n"
                  "                [--public dir] [--log web-log.db] [--per-ip 20] [--cap-usd 5] [--busy 8]\n"
-                 "                [--admin-pass x | env BICHO_ADMIN_PASS] [--tests eval.txt]\n");
+                 "                [--admin-pass x | env BICHO_ADMIN_PASS] [--admin-secret y | env BICHO_ADMIN_SECRET] [--tests eval.txt]\n");
     return 2;
   }
   std::string cmd = argv[1];

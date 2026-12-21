@@ -41,9 +41,9 @@
   }
 
   const nav = [
-    { name: 'overview', href: '#/', icon: 'monitoring', label: 'Overview' },
-    { name: 'requests', href: '#/requests', icon: 'receipt_long', label: 'Requests', count: true },
-    { name: 'settings', href: '#/settings', icon: 'tune', label: 'Settings / Controls' },
+    { name: 'overview', href: '/admin/', icon: 'monitoring', label: 'Overview' },
+    { name: 'requests', href: '/admin/requests', icon: 'receipt_long', label: 'Requests', count: true },
+    { name: 'settings', href: '/admin/settings', icon: 'tune', label: 'Settings / Controls' },
   ];
   const active = (n) => route.name === n || (n === 'requests' && route.name === 'request');
 </script>
@@ -88,7 +88,7 @@
       </div>
 
       <div class="pt-gutter-md border-t border-dark-outline-variant flex flex-col gap-gutter-sm">
-        <a href="#/settings" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant font-mono text-mono-sm {online ? 'text-success' : 'text-dark-error'}">
+        <a href="/admin/settings" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant font-mono text-mono-sm {online ? 'text-success' : 'text-dark-error'}">
           <span class="w-2 h-2 rounded-full shrink-0 {online ? 'bg-success' : 'bg-dark-error'}" aria-hidden="true"></span>
           <span>{online ? 'Site online' : 'Site offline · maintenance'}</span>
         </a>

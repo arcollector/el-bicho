@@ -330,7 +330,7 @@
               <tr class="hover:bg-dark-surface-container-high/60 transition-colors duration-state-change">
                 <td class="py-3 px-4">
                   <span class="font-body text-body-md text-dark-on-surface">"{t.q}"</span>
-                  {#if t.from_ask}<a href="#/request/{t.from_ask}" class="ml-2 font-mono text-mono-sm text-dark-error hover:underline whitespace-nowrap">👎 #{t.from_ask}</a>{/if}
+                  {#if t.from_ask}<a href="/admin/request/{t.from_ask}" class="ml-2 font-mono text-mono-sm text-dark-error hover:underline whitespace-nowrap">👎 #{t.from_ask}</a>{/if}
                 </td>
                 {#each [t.last, t.prev] as res, k}
                   <td class="py-3 px-4 font-mono text-mono-sm whitespace-nowrap" title={res?.title || res?.error || ''}>

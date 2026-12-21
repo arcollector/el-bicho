@@ -136,7 +136,7 @@
           {#each rows as r (r.id)}
             <tr class="hover:bg-dark-surface-container-high/60 transition-colors duration-state-change">
               <td class="py-3 px-4 font-mono text-mono-sm text-dark-on-surface-variant tabular-nums whitespace-nowrap">{when(r.at)}</td>
-              <td class="py-3 px-4"><a href="#/request/{r.id}" class="font-body text-body-md text-dark-on-surface hover:text-dark-primary transition-colors duration-state-change">"{r.q}"</a></td>
+              <td class="py-3 px-4"><a href="/admin/request/{r.id}" class="font-body text-body-md text-dark-on-surface hover:text-dark-primary transition-colors duration-state-change">"{r.q}"</a></td>
               <td class="py-3 px-4 whitespace-nowrap">
                 {#if r.ok}<span class="font-mono text-mono-sm text-success">ok</span>
                 {:else}<span class="font-mono text-mono-sm text-dark-error">failed · {r.error || 'unknown'}</span>{/if}

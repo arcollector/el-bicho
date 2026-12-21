@@ -48,7 +48,7 @@
     <h1 class="font-headline text-headline-md text-dark-on-surface">Overview</h1>
     <p class="font-mono text-mono-sm text-dark-on-surface-variant">Today (UTC) · live operational summary</p>
   </div>
-  <a href="#/requests" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-state-change">
+  <a href="/admin/requests" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-state-change">
     <span>Inspect live log</span>
     <span class="material-symbols-outlined text-body-sm" aria-hidden="true">arrow_forward</span>
   </a>
