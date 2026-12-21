@@ -255,6 +255,36 @@ int cmd_eval(const Opts& o) {
   return 0;
 }
 
+// Prueba del filtro de repetidos: cada línea "artista | título | disco | año"; dice cuáles sacaría.
+int cmd_repeats(const Opts& o) {
+  std::string text;
+  if (o.rest.size() != 1 || !read_file(o.rest[0], text)) {
+    std::fprintf(stderr, "usage: bicho-web repeats [--ini] [--model p:m] songs.txt   (artist | title | album | year)\n");
+    return 2;
+  }
+  WebAnswer a;
+  for (const std::string& l : split(text, '\n')) {
+    std::vector<std::string> f = split(l, '|');
+    if (f.size() < 2) continue;
+    WebTrack t;
+    t.artist = trim(f[0]);
+    t.title = trim(f[1]);
+    if (f.size() > 2) t.album = trim(f[2]);
+    if (f.size() > 3) t.year = std::atoi(trim(f[3]).c_str());
+    t.yt = std::to_string(a.tracks.size() + 1);
+    a.tracks.push_back(t);
+  }
+  LlmConfig llm = make_llm(o);
+  std::vector<WebTrack> before = a.tracks;
+  int n = web_drop_repeats(llm, a);
+  std::set<std::string> kept;
+  for (const WebTrack& t : a.tracks) kept.insert(t.yt);
+  for (const WebTrack& t : before)
+    std::printf("%s %s - %s\n", kept.count(t.yt) ? "   " : "OUT", t.artist.c_str(), t.title.c_str());
+  std::printf("%d dropped, %d tokens\n", n, a.tokens_in + a.tokens_out);
+  return 0;
+}
+
 // --- El server ------------------------------------------------------------------------------------
 
 // Una consulta al log, con lo justo.
@@ -1168,6 +1198,7 @@ int main(int argc, char** argv) {
   if (cmd == "build") return cmd_build(o);
   if (cmd == "ask") return cmd_ask(o);
   if (cmd == "eval") return cmd_eval(o);
+  if (cmd == "repeats") return cmd_repeats(o);
   if (cmd == "serve") {
     Server s;
     s.o = o;

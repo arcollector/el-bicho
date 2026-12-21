@@ -45,3 +45,7 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
 
 // https://www.youtube.com/watch_videos?video_ids=a,b,c (hasta 50): YouTube la abre como una lista sin nombre.
 std::string youtube_list_url(const std::vector<WebTrack>& tracks);
+
+// Saca de `a.tracks` los temas que repiten uno anterior (otro video, edición o crédito del mismo tema). Lo decide el
+// LLM con la lista numerada; devuelve cuántos sacó. web_ask ya lo hace al final.
+int web_drop_repeats(LlmConfig& llm, WebAnswer& a, const std::atomic<bool>* cancel = nullptr);

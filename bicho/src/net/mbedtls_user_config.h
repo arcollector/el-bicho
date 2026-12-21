@@ -17,3 +17,10 @@
 #define MBEDTLS_PLATFORM_SNPRINTF_MACRO __mingw_snprintf
 #define MBEDTLS_PLATFORM_VSNPRINTF_MACRO __mingw_vsnprintf
 #endif
+
+// Varias conexiones TLS a la vez (bicho-web atiende pedidos en paralelo): sin esto, la tabla global de claves de PSA
+// se pisa entre hilos y corrompe la memoria. En Windows haría falta MBEDTLS_THREADING_ALT.
+#if !defined(_WIN32)
+#define MBEDTLS_THREADING_C
+#define MBEDTLS_THREADING_PTHREAD
+#endif

@@ -404,7 +404,49 @@ std::vector<WebTrack> lookup(const std::string& db_path, const Json& ids, const 
   return out;
 }
 
+// El mismo tema dos veces en la lista (otro video, otra edición, otro crédito): lo decide el LLM en una consulta
+// aparte, con la lista numerada, sin comparar títulos a mano. Devuelve cuántos sacó.
 }  // namespace
+
+int web_drop_repeats(LlmConfig& llm, WebAnswer& a, const std::atomic<bool>* cancel) {
+  if (a.tracks.size() < 2) return 0;
+  std::string list;
+  for (size_t i = 0; i < a.tracks.size(); ++i) {
+    const WebTrack& t = a.tracks[i];
+    list += std::to_string(i + 1) + ". " + t.artist + " - " + t.title + "  [" + t.album +
+            (t.year ? ", " + std::to_string(t.year) : "") + "]\n";
+  }
+  std::vector<LlmMsg> msgs = {
+      LlmMsg("system",
+             "You find repeated songs in a playlist of YouTube videos. Two entries are the same song when they are the "
+             "same composition by the same act, even if the video title is worded differently, the artist credit "
+             "differs (a compilation, a solo name vs. the band name), or it comes from another edition (remastered, "
+             "single vs. album, re-release). A live, demo or alternate take of a song already in the list is also a "
+             "repeat. Covers of the same song by a different act are not repeats.\n"
+             "Reply only with JSON: {\"repeats\": [the numbers of the later copies]}. If there are none: {\"repeats\": []}."),
+      LlmMsg("user", list)};
+  LlmOptions o;
+  o.max_tokens = 300;
+  o.temperature = 0;
+  LlmReply r = llm_chat(llm, msgs, o, cancel);
+  a.tokens_in += r.tokens_in;
+  a.tokens_out += r.tokens_out;
+  Json j;
+  if (!r.ok || !Json::parse_loose(r.text, j)) return 0;
+  std::set<int> drop;
+  const Json& rep = j["repeats"];
+  for (size_t i = 0; i < rep.size(); ++i) {
+    int n = rep[i].integer();
+    if (n >= 2 && n <= (int)a.tracks.size()) drop.insert(n - 1);
+  }
+  if (drop.empty() || drop.size() >= a.tracks.size()) return 0;
+  std::vector<WebTrack> kept;
+  for (size_t i = 0; i < a.tracks.size(); ++i)
+    if (!drop.count((int)i)) kept.push_back(a.tracks[i]);
+  a.tracks.swap(kept);
+  return (int)drop.size();
+}
+
 
 std::string youtube_list_url(const std::vector<WebTrack>& tracks) {
   std::string ids;
@@ -551,6 +593,19 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
   if (!a.ok && a.error.empty()) a.error = listed ? "no answer" : "too many steps";
   // Si armó la lista pero no llegó a contestar, la lista sirve igual.
   if (!a.ok && listed && !a.tracks.empty()) a.ok = true;
+  if (a.ok) {
+    auto c0 = SteadyClock::now();
+    int before = (int)a.tracks.size();
+    int n = web_drop_repeats(llm, a, cancel);
+    WebCall wc;
+    wc.tool = "repeats";
+    wc.note = n ? "Dropped " + std::to_string(n) + " repeated songs" : "No repeated songs";
+    wc.input = std::to_string(before) + " songs";
+    wc.rows = (int)a.tracks.size();
+    wc.ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::now() - c0).count();
+    a.calls.push_back(wc);
+    a.trace += "repeats: " + std::to_string(n) + " dropped\n";
+  }
   a.ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::now() - t0).count();
   return a;
 }
