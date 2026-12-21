@@ -2087,7 +2087,8 @@ struct Painter : Gui {
     std::vector<std::string> sample;
     const std::vector<std::string>* lines = &d.lyric_lines;
     int now = d.lyric_now;
-    if (lines->empty()) {
+    // El preview (el botón de ajustes) va siempre con el texto de prueba, suene algo o no.
+    if (lines->empty() || d.lyrics_preview) {
       sample = split(t("settings.lyrics_sample"), '\n');
       lines = &sample;
       now = 1;
@@ -2096,7 +2097,7 @@ struct Painter : Gui {
     float maxw = box.w - 2 * pad;
     float size = std::max(1.0f, d.lyrics_size * scale);
     TextStyle st{&ui.sans_800, size, std::round(size * 1.3f)};
-    if (maxw < size || box.h < 4) return;
+    if (maxw < 4 || box.h < 4) return;  // una letra más grande que la caja queda cortada, pero se ve
     cv.push_clip(Rect{box.x, box.y, box.w, box.h});
     int anchor = std::clamp(now, 0, (int)lines->size() - 1);
     auto lay = [&](int i) {
