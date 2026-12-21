@@ -95,6 +95,42 @@ std::string top(const std::map<std::string, int>& counts, size_t n) {
   return out;
 }
 
+// name="…" dentro de una etiqueta (con las entidades resueltas).
+std::string attr(std::string_view tag, std::string_view name) {
+  std::string key = " " + std::string(name) + "=\"";
+  size_t a = tag.find(key);
+  if (a == std::string_view::npos) return std::string();
+  a += key.size();
+  size_t b = tag.find('"', a);
+  return b == std::string_view::npos ? std::string() : xml_text(tag.substr(a, b - a));
+}
+
+// Los de YouTube de un <videos>…</videos>:
+// <video src="https://www.youtube.com/watch?v=XXXXXXXXXXX" duration="321" embed="true"><title>…</title>
+// <description>…</description></video>
+void parse_videos(std::string_view vs, std::vector<DiscogsVideo>& out) {
+  size_t p = 0;
+  while ((p = vs.find("<video ", p)) != std::string_view::npos) {
+    size_t end = vs.find("</video>", p);
+    if (end == std::string_view::npos) break;
+    std::string_view v = vs.substr(p, end - p);
+    p = end + 8;
+    size_t gt = v.find('>');
+    if (gt == std::string_view::npos) continue;
+    std::string_view tag = v.substr(0, gt);
+    size_t w = tag.find("watch?v=");
+    if (w == std::string_view::npos || tag.find("youtube.com") == std::string_view::npos || w + 8 + 11 > tag.size())
+      continue;
+    DiscogsVideo dv;
+    dv.yt = std::string(tag.substr(w + 8, 11));
+    size_t d = tag.find("duration=\"");
+    if (d != std::string_view::npos) dv.duration = std::atoi(std::string(tag.substr(d + 10, 8)).c_str());
+    dv.title = trim(first(v, "title"));
+    dv.official = v.find("Provided to YouTube by") != std::string_view::npos;
+    out.push_back(std::move(dv));
+  }
+}
+
 }  // namespace
 
 std::string discogs_base_name(const std::string& name) {
@@ -110,14 +146,10 @@ std::string discogs_base_name(const std::string& name) {
   return n;
 }
 
-bool discogs_parse_master(std::string_view xml, DiscogsMaster& m, bool videos) {
-  m = DiscogsMaster();
-  // <master id="113">
-  size_t q = xml.find("id=\"");
-  if (q != std::string_view::npos && q < 20) m.id = std::atoll(std::string(xml.substr(q + 4, 20)).c_str());
-  // Los videos traen sus propios <title>: se mira solo lo de antes.
-  size_t vid = xml.find("<videos");
-  std::string_view head = vid == std::string_view::npos ? xml : xml.substr(0, vid);
+// El primer <artists> de `head`: los nombres tal cual, sus ids, y el crédito con sus uniones ("X & Y") si son
+// varios. false si no hay ninguno.
+static bool artists_of(std::string_view head, std::vector<std::string>& names, std::vector<int64_t>& ids,
+                       std::string& credit_out) {
   size_t pos = 0;
   std::string_view arts, a;
   if (!inner(head, "artists", pos, arts)) return false;
@@ -126,43 +158,95 @@ bool discogs_parse_master(std::string_view xml, DiscogsMaster& m, bool videos) {
   while (inner(arts, "artist", pos, a)) {
     std::string name = first(a, "name");
     if (name.empty()) continue;
-    m.artists.push_back(name);
-    m.artist_ids.push_back(std::atoll(first(a, "id").c_str()));
+    names.push_back(name);
+    ids.push_back(std::atoll(first(a, "id").c_str()));
     std::string j = trim(first(a, "join"));
     credit += discogs_base_name(name);
     if (j == ",") credit += ", ";
     else if (!j.empty()) credit += " " + j + " ";
     else credit += " ";
   }
-  if (m.artists.empty()) return false;
-  if (m.artists.size() > 1) m.credit = trim(credit);
+  if (names.empty()) return false;
+  if (names.size() > 1) credit_out = trim(credit);
+  return true;
+}
+
+bool discogs_parse_master(std::string_view xml, DiscogsMaster& m, bool videos) {
+  m = DiscogsMaster();
+  // <master id="113">
+  size_t q = xml.find("id=\"");
+  if (q != std::string_view::npos && q < 20) m.id = std::atoll(std::string(xml.substr(q + 4, 20)).c_str());
+  // Los videos traen sus propios <title>: se mira solo lo de antes.
+  size_t vid = xml.find("<videos");
+  std::string_view head = vid == std::string_view::npos ? xml : xml.substr(0, vid);
+  if (!artists_of(head, m.artists, m.artist_ids, m.credit)) return false;
   m.year = std::atoi(first(head, "year").c_str());
   m.title = trim(first(head, "title"));
   m.genres = list(head, "genres", "genre");
   m.styles = list(head, "styles", "style");
-  if (videos && vid != std::string_view::npos) {
-    // <video src="https://www.youtube.com/watch?v=XXXXXXXXXXX" duration="321" embed="true"><title>…</title>
-    // <description>…</description></video>
-    std::string_view vs = xml.substr(vid);
-    size_t p = 0;
-    while ((p = vs.find("<video ", p)) != std::string_view::npos) {
-      size_t end = vs.find("</video>", p);
-      if (end == std::string_view::npos) break;
-      std::string_view v = vs.substr(p, end - p);
-      p = end + 8;
-      size_t gt = v.find('>');
-      if (gt == std::string_view::npos) continue;
-      std::string_view tag = v.substr(0, gt);
-      size_t w = tag.find("watch?v=");
-      if (w == std::string_view::npos || tag.find("youtube.com") == std::string_view::npos || w + 8 + 11 > tag.size())
-        continue;
-      DiscogsVideo dv;
-      dv.yt = std::string(tag.substr(w + 8, 11));
-      size_t d = tag.find("duration=\"");
-      if (d != std::string_view::npos) dv.duration = std::atoi(std::string(tag.substr(d + 10, 8)).c_str());
-      dv.title = trim(first(v, "title"));
-      dv.official = v.find("Provided to YouTube by") != std::string_view::npos;
-      m.videos.push_back(std::move(dv));
+  if (videos && vid != std::string_view::npos) parse_videos(xml.substr(vid), m.videos);
+  return true;
+}
+
+bool discogs_parse_release(std::string_view xml, DiscogsRelease& r) {
+  r = DiscogsRelease();
+  // <release id="1" status="Accepted">
+  size_t q = xml.find("id=\"");
+  if (q != std::string_view::npos && q < 20) r.id = std::atoll(std::string(xml.substr(q + 4, 20)).c_str());
+  // Lo del disco va antes de la lista de temas (que trae sus propios <title> y <artists>).
+  size_t cut = std::min(xml.find("<tracklist"), xml.find("<videos"));
+  std::string_view head = cut == std::string_view::npos ? xml : xml.substr(0, cut);
+  if (!artists_of(head, r.artists, r.artist_ids, r.credit)) return false;
+  r.title = trim(first(head, "title"));
+  r.country = trim(first(head, "country"));
+  r.year = std::atoi(first(head, "released").substr(0, 4).c_str());
+  r.genres = list(head, "genres", "genre");
+  r.styles = list(head, "styles", "style");
+  // <master_id is_main_release="true">1660109</master_id>
+  size_t mi = head.find("<master_id");
+  if (mi != std::string_view::npos) {
+    size_t gt = head.find('>', mi);
+    if (gt != std::string_view::npos) {
+      r.main = head.substr(mi, gt - mi).find("\"true\"") != std::string_view::npos;
+      r.master_id = std::atoll(std::string(head.substr(gt + 1, 20)).c_str());
+    }
+  }
+  // <labels><label name="Svek" catno="SK032" id="5"/></labels>, <formats><format name="Vinyl" …>
+  auto names = [&](std::string_view block, std::string_view item, std::vector<std::string>& out) {
+    size_t pos = 0;
+    std::string_view b;
+    if (!inner(head, block, pos, b)) return;
+    std::string open = "<" + std::string(item) + " ";
+    for (size_t p = 0; (p = b.find(open, p)) != std::string_view::npos; p += open.size()) {
+      size_t gt = b.find('>', p);
+      std::string n = trim(attr(b.substr(p, gt == std::string_view::npos ? b.size() - p : gt - p), "name"));
+      if (!n.empty() && std::find(out.begin(), out.end(), n) == out.end()) out.push_back(n);
+    }
+  };
+  names("labels", "label", r.labels);
+  names("formats", "format", r.formats);
+  size_t vid = xml.find("<videos");
+  if (vid != std::string_view::npos) parse_videos(xml.substr(vid), r.videos);
+  return true;
+}
+
+bool discogs_parse_artist(std::string_view xml, DiscogsArtist& a) {
+  a = DiscogsArtist();
+  a.id = std::atoll(first(xml, "id").c_str());
+  // El nombre es el primer <name> (los de alias e integrantes vienen después, con id="…").
+  a.name = trim(first(xml, "name"));
+  if (a.id <= 0 || a.name.empty()) return false;
+  a.profile = trim(first(xml, "profile"));
+  size_t pos = 0;
+  std::string_view ms;
+  if (inner(xml, "members", pos, ms)) {
+    // <members><name id="26">Alexi Delano</name>…</members>
+    for (size_t p = 0; (p = ms.find("<name id=\"", p)) != std::string_view::npos;) {
+      size_t gt = ms.find('>', p), end = ms.find("</name>", p);
+      if (gt == std::string_view::npos || end == std::string_view::npos) break;
+      a.member_ids.push_back(std::atoll(std::string(ms.substr(p + 10, 20)).c_str()));
+      a.members.push_back(trim(xml_text(ms.substr(gt + 1, end - gt - 1))));
+      p = end + 7;
     }
   }
   return true;
@@ -224,11 +308,14 @@ std::vector<std::string> discogs_lines(const std::vector<DiscogsRow>& rows, cons
 
 bool discogs_each(const std::string& gz_path, const std::atomic<bool>* cancel,
                   const std::function<void(std::string_view xml)>& each,
-                  const std::function<void(int64_t bytes, int64_t total)>& progress, std::string* err) {
+                  const std::function<void(int64_t bytes, int64_t total)>& progress, std::string* err,
+                  const std::string& tag) {
   auto fail = [&](const std::string& e) {
     if (err) *err = e;
     return false;
   };
+  const std::string open = "<" + tag, close = "</" + tag + ">";
+  const size_t ol = open.size();
   int64_t total = file_info(gz_path).size, bytes = 0;
   FileReader f;
   if (!f.open(gz_path)) return fail(::t("common.open_failed", {{"path", gz_path}}));
@@ -269,22 +356,22 @@ bool discogs_each(const std::string& gz_path, const std::atomic<bool>* cancel,
       break;
     }
     buf.append(outbuf.data(), outbuf.size() - zs.avail_out);
-    // Los <master>…</master> completos que ya llegaron.
+    // Los <tag>…</tag> completos que ya llegaron.
     for (;;) {
-      size_t a = buf.find("<master", scan);
-      while (a != std::string::npos && a + 7 < buf.size() && buf[a + 7] != ' ' && buf[a + 7] != '>')
-        a = buf.find("<master", a + 7);  // <masters> no
-      if (a == std::string::npos || a + 7 >= buf.size()) {
-        scan = buf.size() > 8 ? buf.size() - 8 : 0;
+      size_t a = buf.find(open, scan);
+      while (a != std::string::npos && a + ol < buf.size() && buf[a + ol] != ' ' && buf[a + ol] != '>')
+        a = buf.find(open, a + ol);  // <masters> no
+      if (a == std::string::npos || a + ol >= buf.size()) {
+        scan = buf.size() > ol + 1 ? buf.size() - ol - 1 : 0;
         break;
       }
-      size_t b = buf.find("</master>", a);
+      size_t b = buf.find(close, a);
       if (b == std::string::npos) {
         scan = a;
         break;
       }
       each(std::string_view(buf).substr(a, b - a));
-      scan = b + 9;
+      scan = b + close.size();
     }
     if (scan > (1u << 20)) {
       buf.erase(0, scan);

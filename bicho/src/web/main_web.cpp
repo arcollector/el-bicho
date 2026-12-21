@@ -1,6 +1,7 @@
 // bicho-web: el server del bicho web (Linux, en el VPS, detrás de Caddy).
-//   bicho-web build discogs_YYYYMMDD_masters.xml.gz web.db
+//   bicho-web build discogs_YYYYMMDD_masters.xml.gz [..._releases.xml.gz] [..._artists.xml.gz] web.db
 //   bicho-web ask   [--db web.db] [--ini bicho.ini] [--model proveedor:modelo] "pedido"
+//   bicho-web eval  [--db web.db] [--ini bicho.ini] [--model ...] [--jobs 4] [--out eval-out.txt] web/eval.txt
 //   bicho-web serve [--db web.db] [--ini bicho.ini] [--model ...] [--port 8080] [--host 127.0.0.1]
 //                   [--public carpeta] [--log web-log.db] [--per-ip 20] [--max-tokens-day 5000000] [--busy 8]
 // Las claves del LLM: las de bicho.ini (--ini) o las variables DEEPSEEK_KEY, OPENROUTER_KEY, OPENAI_KEY, NVIDIA_KEY.
@@ -12,6 +13,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -35,9 +37,9 @@
 namespace {
 
 struct Opts {
-  std::string db = "web.db", ini, model = "deepseek:deepseek-flash", host = "127.0.0.1", pub = "public",
-              log = "web-log.db";
-  int port = 8080, per_ip = 20, busy = 8;
+  std::string db = "web.db", ini, model = "deepseek:deepseek-chat", host = "127.0.0.1", pub = "public",
+              log = "web-log.db", out = "eval-out.txt";
+  int port = 8080, per_ip = 20, busy = 8, jobs = 4;
   long long max_tokens_day = 5000000;
   std::vector<std::string> rest;
 };
@@ -56,6 +58,8 @@ Opts parse(int argc, char** argv, int from) {
     else if (a == "--log") o.log = val();
     else if (a == "--per-ip") o.per_ip = std::atoi(val().c_str());
     else if (a == "--busy") o.busy = std::atoi(val().c_str());
+    else if (a == "--jobs") o.jobs = std::atoi(val().c_str());
+    else if (a == "--out") o.out = val();
     else if (a == "--max-tokens-day") o.max_tokens_day = std::atoll(val().c_str());
     else o.rest.push_back(a);
   }
@@ -100,17 +104,34 @@ Json answer_json(const WebAnswer& a) {
 }
 
 int cmd_build(const Opts& o) {
-  if (o.rest.size() != 2) {
-    std::fprintf(stderr, "usage: bicho-web build discogs_YYYYMMDD_masters.xml.gz web.db\n");
+  // Los volcados se reconocen por el nombre (discogs_YYYYMMDD_masters/releases/artists.xml.gz); el último, la base.
+  WebDbInputs in;
+  for (size_t i = 0; i + 1 < o.rest.size(); ++i) {
+    const std::string& p = o.rest[i];
+    if (p.find("masters") != std::string::npos) in.masters = p;
+    else if (p.find("releases") != std::string::npos) in.releases = p;
+    else if (p.find("artists") != std::string::npos) in.artists = p;
+  }
+  if (o.rest.size() < 2 || in.masters.empty()) {
+    std::fprintf(stderr, "usage: bicho-web build discogs_*_masters.xml.gz [discogs_*_releases.xml.gz] "
+                         "[discogs_*_artists.xml.gz] web.db\n");
     return 2;
   }
   std::string err;
   WebDbStats st;
   time_t t0 = std::time(nullptr);
-  bool ok = webdb_build(o.rest[0], o.rest[1], nullptr,
-                        [](int64_t b, int64_t total, const WebDbStats& s) {
-                          std::fprintf(stderr, "\r%3d%%  %lld albums, %lld videos", total ? (int)(b * 100 / total) : 0,
-                                       (long long)s.albums, (long long)s.videos);
+  std::string last;
+  bool ok = webdb_build(in, o.rest.back(), nullptr,
+                        [&](const char* stage, int64_t b, int64_t total, const WebDbStats& s) {
+                          if (last != stage) {
+                            if (!last.empty()) std::fprintf(stderr, "\n");
+                            last = stage;
+                            std::fprintf(stderr, "%s (%lld s)\n", stage, (long long)(std::time(nullptr) - t0));
+                          }
+                          if (total)
+                            std::fprintf(stderr, "\r%3d%%  %lld albums, %lld releases, %lld artists",
+                                         (int)(b * 100 / total), (long long)s.albums, (long long)s.releases,
+                                         (long long)s.artists);
                         },
                         &st, &err);
   std::fprintf(stderr, "\n");
@@ -118,9 +139,12 @@ int cmd_build(const Opts& o) {
     std::fprintf(stderr, "error: %s\n", err.c_str());
     return 1;
   }
-  std::printf("masters: %lld\nalbums: %lld\nartists: %lld\nvideos: %lld (official: %lld)\n%lld s\n",
-              (long long)st.masters, (long long)st.albums, (long long)st.artists, (long long)st.videos,
-              (long long)st.official, (long long)(std::time(nullptr) - t0));
+  std::printf("masters: %lld\nreleases: %lld (main of a master: %lld, without master: %lld)\nalbums: %lld\n"
+              "artists: %lld (bios: %lld, band members: %lld)\nvideos: %lld (official: %lld)\n%lld s\n",
+              (long long)st.masters, (long long)st.releases, (long long)st.main_releases,
+              (long long)st.single_releases, (long long)st.albums, (long long)st.artists, (long long)st.profiles,
+              (long long)st.members, (long long)st.videos, (long long)st.official,
+              (long long)(std::time(nullptr) - t0));
   return 0;
 }
 
@@ -146,6 +170,71 @@ int cmd_ask(const Opts& o) {
   }
   if (!a.tracks.empty()) std::printf("\n%s\n", youtube_list_url(a.tracks).c_str());
   return a.ok ? 0 : 1;
+}
+
+// La prueba fija: cada línea del archivo es un pedido (las vacías y las que empiezan con # no). Corre
+// --jobs a la vez y escribe una línea por pedido, el resumen, y las listas enteras en --out.
+int cmd_eval(const Opts& o) {
+  if (o.rest.size() != 1) {
+    std::fprintf(stderr, "usage: bicho-web eval [--db] [--ini] [--model p:m] [--jobs 4] [--out eval-out.txt] requests.txt\n");
+    return 2;
+  }
+  std::string text;
+  if (!read_file(o.rest[0], text)) {
+    std::fprintf(stderr, "can't read %s\n", o.rest[0].c_str());
+    return 2;
+  }
+  std::vector<std::string> qs;
+  for (const std::string& l : split(text, '\n')) {
+    std::string q = trim(l);
+    if (!q.empty() && q[0] != '#') qs.push_back(q);
+  }
+  LlmConfig llm = make_llm(o);
+  if (llm.kind == LlmKind::None) {
+    std::fprintf(stderr, "no LLM: give --ini or a key variable, and --model\n");
+    return 2;
+  }
+  std::vector<WebAnswer> res(qs.size());
+  std::atomic<size_t> next{0};
+  std::vector<std::thread> pool;
+  for (int j = 0; j < std::max(1, o.jobs); ++j)
+    pool.emplace_back([&]() {
+      for (size_t i; (i = next.fetch_add(1)) < qs.size();) {
+        LlmConfig c = llm;
+        res[i] = web_ask(c, o.db, qs[i]);
+        std::fprintf(stderr, ".");
+      }
+    });
+  for (std::thread& t : pool) t.join();
+  std::fprintf(stderr, "\n");
+
+  std::string out;
+  int ok = 0;
+  long long tin = 0, tout = 0;
+  std::vector<int> times;
+  std::printf("%-4s %-46s %6s %3s %4s %4s %3s %8s\n", "ok", "request", "s", "rnd", "trk", "art", "max", "tokens");
+  for (size_t i = 0; i < qs.size(); ++i) {
+    const WebAnswer& a = res[i];
+    std::map<std::string, int> per;
+    int mx = 0;
+    for (const WebTrack& t : a.tracks) mx = std::max(mx, ++per[t.artist]);
+    ok += a.ok;
+    tin += a.tokens_in;
+    tout += a.tokens_out;
+    times.push_back(a.ms);
+    std::string q = qs[i].size() > 46 ? qs[i].substr(0, 43) + "..." : qs[i];
+    std::printf("%-4s %-46s %6.1f %3d %4zu %4zu %3d %8d%s%s\n", a.ok ? "ok" : "FAIL", q.c_str(), a.ms / 1000.0, a.rounds,
+                a.tracks.size(), per.size(), mx, a.tokens_in + a.tokens_out, a.ok ? "" : "  ", a.ok ? "" : a.error.c_str());
+    out += "### " + qs[i] + "\n" + (a.ok ? "" : "ERROR: " + a.error + "\n") + a.title + "\n" + a.text + "\n";
+    for (const WebTrack& t : a.tracks)
+      out += "  " + t.artist + " - " + t.title + "  [" + t.album + ", " + std::to_string(t.year) + "]\n";
+    out += "\n" + a.trace + "\n";
+  }
+  std::sort(times.begin(), times.end());
+  std::printf("\n%d/%zu ok, median %.1f s, max %.1f s, tokens %lld in + %lld out\n", ok, qs.size(),
+              times.empty() ? 0 : times[times.size() / 2] / 1000.0, times.empty() ? 0 : times.back() / 1000.0, tin, tout);
+  if (!write_file_atomic(o.out, out)) std::fprintf(stderr, "can't write %s\n", o.out.c_str());
+  return 0;
 }
 
 // --- El server ------------------------------------------------------------------------------------
@@ -361,8 +450,9 @@ int main(int argc, char** argv) {
   i18n_init("", "en");
   if (argc < 2) {
     std::fprintf(stderr,
-                 "bicho-web build discogs_YYYYMMDD_masters.xml.gz web.db\n"
+                 "bicho-web build discogs_*_masters.xml.gz [discogs_*_releases.xml.gz] [discogs_*_artists.xml.gz] web.db\n"
                  "bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] \"request\"\n"
+                 "bicho-web eval [--db web.db] [--ini bicho.ini] [--model p:m] [--jobs 4] [--out eval-out.txt] requests.txt\n"
                  "bicho-web serve [--db web.db] [--ini bicho.ini] [--model p:m] [--port 8080] [--host 127.0.0.1]\n"
                  "                [--public dir] [--log web-log.db] [--per-ip 20] [--max-tokens-day 5000000] [--busy 8]\n");
     return 2;
@@ -371,6 +461,7 @@ int main(int argc, char** argv) {
   Opts o = parse(argc, argv, 2);
   if (cmd == "build") return cmd_build(o);
   if (cmd == "ask") return cmd_ask(o);
+  if (cmd == "eval") return cmd_eval(o);
   if (cmd == "serve") {
     Server s;
     s.o = o;

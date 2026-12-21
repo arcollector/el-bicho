@@ -22,9 +22,11 @@ std::string system_prompt() {
              "A visitor tells you what they want to hear and you build them a YouTube playlist.\n\n"
              "How:\n"
              "1. Query the database with the sql tool (read-only SQLite, schema below). Find albums that fit the request: "
-             "style, era, mood, scene. There are no countries in the database: use your own knowledge of the bands and "
+             "style, era, mood, scene, country (artists.country), label. Use your own knowledge of the bands too, and "
              "check that they are in it.\n"
-             "2. Pick songs from the videos of those albums. Prefer official = 1. Skip full-album uploads and long mixes "
+             "2. Pick songs from the videos of those albums. Prefer official = 1 when there is one, but most underground "
+             "and older music only has fan uploads (official = 0): those are fine, do not filter them out. Skip "
+             "full-album uploads and long mixes "
              "(duration > 900) unless asked. One video per song. Vary the artists: at most 2 songs per artist unless the "
              "visitor asks for one artist.\n"
              "3. Unless the visitor asks for hits, favor what they probably don't know: lesser-known bands and deep cuts "
@@ -231,13 +233,30 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
   o.max_tokens = 2000;
   o.temperature = 0.5f;
   bool listed = false, nudged = false, crowded = false;
+  int retries = 0;
+  bool hurried = false;
   std::set<std::string> shown;  // los ids que salieron en sus consultas
   for (int round = 0; round < kMaxRounds; ++round) {
     a.rounds = round + 1;
+    // Quedan 2 vueltas y no hay lista: que la arme con lo que ya encontró (una vez).
+    if (round == kMaxRounds - 2 && !listed && !hurried) {
+      hurried = true;
+      msgs.push_back(LlmMsg("user", "(Time is almost up: call playlist now with the best video ids you already found.)"));
+    }
     LlmReply r = llm_chat(llm, msgs, o, cancel);
     a.tokens_in += r.tokens_in;
     a.tokens_out += r.tokens_out;
     if (!r.ok) {
+      // Vacía o un tropiezo de conexión: se repite (hasta 2 veces por pedido).
+      if ((r.empty || r.hiccup) && !r.cancelled && retries < 2) {
+        ++retries;
+        continue;
+      }
+      // La lista ya estaba: sin el comentario, igual sirve.
+      if (listed) {
+        a.ok = true;
+        break;
+      }
       a.error = r.error;
       break;
     }
@@ -285,7 +304,7 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
         if (t.empty()) {
           out = unseen ? "Not done: those ids did not come from your sql results. Only use videos.yt values your queries returned."
                        : "Not done: none of those ids is in videos.yt. Use ids from the videos table.";
-        } else if (t.size() < 15 && (cut || unseen) && !crowded) {
+        } else if (t.size() < 15 && (cut || unseen) && !crowded && round < kMaxRounds - 2) {  // al final, la corta
           crowded = true;
           out = "Not done: only " + std::to_string(t.size()) + " left (at most 2 songs per artist, and only ids your sql returned)." +
                 " Find more with sql and call playlist again with 15 to 30 ids.";

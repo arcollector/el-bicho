@@ -34,11 +34,35 @@ struct DiscogsMaster {
 // Lee un <master>…</master>. false si no tiene artistas. `videos`: también los de YouTube.
 bool discogs_parse_master(std::string_view xml, DiscogsMaster& m, bool videos = false);
 
-// Recorre el volcado de una pasada (descomprimiendo de a pedazos) y llama a `each` con cada
-// <master …>…</master> completo. `progress`: cada 4 MB del .gz leídos.
+// Un <release> del volcado de releases: cada edición, con país, sellos y formato.
+struct DiscogsRelease {
+  int64_t id = 0, master_id = 0;
+  bool main = false;                 // la edición principal de su master
+  std::vector<std::string> artists;
+  std::vector<int64_t> artist_ids;
+  std::string credit;
+  std::string title, country;
+  int year = 0;                      // de <released> (0 si no hay)
+  std::vector<std::string> genres, styles, labels, formats;
+  std::vector<DiscogsVideo> videos;
+};
+bool discogs_parse_release(std::string_view xml, DiscogsRelease& r);
+
+// Un <artist> del volcado de artistas: la bio y, si es una banda, sus integrantes.
+struct DiscogsArtist {
+  int64_t id = 0;
+  std::string name, profile;
+  std::vector<int64_t> member_ids;
+  std::vector<std::string> members;
+};
+bool discogs_parse_artist(std::string_view xml, DiscogsArtist& a);
+
+// Recorre un volcado de una pasada (descomprimiendo de a pedazos) y llama a `each` con cada
+// <tag …>…</tag> completo ("master", "release" o "artist"). `progress`: cada 4 MB del .gz leídos.
 bool discogs_each(const std::string& gz_path, const std::atomic<bool>* cancel,
                   const std::function<void(std::string_view xml)>& each,
-                  const std::function<void(int64_t bytes, int64_t total)>& progress, std::string* err);
+                  const std::function<void(int64_t bytes, int64_t total)>& progress, std::string* err,
+                  const std::string& tag = "master");
 // "Inhumation (3)" → "Inhumation": Discogs numera así a los artistas con el mismo nombre.
 std::string discogs_base_name(const std::string& name);
 
