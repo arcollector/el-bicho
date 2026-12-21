@@ -50,6 +50,29 @@ Se cambian sin reiniciar el server:
   distinta por día, sin guardar IPs ni poder seguir a nadie de un día al otro.
 - **La marca 👍 / 👎** y cuándo se puso.
 
+## Lo nuestro: `web-state.db` y el indexador de videos
+
+`web.db` se rearma cada mes con los volcados nuevos de Discogs y se pisa entera. Lo que juntamos nosotros va en
+otra base, `web-state.db`, que no se pisa nunca:
+
+- **Videos verificados:** el id, si funciona, si lo borraron o es privado, y cuándo se chequeó.
+- **Las marcas 👍 / 👎**, de cada lista y de cada tema.
+- **Videos que no están en Discogs:** si un tema no tiene link, o el que hay está muerto, el que encontremos.
+
+El indexador chequea los videos de dos formas:
+
+1. **Los que salen en listas:** cada video que el bicho pone en una lista se chequea en ese momento o al rato.
+   Es poco volumen y cubre lo que la gente ve.
+2. **Un barrido de fondo:** la API oficial de YouTube (`videos.list`) chequea 50 videos por llamada; con la cuota
+   gratis son unos 500 mil por día, así que los ~6 millones de la base se revisan en unas dos semanas. Hace falta una
+   clave de la API de YouTube (Google Cloud, gratis).
+
+Las condiciones de la API de YouTube piden no guardar sus datos más de 30 días sin volver a consultarlos: cada
+video se rechequea antes de los 30 días (conviene igual, porque los videos se mueren).
+
+El bicho prefiere los videos verificados y nunca pone uno que se sabe muerto. En el panel: cuántos videos hay
+verificados, cuántos muertos, y cuánto falta del barrido.
+
 ## Después, cuando se cobre
 
 - Usuarios y los créditos de cada uno.
