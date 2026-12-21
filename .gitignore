@@ -12,6 +12,7 @@ bicho/tools/xp_dlls/*.DLL
 # ISOs y otras cosas grandes que no van al repo
 trash/
 
-# El panel: las dependencias y lo compilado (./build.sh admin)
+# La página y el panel: las dependencias y lo compilado (./build.sh front)
 web/admin/node_modules/
-web/public/admin/
+web/site/node_modules/
+web/public/
