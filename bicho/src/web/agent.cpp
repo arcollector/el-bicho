@@ -45,6 +45,10 @@ std::string system_prompt() {
              "Discogs, SQL or where your data comes from. Only name artists that are in the playlist.\n"
              "With sql, keep queries small: always use LIMIT, filter through the indexed tables, and add ORDER BY random() "
              "to sample (rows otherwise come back in id order, old famous records first).\n\n"
+             "Refuse (with the refuse tool, before any search) requests that ask for music to accompany or encourage "
+             "hurting someone, crimes, self-harm or suicide, abuse, or hatred against a group of people, even as a joke. "
+             "Dark music itself is fine: songs about murder, war, horror or death, gore metal, murder ballads, a "
+             "horror-movie night. Also refuse requests that have nothing to do with music.\n\n"
              "Database:\n") +
          webdb_schema_for_llm();
 }
@@ -141,6 +145,27 @@ Json tools() {
     p.set("properties", props);
     Json req = Json::array();
     req.push("videos");
+    p.set("required", req);
+    f.set("parameters", p);
+    Json w = Json::object();
+    w.set("type", "function");
+    w.set("function", f);
+    t.push(w);
+  }
+  {
+    Json f = Json::object();
+    f.set("name", "refuse");
+    f.set("description", "Turn the request down instead of building a playlist. Call it alone, as your first and only step.");
+    Json p = Json::object();
+    p.set("type", "object");
+    Json props = Json::object();
+    Json m = Json::object();
+    m.set("type", "string");
+    m.set("description", "What you say to the visitor: one short sentence, in their language and your voice");
+    props.set("message", m);
+    p.set("properties", props);
+    Json req = Json::array();
+    req.push("message");
     p.set("required", req);
     f.set("parameters", p);
     Json w = Json::object();
@@ -509,6 +534,19 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
       msgs.push_back(LlmMsg("user", "(Build the playlist first: find the songs with sql and call playlist.)"));
       continue;
     }
+    // Se negó: no se arma nada, y el mensaje es lo que ve el visitante.
+    for (const LlmToolCall& c : r.calls)
+      if (c.name == "refuse") {
+        a.error = "refused";
+        a.text = trim(c.args["message"].str());
+        if (a.text.empty()) a.text = trim(r.text);
+        a.trace += "refuse: " + a.text + "\n";
+        WebCall wc;
+        wc.tool = "refuse";
+        wc.note = a.text;
+        a.calls.push_back(std::move(wc));
+      }
+    if (a.error == "refused") break;
     msgs.push_back(LlmMsg::assistant_calls(r.text, r.calls));
     for (const LlmToolCall& c : r.calls) {
       std::string out;
@@ -580,7 +618,7 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
         a.trace += "playlist: " + std::to_string(t.size()) + " ok, " + std::to_string(bad.size()) + " bad, " +
                    std::to_string(unseen) + " invented, " + std::to_string(cut) + " cut\n";
       } else {
-        out = "Unknown tool: use songs, sql or playlist.";
+        out = "Unknown tool: use songs, sql, playlist or refuse.";
       }
       wc.ms = (int)std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::now() - c0).count();
       if (c.name == "songs" || c.name == "sql") wc.rows = rows_in(out);

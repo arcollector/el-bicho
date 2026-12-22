@@ -68,6 +68,8 @@
         showEmpty('hourglass_top', 'BiCHO is swamped right now.', 'Too many people digging at once. Give it a minute and try again.');
       else if (j.error === 'offline')
         showEmpty('bedtime', 'BiCHO is resting.', 'Some maintenance going on. Come back in a while.');
+      else if (j.error === 'refused')
+        showEmpty('block', 'BiCHO passes on that one.', j.text || 'Try asking for something else.');
       else if (j.error === 'no playlist')
         showEmpty('search_off', 'Nothing in the crates for that one.', "BiCHO couldn't match enough tracks with YouTube uploads. Try a broader genre, decade, or mood.");
       else showEmpty('error', 'Something broke on our side.', 'Not your fault. Try again in a moment.');
