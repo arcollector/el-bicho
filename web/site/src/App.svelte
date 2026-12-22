@@ -141,23 +141,27 @@
       <h1 class="font-headline text-headline-lg text-dark-on-surface text-balance">{t('headline')}</h1>
 
       <form onsubmit={(e) => { e.preventDefault(); stopMic(); ask(q); }}
-        class="flex items-end gap-gutter-sm bg-dark-surface-container-high border border-dark-outline-variant rounded-2xl p-2 focus-within:border-dark-primary transition-colors duration-state-change">
-        {#if SR}
-          <button type="button" onclick={mic} aria-label={t('mic')} aria-pressed={listening} title={t('mic')}
-            class="w-10 h-10 rounded-xl border hover:text-dark-primary hover:border-dark-primary/60 inline-flex items-center justify-center shrink-0 transition-colors duration-state-change cursor-pointer {listening
-              ? 'bg-dark-primary-container text-dark-primary border-dark-primary'
-              : 'bg-dark-surface-container-low text-dark-on-surface-variant border-dark-outline-variant'}">
-            <span class="material-symbols-outlined text-title-md" aria-hidden="true">{listening ? 'graphic_eq' : 'mic'}</span>
-          </button>
-        {/if}
+        class="flex flex-col gap-gutter-sm bg-dark-surface-container-high border border-dark-outline-variant rounded-2xl p-3 focus-within:border-dark-primary transition-colors duration-state-change">
         <label for="prompt" class="sr-only">{t('label')}</label>
         <textarea id="prompt" bind:this={input} bind:value={q} rows="3" maxlength="500" autocomplete="off"
           placeholder={listening ? t('listening') : t('placeholder')}
           onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); stopMic(); ask(q); } }}
-          class="flex-1 min-w-0 border-0 bg-transparent text-dark-on-surface font-body text-body-lg placeholder:text-dark-on-surface-variant focus:ring-0 px-1 py-1 resize-none h-24 sm:h-16"></textarea>
-        <button type="submit" aria-label={t('build')} title={t('build')} class="w-10 h-10 rounded-xl bg-dark-primary text-dark-on-primary hover:opacity-90 inline-flex items-center justify-center shrink-0 transition-opacity duration-state-change cursor-pointer">
-          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
-        </button>
+          class="w-full border-0 bg-transparent text-dark-on-surface font-body text-body-lg placeholder:text-dark-on-surface-variant focus:ring-0 px-1 py-1 resize-none h-24 sm:h-16"></textarea>
+        <div class="flex items-center justify-between gap-gutter-sm">
+          {#if SR}
+            <button type="button" onclick={mic} aria-label={t('mic')} aria-pressed={listening} title={t('mic')}
+              class="w-10 h-10 rounded-xl border hover:text-dark-primary hover:border-dark-primary/60 inline-flex items-center justify-center shrink-0 transition-colors duration-state-change cursor-pointer {listening
+                ? 'bg-dark-primary-container text-dark-primary border-dark-primary'
+                : 'bg-dark-surface-container-low text-dark-on-surface-variant border-dark-outline-variant'}">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">{listening ? 'graphic_eq' : 'mic'}</span>
+            </button>
+          {:else}
+            <span></span>
+          {/if}
+          <button type="submit" aria-label={t('build')} title={t('build')} class="w-10 h-10 rounded-xl bg-dark-primary text-dark-on-primary hover:opacity-90 inline-flex items-center justify-center shrink-0 transition-opacity duration-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
       </form>
 
       <div class="flex flex-wrap items-center gap-gutter-sm">
