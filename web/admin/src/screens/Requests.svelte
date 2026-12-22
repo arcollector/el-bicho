@@ -4,7 +4,7 @@
   import { when, money, secs } from '../lib/fmt.js';
   import Rate from '../lib/Rate.svelte';
 
-  let filter = $state('all');
+  let filter = $state(new URLSearchParams(location.search).get('filter') || 'all');
   let q = $state('');
   let rows = $state([]);
   let counts = $state({});
@@ -18,7 +18,11 @@
     { id: 'failed', label: 'Failed only', count: 'failed' },
     { id: 'good', label: 'Thumbs up', count: 'good' },
     { id: 'bad', label: 'Thumbs down', count: 'bad' },
+    { id: 'blocked', label: 'Blocked', count: 'blocked' },
   ];
+
+  // Por qué rebotó un pedido antes de llegar al LLM.
+  const reasons = { limit: 'daily limit', busy: 'swamped (all slots busy)', offline: 'site was off', budget: 'daily money cap' };
 
   const qs = (before) =>
     'requests?filter=' + filter + (q.trim() ? '&q=' + encodeURIComponent(q.trim()) : '') + (before ? '&before=' + before : '');
@@ -136,15 +140,23 @@
           {#each rows as r (r.id)}
             <tr class="hover:bg-dark-surface-container-high/60 transition-colors duration-state-change">
               <td class="py-3 px-4 font-mono text-mono-sm text-dark-on-surface-variant tabular-nums whitespace-nowrap">{when(r.at)}</td>
-              <td class="py-3 px-4"><a href="/admin/request/{r.id}" class="font-body text-body-md text-dark-on-surface hover:text-dark-primary transition-colors duration-state-change">"{r.q}"</a></td>
+              <td class="py-3 px-4">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {#if r.blocked}<span class="font-body text-body-md text-dark-on-surface">"{r.q}"</span>
+                  {:else}<a href="/admin/request/{r.id}" class="font-body text-body-md text-dark-on-surface hover:text-dark-primary transition-colors duration-state-change">"{r.q}"</a>{/if}
+                  {#if r.visitor}<span title="Visitor (the tag changes every day)" class="font-mono text-mono-sm text-dark-on-surface-variant">#{r.visitor}</span>{/if}
+                  {#if r.try > 1}<span title="Same visitor, same request, {r.try} times" class="px-1.5 py-0.5 rounded font-mono text-mono-sm bg-dark-primary-container text-dark-primary">try {r.try}</span>{/if}
+                </div>
+              </td>
               <td class="py-3 px-4 whitespace-nowrap">
-                {#if r.ok}<span class="font-mono text-mono-sm text-success">ok</span>
+                {#if r.blocked}<span class="font-mono text-mono-sm text-warning">blocked · {reasons[r.reason] || r.reason}</span>
+                {:else if r.ok}<span class="font-mono text-mono-sm text-success">ok</span>
                 {:else}<span class="font-mono text-mono-sm text-dark-error">failed · {r.error || 'unknown'}</span>{/if}
               </td>
-              <td class="py-3 px-4 font-mono text-mono-sm text-dark-on-surface tabular-nums">{r.n}</td>
-              <td class="py-3 px-4 font-mono text-mono-sm text-dark-on-surface-variant tabular-nums whitespace-nowrap">{secs(r.ms)}</td>
-              <td class="py-3 px-4 font-mono text-mono-sm text-dark-primary tabular-nums">{money(r.cost)}</td>
-              <td class="py-3 px-4 text-right"><Rate rating={r.rating} onrate={(v) => rate(r, v)} /></td>
+              <td class="py-3 px-4 font-mono text-mono-sm text-dark-on-surface tabular-nums">{r.blocked ? '—' : r.n}</td>
+              <td class="py-3 px-4 font-mono text-mono-sm text-dark-on-surface-variant tabular-nums whitespace-nowrap">{r.blocked ? '—' : secs(r.ms)}</td>
+              <td class="py-3 px-4 font-mono text-mono-sm text-dark-primary tabular-nums">{r.blocked ? '—' : money(r.cost)}</td>
+              <td class="py-3 px-4 text-right">{#if !r.blocked}<Rate rating={r.rating} onrate={(v) => rate(r, v)} />{/if}</td>
             </tr>
           {/each}
         </tbody>

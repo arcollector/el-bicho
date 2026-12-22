@@ -440,6 +440,10 @@ struct Server {
     // si es un celular y si es la app instalada.
     exec("CREATE TABLE IF NOT EXISTS visits(at INTEGER, visitor TEXT, ref TEXT, mobile INTEGER, app INTEGER)");
     exec("CREATE INDEX IF NOT EXISTS visits_at ON visits(at)");
+    // Los pedidos que rebotaron antes del LLM: por el límite, saturado, la página apagada o el tope de plata.
+    exec("CREATE TABLE IF NOT EXISTS bounces(at INTEGER, visitor TEXT, q TEXT, reason TEXT)");
+    exec("CREATE INDEX IF NOT EXISTS bounces_at ON bounces(at)");
+    exec("CREATE INDEX IF NOT EXISTS asks_visitor ON asks(visitor, q)");
 
     // La prueba fija arranca con el archivo de --tests (la primera vez).
     Stmt cnt(log, "SELECT count(*) FROM tests");
@@ -596,6 +600,21 @@ struct Server {
     reply(fd, 200, "text/plain", "ok");
   }
 
+  // Un pedido rebotado antes de llegar al LLM (límite, saturado, apagado, sin plata): se guarda para el panel y se
+  // contesta. Con mu tomado. Hasta 50 por visitante por día, para que alguien insistiendo no llene el log.
+  void bounce_locked(int fd, const Request& r, const std::string& q, int code, const char* reason) {
+    if (log) {
+      std::string v = visitor_of(r);
+      long long now = (long long)std::time(nullptr);
+      Stmt n(log, "SELECT count(*) FROM bounces WHERE visitor = ?1 AND at >= ?2");
+      n.bind(1, v).bind(2, (now / 86400) * 86400);
+      if (n.row() && n.i(0) < 50)
+        Stmt(log, "INSERT INTO bounces(at, visitor, q, reason) VALUES(?1, ?2, ?3, ?4)")
+            .bind(1, now).bind(2, v).bind(3, q).bind(4, std::string(reason)).run();
+    }
+    reply_json(fd, code, error_json(reason));
+  }
+
   void ask(int fd, const Request& r) {
     Json in;
     if (!Json::parse(r.body, in) || !in["q"].is_string()) return reply_json(fd, 400, error_json("bad request"));
@@ -618,21 +637,21 @@ struct Server {
     };
     {
       std::lock_guard<std::mutex> l(mu);
-      if (!set.online) return reply_json(fd, 503, error_json("offline"));
+      if (!set.online) return bounce_locked(fd, r, q, 503, "offline");
       today = day();
-      if (spent_since((long long)today * 86400) >= set.cap_usd) return reply_json(fd, 429, error_json("budget"));
+      if (spent_since((long long)today * 86400) >= set.cap_usd) return bounce_locked(fd, r, q, 429, "budget");
       // set.per_ip listas cada 24 h; el pedido que sigue bloquea la IP 24 h. El dueño (cookie de ?secret=) no.
       if (!owner) {
         long long now = (long long)std::time(nullptr);
         Stmt b(log, "SELECT until FROM ip_blocks WHERE ip = ?1");
         b.bind(1, iph);
-        if (b.row() && b.i(0) > now) return reply_json(fd, 429, error_json("limit"));
+        if (b.row() && b.i(0) > now) return bounce_locked(fd, r, q, 429, "limit");
         Stmt n(log, "SELECT count(*) FROM ip_lists WHERE ip = ?1 AND at > ?2");
         n.bind(1, iph).bind(2, now - 86400);
         int made = (n.row() ? (int)n.i(0) : 0) + asking[iph];
         if (made >= set.per_ip) {
           Stmt(log, "INSERT OR REPLACE INTO ip_blocks(ip, until) VALUES(?1, ?2)").bind(1, iph).bind(2, now + 86400).run();
-          return reply_json(fd, 429, error_json("limit"));
+          return bounce_locked(fd, r, q, 429, "limit");
         }
         asking[iph]++;
       }
@@ -642,7 +661,8 @@ struct Server {
     if (running.fetch_add(1) >= o.busy) {
       running.fetch_sub(1);
       done(false);
-      return reply_json(fd, 503, error_json("busy"));
+      std::lock_guard<std::mutex> l(mu);
+      return bounce_locked(fd, r, q, 503, "busy");
     }
     // Con stream, lo que va haciendo le llega a la página en el momento ({"step": "…"}), y al final la respuesta.
     // Sin Content-Length: la respuesta termina cuando se cierra la conexión.
@@ -783,6 +803,9 @@ struct Server {
       Stmt l(log, "SELECT count(DISTINCT visitor) FROM asks WHERE at >= ?1 AND ok = 1");
       l.bind(1, d0);
       t.set("listed_visitors", l.row() ? (double)l.i(0) : 0.0);
+      Stmt b(log, "SELECT count(*) FROM bounces WHERE at >= ?1");
+      b.bind(1, d0);
+      t.set("blocked", b.row() ? (double)b.i(0) : 0.0);
     }
     j.set("today", t);
     // Las visitas de los últimos 30 días: el embudo (visitante-día: abrió → pidió → se llevó una lista),
@@ -860,8 +883,8 @@ struct Server {
   }
 
   Json ask_row(Stmt& q, bool full) {
-    // Columnas: rowid, at, q, ok, n, ms, cost, rating, error, model [, title, text, rounds, tokens_in, tokens_out,
-    // tracks, calls, trace]
+    // Columnas: rowid, at, q, ok, n, ms, cost, rating, error, model, visitor, try [, title, text, rounds, tokens_in,
+    // tokens_out, tracks, calls, trace]
     Json x = Json::object();
     x.set("id", (double)q.i(0));
     x.set("at", (double)q.i(1));
@@ -873,28 +896,35 @@ struct Server {
     x.set("rating", (int)q.i(7));
     x.set("error", q.s(8));
     x.set("model", q.s(9));
+    x.set("visitor", q.s(10).substr(0, 4));  // lo justo para distinguir a la gente del mismo día
+    x.set("try", (int)q.i(11));
     if (full) {
-      x.set("title", q.s(10));
-      x.set("text", q.s(11));
-      x.set("rounds", (int)q.i(12));
-      x.set("tokens_in", (int)q.i(13));
-      x.set("tokens_out", (int)q.i(14));
+      x.set("title", q.s(12));
+      x.set("text", q.s(13));
+      x.set("rounds", (int)q.i(14));
+      x.set("tokens_in", (int)q.i(15));
+      x.set("tokens_out", (int)q.i(16));
       Json tr, cs;
-      Json::parse(q.s(15).empty() ? "[]" : q.s(15), tr);
-      Json::parse(q.s(16).empty() ? "[]" : q.s(16), cs);
+      Json::parse(q.s(17).empty() ? "[]" : q.s(17), tr);
+      Json::parse(q.s(18).empty() ? "[]" : q.s(18), cs);
       x.set("tracks", tr);
       x.set("calls", cs);
-      x.set("trace", q.s(17));
+      x.set("trace", q.s(19));
     }
     return x;
   }
 
-  static constexpr const char* kRowCols = "rowid, at, q, ok, n, ms, coalesce(cost, 0), coalesce(rating, 0), error, model";
+  // try: el intento número cuánto es de ese visitante con ese mismo pedido (contando los rebotados).
+  static constexpr const char* kRowCols =
+      "rowid, at, q, ok, n, ms, coalesce(cost, 0), coalesce(rating, 0), error, model, coalesce(visitor, ''), "
+      "(SELECT count(*) FROM asks b WHERE b.visitor = asks.visitor AND b.q = asks.q AND b.rowid <= asks.rowid) + "
+      "(SELECT count(*) FROM bounces x WHERE x.visitor = asks.visitor AND x.q = asks.q AND x.at <= asks.at)";
 
   Json requests(const Request& r) {
     std::string f = r.query.count("filter") ? r.query.at("filter") : "all";
     std::string text = r.query.count("q") ? r.query.at("q") : "";
     long long before = r.query.count("before") ? std::atoll(r.query.at("before").c_str()) : 0;
+    if (f == "blocked") return bounced(text, before);
     std::string w = "1";
     if (f == "ok") w += " AND ok = 1";
     else if (f == "failed") w += " AND ok = 0";
@@ -919,6 +949,11 @@ struct Server {
     Json j = Json::object();
     j.set("rows", rows);
     j.set("more", more);
+    j.set("counts", counts_locked());
+    return j;
+  }
+
+  Json counts_locked() {
     Json counts = Json::object();
     Stmt c(log, "SELECT count(*), coalesce(sum(ok = 0), 0), coalesce(sum(rating = 1), 0), coalesce(sum(rating = -1), 0) FROM asks");
     if (c.row()) {
@@ -927,7 +962,44 @@ struct Server {
       counts.set("good", (double)c.i(2));
       counts.set("bad", (double)c.i(3));
     }
-    j.set("counts", counts);
+    Stmt b(log, "SELECT count(*) FROM bounces");
+    counts.set("blocked", b.row() ? (double)b.i(0) : 0.0);
+    return counts;
+  }
+
+  // Los rebotados: no llegaron al LLM, así que no tienen detalle. id negativo para no confundirlos con los pedidos.
+  Json bounced(const std::string& text, long long before) {
+    std::string w = "1";
+    if (!text.empty()) w += " AND instr(lower(q), lower(?1)) > 0";
+    if (before) w += " AND rowid < ?2";
+    std::lock_guard<std::mutex> l(mu);
+    Stmt q(log, "SELECT rowid, at, q, reason, visitor, "
+                "(SELECT count(*) FROM bounces y WHERE y.visitor = bounces.visitor AND y.q = bounces.q AND y.rowid <= bounces.rowid) + "
+                "(SELECT count(*) FROM asks a WHERE a.visitor = bounces.visitor AND a.q = bounces.q AND a.at <= bounces.at) "
+                "FROM bounces WHERE " + w + " ORDER BY rowid DESC LIMIT 51");
+    if (!text.empty()) q.bind(1, text);
+    if (before) q.bind(2, before);
+    Json rows = Json::array();
+    bool more = false;
+    while (q.row()) {
+      if (rows.size() == 50) {
+        more = true;
+        break;
+      }
+      Json x = Json::object();
+      x.set("id", (double)q.i(0));
+      x.set("at", (double)q.i(1));
+      x.set("q", q.s(2));
+      x.set("reason", q.s(3));
+      x.set("visitor", q.s(4).substr(0, 4));
+      x.set("try", (int)q.i(5));
+      x.set("blocked", true);
+      rows.push(x);
+    }
+    Json j = Json::object();
+    j.set("rows", rows);
+    j.set("more", more);
+    j.set("counts", counts_locked());
     return j;
   }
 

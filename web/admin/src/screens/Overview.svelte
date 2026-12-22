@@ -81,7 +81,7 @@
     <div class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-md flex flex-col gap-1">
       <span class="font-mono text-mono-sm text-dark-on-surface-variant">Requests today</span>
       <span class="font-headline text-headline-lg text-dark-on-surface tabular-nums">{num(t.requests)}</span>
-      <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">{num(t.ok)} ok · {num(failed)} failed</span>
+      <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">{num(t.ok)} ok · {num(failed)} failed{#if t.blocked} · <a href="/admin/requests?filter=blocked" class="text-warning hover:underline">{num(t.blocked)} blocked</a>{/if}</span>
     </div>
 
     <div class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-md flex flex-col gap-1">
