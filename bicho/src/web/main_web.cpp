@@ -436,6 +436,10 @@ struct Server {
     exec("CREATE TABLE IF NOT EXISTS ip_lists(ip TEXT, at INTEGER)");
     exec("CREATE INDEX IF NOT EXISTS ip_lists_ip ON ip_lists(ip, at)");
     exec("CREATE TABLE IF NOT EXISTS ip_blocks(ip TEXT PRIMARY KEY, until INTEGER)");
+    // Cada vez que se abre la página (la avisa la página misma): el visitante como en asks, de qué sitio vino,
+    // si es un celular y si es la app instalada.
+    exec("CREATE TABLE IF NOT EXISTS visits(at INTEGER, visitor TEXT, ref TEXT, mobile INTEGER, app INTEGER)");
+    exec("CREATE INDEX IF NOT EXISTS visits_at ON visits(at)");
 
     // La prueba fija arranca con el archivo de --tests (la primera vez).
     Stmt cnt(log, "SELECT count(*) FROM tests");
@@ -568,6 +572,30 @@ struct Server {
   // Un evento de text/event-stream: "data: {...}\n\n".
   static void send_event(int fd, const Json& j) { send_all(fd, "data: " + j.dump() + "\n\n"); }
 
+  // El visitante: un hash de la IP que cambia todos los días (no se puede seguir a nadie de un día al otro).
+  std::string visitor_of(const Request& r) { return sha256_hex(secret + "|" + std::to_string(day()) + "|" + r.ip, 8); }
+
+  // La página avisa que se abrió: {"ref": "sitio de donde vino", "mobile": bool, "app": bool}.
+  void hi(int fd, const Request& r) {
+    Json in;
+    Json::parse(r.body, in);
+    std::string ref = in["ref"].is_string() ? in["ref"].str() : "";
+    if (ref.size() > 100) ref.resize(100);
+    if (!o.admin_secret.empty() && gate_open(r)) return reply(fd, 200, "text/plain", "ok");  // el dueño no cuenta
+    {
+      std::lock_guard<std::mutex> l(mu);
+      std::string v = visitor_of(r);
+      long long now = (long long)std::time(nullptr);
+      Stmt n(log, "SELECT count(*) FROM visits WHERE visitor = ?1 AND at >= ?2");
+      n.bind(1, v).bind(2, (now / 86400) * 86400);
+      if (n.row() && n.i(0) < 50)  // alguien recargando sin parar no infla nada
+        Stmt(log, "INSERT INTO visits(at, visitor, ref, mobile, app) VALUES(?1, ?2, ?3, ?4, ?5)")
+            .bind(1, now).bind(2, v).bind(3, ref).bind(4, in["mobile"].boolean() ? 1 : 0)
+            .bind(5, in["app"].boolean() ? 1 : 0).run();
+    }
+    reply(fd, 200, "text/plain", "ok");
+  }
+
   void ask(int fd, const Request& r) {
     Json in;
     if (!Json::parse(r.body, in) || !in["q"].is_string()) return reply_json(fd, 400, error_json("bad request"));
@@ -609,7 +637,7 @@ struct Server {
         asking[iph]++;
       }
       c = llm;  // cada pedido con su copia
-      visitor = sha256_hex(secret + "|" + std::to_string(today) + "|" + r.ip, 8);
+      visitor = visitor_of(r);
     }
     if (running.fetch_add(1) >= o.busy) {
       running.fetch_sub(1);
@@ -745,7 +773,47 @@ struct Server {
       while (q.row()) ms.push_back(q.i(0));
       t.set("median_ms", ms.empty() ? 0.0 : (double)ms[ms.size() / 2]);
     }
+    {
+      Stmt q(log, "SELECT count(*), count(DISTINCT visitor) FROM visits WHERE at >= ?1");
+      q.bind(1, d0);
+      if (q.row()) {
+        t.set("visits", (double)q.i(0));
+        t.set("page_visitors", (double)q.i(1));
+      }
+      Stmt l(log, "SELECT count(DISTINCT visitor) FROM asks WHERE at >= ?1 AND ok = 1");
+      l.bind(1, d0);
+      t.set("listed_visitors", l.row() ? (double)l.i(0) : 0.0);
+    }
     j.set("today", t);
+    // Las visitas de los últimos 30 días: el embudo (visitante-día: abrió → pidió → se llevó una lista),
+    // de dónde vienen y en qué.
+    {
+      long long from = d0 - 29 * 86400;
+      Json tr = Json::object();
+      auto one = [&](const char* sql) {
+        Stmt q(log, sql);
+        q.bind(1, from);
+        return q.row() ? (double)q.i(0) : 0.0;
+      };
+      tr.set("visits", one("SELECT count(*) FROM visits WHERE at >= ?1"));
+      tr.set("visitors", one("SELECT count(*) FROM (SELECT DISTINCT at / 86400, visitor FROM visits WHERE at >= ?1)"));
+      tr.set("asked", one("SELECT count(*) FROM (SELECT DISTINCT at / 86400, visitor FROM asks WHERE at >= ?1 AND visitor IS NOT NULL AND (at / 86400) || visitor IN (SELECT (at / 86400) || visitor FROM visits WHERE at >= ?1))"));
+      tr.set("listed", one("SELECT count(*) FROM (SELECT DISTINCT at / 86400, visitor FROM asks WHERE at >= ?1 AND ok = 1 AND visitor IS NOT NULL AND (at / 86400) || visitor IN (SELECT (at / 86400) || visitor FROM visits WHERE at >= ?1))"));
+      tr.set("mobile", one("SELECT count(*) FROM (SELECT DISTINCT at / 86400, visitor FROM visits WHERE at >= ?1 AND mobile = 1)"));
+      tr.set("app", one("SELECT count(*) FROM (SELECT DISTINCT at / 86400, visitor FROM visits WHERE at >= ?1 AND app = 1)"));
+      Json refs = Json::array();
+      Stmt q(log, "SELECT ref, count(DISTINCT (at / 86400) || visitor) AS n FROM visits WHERE at >= ?1 "
+                  "GROUP BY ref ORDER BY n DESC LIMIT 8");
+      q.bind(1, from);
+      while (q.row()) {
+        Json x = Json::object();
+        x.set("ref", q.s(0));
+        x.set("visitors", (double)q.i(1));
+        refs.push(x);
+      }
+      tr.set("refs", refs);
+      j.set("traffic", tr);
+    }
     // Los últimos 30 días, con los que no tuvieron nada.
     std::map<long long, std::pair<long long, double>> by;
     std::map<long long, long long> failed;
@@ -757,10 +825,17 @@ struct Server {
         failed[q.i(0)] = q.i(2);
       }
     }
+    std::map<long long, long long> seen;
+    {
+      Stmt q(log, "SELECT at / 86400, count(DISTINCT visitor) FROM visits WHERE at >= ?1 GROUP BY 1");
+      q.bind(1, d0 - 29 * 86400);
+      while (q.row()) seen[q.i(0)] = q.i(1);
+    }
     Json days = Json::array();
     for (long long d = d0 / 86400 - 29; d <= d0 / 86400; ++d) {
       Json x = Json::object();
       x.set("day", (double)d * 86400);
+      x.set("visitors", (double)seen[d]);
       x.set("requests", (double)by[d].first);
       x.set("failed", (double)failed[d]);
       x.set("cost", by[d].second);
@@ -1153,6 +1228,7 @@ struct Server {
       r.body.append(buf, (size_t)n);
     }
     if (r.method == "POST" && r.path == "/api/ask") ask(fd, r);
+    else if (r.method == "POST" && r.path == "/api/hi") hi(fd, r);
     else if ((r.path == "/admin" || starts_with(r.path, "/admin/") || starts_with(r.path, "/api/admin/")) && gate(fd, r)) {
     } else if (starts_with(r.path, "/api/admin/")) admin(fd, r);
     else if (r.method == "GET" && r.path == "/api/health") reply(fd, 200, "text/plain", "ok");

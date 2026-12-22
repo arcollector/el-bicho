@@ -30,17 +30,28 @@
   // El gráfico: barras = pedidos, línea = gasto. Escalas con un poco de aire arriba.
   const chartH = 115, baseY = 135;
   const days = $derived(o?.days ?? []);
-  const maxReq = $derived(Math.max(5, ...days.map((d) => d.requests)) * 1.1);
+  const maxReq = $derived(Math.max(5, ...days.map((d) => Math.max(d.requests, d.visitors || 0))) * 1.1);
   const maxUsd = $derived(Math.max(0.01, ...days.map((d) => d.cost)) * 1.15);
   const bars = $derived(
     days.map((d, i) => {
       const x = i * 24 + 3;
       const h = Math.round((d.requests / maxReq) * chartH);
-      return { x, y: baseY - h, h, cx: x + 7, cy: Math.round(baseY - (d.cost / maxUsd) * chartH), d };
+      const vy = Math.round(baseY - ((d.visitors || 0) / maxReq) * chartH);
+      return { x, y: baseY - h, h, cx: x + 7, cy: Math.round(baseY - (d.cost / maxUsd) * chartH), vy, d };
     }),
   );
   const totalReq = $derived(days.reduce((s, d) => s + d.requests, 0));
   const totalUsd = $derived(days.reduce((s, d) => s + d.cost, 0));
+
+  // Las visitas (30 días, por visitante-día): embudo, de dónde vienen, en qué.
+  const tr = $derived(o?.traffic ?? { visitors: 0, asked: 0, listed: 0, mobile: 0, app: 0, visits: 0, refs: [] });
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+  const funnel = $derived([
+    { label: 'Opened the page', n: tr.visitors, p: 100 },
+    { label: 'Asked for something', n: tr.asked, p: pct(tr.asked, tr.visitors) },
+    { label: 'Got a playlist', n: tr.listed, p: pct(tr.listed, tr.visitors) },
+  ]);
+  const refMax = $derived(Math.max(1, ...tr.refs.map((r) => r.visitors)));
 </script>
 
 <div class="flex flex-wrap items-center justify-between gap-gutter-md">
@@ -82,9 +93,9 @@
     </div>
 
     <div class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-md flex flex-col gap-1">
-      <span class="font-mono text-mono-sm text-dark-on-surface-variant">Unique visitors</span>
-      <span class="font-headline text-headline-lg text-dark-on-surface tabular-nums">{short(t.visitors)}</span>
-      <span class="font-mono text-mono-sm text-dark-on-surface-variant">daily rotating hash</span>
+      <span class="font-mono text-mono-sm text-dark-on-surface-variant">Visitors today</span>
+      <span class="font-headline text-headline-lg text-dark-on-surface tabular-nums">{short(t.page_visitors)}</span>
+      <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">{num(t.visits)} visits · {num(t.visitors)} asked · {num(t.listed_visitors)} got a playlist</span>
     </div>
 
     <div class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-md flex flex-col gap-2">
@@ -125,6 +136,10 @@
           <span class="w-2.5 h-2.5 rounded-sm bg-dark-primary/40 border border-dark-primary/70 inline-block" aria-hidden="true"></span>
           <span>requests / day</span>
         </span>
+        <span class="inline-flex items-center gap-1.5 font-mono text-mono-sm text-dark-on-surface">
+          <span class="w-3 h-0.5 bg-dark-on-surface inline-block" aria-hidden="true"></span>
+          <span>visitors / day</span>
+        </span>
         <span class="inline-flex items-center gap-1.5 font-mono text-mono-sm text-dark-primary">
           <span class="w-3 h-0.5 bg-dark-primary inline-block" aria-hidden="true"></span>
           <span>spend (USD)</span>
@@ -142,6 +157,10 @@
             <rect x={b.x} y={b.y} width="14" height={b.h} rx="2"><title>{date(b.d.day)} · {b.d.requests} requests ({b.d.failed} failed) · {money(b.d.cost)}</title></rect>
           {/each}
         </g>
+        <polyline fill="none" stroke="#F7EFE6" stroke-opacity="0.7" stroke-width="1.5" stroke-dasharray="4 3" stroke-linejoin="round" points={bars.map((b) => b.cx + ',' + b.vy).join(' ')}></polyline>
+        <g fill="#F7EFE6" fill-opacity="0.8">
+          {#each bars as b}<circle cx={b.cx} cy={b.vy} r="2"><title>{date(b.d.day)} · {b.d.visitors || 0} visitors</title></circle>{/each}
+        </g>
         <polyline fill="none" stroke="#FFE600" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points={bars.map((b) => b.cx + ',' + b.cy).join(' ')}></polyline>
         <g fill="#FFE600">
           {#each bars as b}<circle cx={b.cx} cy={b.cy} r="2.5"><title>{date(b.d.day)} · {money(b.d.cost)}</title></circle>{/each}
@@ -150,6 +169,75 @@
         <text x="335" y="156" fill="#B29B88" font-family="IBM Plex Mono, monospace" font-size="11">15d ago</text>
         <text x="685" y="156" fill="#FFE600" font-family="IBM Plex Mono, monospace" font-size="11">today</text>
       </svg>
+    </div>
+  </section>
+
+  <section aria-label="Visitors in the last 30 days" class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md">
+    <div class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+      <div>
+        <h2 class="font-title text-title-lg text-dark-on-surface">Do they stay?</h2>
+        <p class="font-mono text-mono-sm text-dark-on-surface-variant">last 30 days · visitors per day, added up</p>
+      </div>
+      <div class="flex flex-col gap-gutter-sm">
+        {#each funnel as f}
+          <div class="flex flex-col gap-1">
+            <div class="flex items-baseline justify-between gap-gutter-sm font-mono text-mono-sm">
+              <span class="text-dark-on-surface">{f.label}</span>
+              <span class="tabular-nums text-dark-on-surface-variant">{num(f.n)} · <span class="text-dark-primary">{f.p}%</span></span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-dark-surface-container-high overflow-hidden">
+              <div class="h-full rounded-full bg-dark-primary" style="width: {Math.min(100, f.p)}%;"></div>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+
+    <div class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+      <div>
+        <h2 class="font-title text-title-lg text-dark-on-surface">Where they come from</h2>
+        <p class="font-mono text-mono-sm text-dark-on-surface-variant">last 30 days · the site that linked them</p>
+      </div>
+      {#if tr.refs.length}
+        <div class="flex flex-col gap-gutter-sm">
+          {#each tr.refs as r}
+            <div class="flex flex-col gap-1">
+              <div class="flex items-baseline justify-between gap-gutter-sm font-mono text-mono-sm">
+                <span class="truncate {r.ref ? 'text-dark-on-surface' : 'text-dark-on-surface-variant'}">{r.ref || 'direct / app / unknown'}</span>
+                <span class="tabular-nums text-dark-on-surface-variant">{num(r.visitors)}</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-dark-surface-container-high overflow-hidden">
+                <div class="h-full rounded-full bg-dark-primary/60" style="width: {Math.round((100 * r.visitors) / refMax)}%;"></div>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <p class="font-body text-body-sm text-dark-on-surface-variant">No visits yet.</p>
+      {/if}
+    </div>
+
+    <div class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+      <div>
+        <h2 class="font-title text-title-lg text-dark-on-surface">On what</h2>
+        <p class="font-mono text-mono-sm text-dark-on-surface-variant">last 30 days · {num(tr.visits)} page loads</p>
+      </div>
+      <div class="flex flex-col gap-gutter-sm">
+        {#each [{ icon: 'smartphone', label: 'Phone', n: tr.mobile }, { icon: 'computer', label: 'Computer', n: tr.visitors - tr.mobile }, { icon: 'install_mobile', label: 'Installed app', n: tr.app }] as d}
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-gutter-sm font-mono text-mono-sm">
+              <span class="inline-flex items-center gap-1.5 text-dark-on-surface">
+                <span class="material-symbols-outlined text-body-sm text-dark-on-surface-variant" aria-hidden="true">{d.icon}</span>{d.label}
+              </span>
+              <span class="tabular-nums text-dark-on-surface-variant">{num(d.n)} · <span class="text-dark-primary">{pct(d.n, tr.visitors)}%</span></span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-dark-surface-container-high overflow-hidden">
+              <div class="h-full rounded-full bg-dark-primary/60" style="width: {pct(d.n, tr.visitors)}%;"></div>
+            </div>
+          </div>
+        {/each}
+        <p class="font-body text-body-sm text-dark-on-surface-variant">Countries: Cloudflare Web Analytics. Your own visits (with the ?secret= cookie) don't count.</p>
+      </div>
     </div>
   </section>
 
