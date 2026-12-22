@@ -3,25 +3,25 @@
   import Background from './lib/Background.svelte';
   import Result from './lib/Result.svelte';
   import InstallBanner from './lib/InstallBanner.svelte';
+  import { t, lang, setLang } from './lib/i18n.svelte.js';
 
-  const presets = ['90s trash eurodance', 'rainy Tuesday doom', '2000s Argentine grindcore'];
   const ITCH = 'https://mosquita-software.itch.io/bicho';
 
   let q = $state('');
   let view = $state('');          // '' · result · thinking · empty · limit
   let answer = $state(null);
   let thinking = $state('');
-  let empty = $state({ icon: '', title: '', text: '' });
+  let empty = $state({ icon: '', title: '', text: '', raw: '' });  // keys from locales/*.json
   let busy = false;
   let lastQ = '';
   let input;
 
-  function showEmpty(icon, title, text) {
-    empty = { icon, title, text };
+  function showEmpty(icon, title, text, raw = '') {
+    empty = { icon, title, text, raw };
     view = 'empty';
   }
 
-  // Con stream: lo que va haciendo llega como {"step": "..."}; la respuesta, al final.
+  // Streamed: progress arrives as {"step": "..."}, the answer at the end.
   async function readStream(r) {
     let j = { ok: false, error: 'server' };
     const reader = r.body.getReader();
@@ -50,7 +50,7 @@
     if (!text || busy) return;
     busy = true;
     lastQ = text;
-    thinking = 'Digging through the crates...';
+    thinking = t('digging');
     view = 'thinking';
     try {
       const r = await fetch('/api/ask', {
@@ -66,21 +66,21 @@
         view = 'result';
       } else if (j.error === 'limit') view = 'limit';
       else if (j.error === 'busy' || j.error === 'budget')
-        showEmpty('hourglass_top', 'BiCHO is swamped right now.', 'Too many people digging at once. Give it a minute and try again.');
+        showEmpty('hourglass_top', 'busy_t', 'busy');
       else if (j.error === 'offline')
-        showEmpty('bedtime', 'BiCHO is resting.', 'Some maintenance going on. Come back in a while.');
+        showEmpty('bedtime', 'offline_t', 'offline');
       else if (j.error === 'refused')
-        showEmpty('block', 'BiCHO passes on that one.', j.text || 'Try asking for something else.');
+        showEmpty('block', 'refused_t', 'refused', j.text);
       else if (j.error === 'no playlist')
-        showEmpty('search_off', 'Nothing in the crates for that one.', "BiCHO couldn't match enough tracks with YouTube uploads. Try a broader genre, decade, or mood.");
-      else showEmpty('error', 'Something broke on our side.', 'Not your fault. Try again in a moment.');
+        showEmpty('search_off', 'none_t', 'none');
+      else showEmpty('error', 'broke_t', 'broke');
     } catch {
-      showEmpty('wifi_off', "Couldn't reach BiCHO.", 'Check your connection and try again.');
+      showEmpty('wifi_off', 'net_t', 'net');
     }
     busy = false;
   }
 
-  // El micrófono: el reconocimiento de voz del navegador (Chrome, Edge, Safari). Si no hay, no se muestra.
+  // Mic: the browser's speech recognition (Chrome, Edge, Safari). Hidden when missing.
   const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
   let rec = null;
   let listening = $state(false);
@@ -118,41 +118,50 @@
 
 <div class="relative z-10 min-h-screen flex flex-col justify-between">
   <InstallBanner />
-  <header class="w-full max-w-2xl mx-auto px-gutter-lg pt-gutter-lg pb-gutter-sm flex items-center">
+  <header class="w-full max-w-2xl mx-auto px-gutter-lg pt-gutter-lg pb-gutter-sm flex items-center justify-between gap-gutter-md">
     <div class="flex items-center gap-gutter-md">
-      <img src="/bicho.png" alt="BiCHO.fm" class="w-20 h-20 object-contain shrink-0">
+      <img src="/bicho.png" alt="BiCHO.fm" class="w-14 h-14 sm:w-20 sm:h-20 object-contain shrink-0">
       <div class="flex flex-col">
         <span class="font-display text-display-lg text-dark-on-surface tracking-tight">BiCHO.fm</span>
-        <span class="font-mono text-mono-sm text-dark-on-surface-variant">Your record store guy, but he knows everything</span>
+        <span class="font-mono text-mono-sm text-dark-on-surface-variant">{t('tagline')}</span>
       </div>
+    </div>
+    <div class="flex items-center rounded-lg border border-dark-outline-variant overflow-hidden shrink-0 self-start" role="group" aria-label="Language / Idioma">
+      {#each [['en', 'EN'], ['es', 'ES']] as [code, name]}
+        <button type="button" onclick={() => setLang(code)} aria-pressed={lang.code === code}
+          class="px-2 py-1 font-mono text-mono-sm cursor-pointer transition-colors duration-state-change {lang.code === code
+            ? 'bg-dark-primary text-dark-on-primary'
+            : 'text-dark-on-surface-variant hover:text-dark-on-surface'}">{name}</button>
+      {/each}
     </div>
   </header>
 
   <main class="w-full max-w-2xl mx-auto px-gutter-lg py-gutter-lg flex flex-col gap-gutter-xl">
     <section class="flex flex-col gap-gutter-md">
-      <h1 class="font-headline text-headline-lg text-dark-on-surface text-balance">Ask for what Spotify and YouTube won't show you.</h1>
+      <h1 class="font-headline text-headline-lg text-dark-on-surface text-balance">{t('headline')}</h1>
 
       <form onsubmit={(e) => { e.preventDefault(); stopMic(); ask(q); }}
-        class="flex items-center gap-gutter-sm bg-dark-surface-container-high border border-dark-outline-variant rounded-2xl p-2 focus-within:border-dark-primary transition-colors duration-state-change">
+        class="flex items-end gap-gutter-sm bg-dark-surface-container-high border border-dark-outline-variant rounded-2xl p-2 focus-within:border-dark-primary transition-colors duration-state-change">
         {#if SR}
-          <button type="button" onclick={mic} aria-label="Dictate with microphone" aria-pressed={listening} title="Dictate with microphone"
+          <button type="button" onclick={mic} aria-label={t('mic')} aria-pressed={listening} title={t('mic')}
             class="w-10 h-10 rounded-xl border hover:text-dark-primary hover:border-dark-primary/60 inline-flex items-center justify-center shrink-0 transition-colors duration-state-change cursor-pointer {listening
               ? 'bg-dark-primary-container text-dark-primary border-dark-primary'
               : 'bg-dark-surface-container-low text-dark-on-surface-variant border-dark-outline-variant'}">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">{listening ? 'graphic_eq' : 'mic'}</span>
           </button>
         {/if}
-        <label for="prompt" class="sr-only">What do you want to hear?</label>
-        <input id="prompt" bind:this={input} bind:value={q} type="text" maxlength="500" autocomplete="off"
-          placeholder={listening ? 'listening...' : 'ask the bicho something...'}
-          class="flex-1 min-w-0 border-0 bg-transparent text-dark-on-surface font-body text-body-lg placeholder:text-dark-on-surface-variant focus:ring-0 px-1 py-0">
-        <button type="submit" aria-label="Build playlist" title="Build playlist" class="w-10 h-10 rounded-xl bg-dark-primary text-dark-on-primary hover:opacity-90 inline-flex items-center justify-center shrink-0 transition-opacity duration-state-change cursor-pointer">
+        <label for="prompt" class="sr-only">{t('label')}</label>
+        <textarea id="prompt" bind:this={input} bind:value={q} rows="3" maxlength="500" autocomplete="off"
+          placeholder={listening ? t('listening') : t('placeholder')}
+          onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); stopMic(); ask(q); } }}
+          class="flex-1 min-w-0 border-0 bg-transparent text-dark-on-surface font-body text-body-lg placeholder:text-dark-on-surface-variant focus:ring-0 px-1 py-1 resize-none h-24 sm:h-16"></textarea>
+        <button type="submit" aria-label={t('build')} title={t('build')} class="w-10 h-10 rounded-xl bg-dark-primary text-dark-on-primary hover:opacity-90 inline-flex items-center justify-center shrink-0 transition-opacity duration-state-change cursor-pointer">
           <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
         </button>
       </form>
 
       <div class="flex flex-wrap items-center gap-gutter-sm">
-        {#each presets as p}
+        {#each t('presets') as p}
           <button type="button" onclick={() => { stopMic(); q = p; ask(p); }}
             class="px-3 py-1 rounded-full bg-dark-surface-container text-dark-on-surface-variant border border-dark-outline-variant hover:text-dark-on-surface font-mono text-mono-sm cursor-pointer transition-colors duration-state-change">{p}</button>
         {/each}
@@ -160,7 +169,7 @@
     </section>
 
     {#if view}
-      <section aria-label="YouTube playlist" aria-live="polite" class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+      <section aria-label={t('playlist')} aria-live="polite" class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
         {#if view === 'result' && answer}
           <Result {answer} />
         {:else if view === 'thinking'}
@@ -179,24 +188,24 @@
           <div class="flex flex-col items-start gap-gutter-sm py-gutter-md">
             <div class="flex items-center gap-gutter-sm text-dark-on-surface">
               <span class="material-symbols-outlined text-title-lg text-dark-on-surface-variant" aria-hidden="true">{empty.icon}</span>
-              <span class="font-title text-title-md">{empty.title}</span>
+              <span class="font-title text-title-md">{t(empty.title)}</span>
             </div>
-            <p class="font-body text-body-sm text-dark-on-surface-variant">{empty.text}</p>
+            <p class="font-body text-body-sm text-dark-on-surface-variant">{empty.raw || t(empty.text)}</p>
             <button type="button" onclick={() => ask(lastQ)} class="mt-gutter-xs inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary text-dark-on-surface hover:text-dark-primary font-label text-label-md transition-colors duration-state-change cursor-pointer">
               <span class="material-symbols-outlined text-body-sm text-dark-primary" aria-hidden="true">refresh</span>
-              <span>Try again</span>
+              <span>{t('retry')}</span>
             </button>
           </div>
         {:else if view === 'limit'}
           <div class="flex flex-col items-start gap-gutter-sm py-gutter-md">
             <div class="flex items-center gap-gutter-sm text-dark-on-surface">
               <span class="material-symbols-outlined text-title-lg text-dark-primary" aria-hidden="true">hourglass_bottom</span>
-              <span class="font-title text-title-md">You've hit today's limit.</span>
+              <span class="font-title text-title-md">{t('limit_t')}</span>
             </div>
-            <p class="font-body text-body-sm text-dark-on-surface-variant">Free web digging resets tomorrow. Want unlimited playlists straight from your own MP3 &amp; FLAC library?</p>
+            <p class="font-body text-body-sm text-dark-on-surface-variant">{t('limit')}</p>
             <a href={ITCH} target="_blank" rel="noopener" class="mt-gutter-xs inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-state-change">
               <span class="material-symbols-outlined text-body-sm" aria-hidden="true">download</span>
-              <span>Get BiCHO Desktop</span>
+              <span>{t('get_desktop')}</span>
             </a>
           </div>
         {/if}
@@ -206,12 +215,12 @@
 
   <footer class="w-full max-w-2xl mx-auto px-gutter-lg py-gutter-lg border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
     <div class="flex flex-col gap-0.5">
-      <span class="font-title text-title-md text-dark-on-surface">Got your own music on your drive?</span>
-      <span class="font-body text-body-sm text-dark-on-surface-variant">BiCHO Desktop builds playlists straight in Winamp or Audacious from your MP3s and FLACs.</span>
+      <span class="font-title text-title-md text-dark-on-surface">{t('foot_t')}</span>
+      <span class="font-body text-body-sm text-dark-on-surface-variant">{t('foot')}</span>
     </div>
     <a href={ITCH} target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-md text-dark-on-surface hover:border-dark-primary transition-colors duration-state-change shrink-0">
       <span class="material-symbols-outlined text-body-sm text-dark-primary" aria-hidden="true">download</span>
-      <span>Get desktop app</span>
+      <span>{t('foot_btn')}</span>
     </a>
   </footer>
 </div>

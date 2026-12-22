@@ -1,8 +1,9 @@
 <script>
-  // La lista que armó el bicho, con el reproductor oficial de YouTube (IFrame API): tocar un tema lo pone, al
-  // terminar pasa al siguiente. Si el dueño de un video no deja embeberlo, queda marcado con su link y se saltea.
+  // The playlist, with YouTube's official player (IFrame API): tapping a track plays it, and it moves on
+  // when it ends. Videos whose owner disallows embedding are marked with their link and skipped.
   import { onMount, untrack } from 'svelte';
   import { loadYouTubeApi } from './youtube.js';
+  import { t } from './i18n.svelte.js';
 
   let { answer } = $props();
 
@@ -16,14 +17,14 @@
   const tracks = $derived(answer.tracks);
   const num = (i) => String(i + 1).padStart(2, '0');
   const mmss = (s) => (s ? String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') : '');
-  const meta = (t) => [t.year || '', mmss(t.duration)].filter(Boolean).join(' · ');
+  const meta = (tr) => [tr.year || '', mmss(tr.duration)].filter(Boolean).join(' · ');
 
   async function cue(i, play) {
     if (!tracks[i]) return;
     cur = i;
     await loadYouTubeApi();
     if (!player) {
-      // YT.Player reemplaza el elemento que recibe: uno propio adentro, para no tocar lo que maneja Svelte.
+      // YT.Player replaces the element it gets: give it its own child so it never touches what Svelte owns.
       const el = document.createElement('div');
       wrap.append(el);
       player = new YT.Player(el, {
@@ -55,7 +56,7 @@
     }
   }
 
-  // Una lista nueva: el primer tema listo para tocar (arranca cuando el visitante le da play).
+  // New playlist: cue the first track (it starts when the visitor hits play).
   $effect(() => {
     answer;
     untrack(() => {
@@ -75,23 +76,23 @@
 
 <div class="flex flex-col gap-gutter-md">
   <div class="flex flex-wrap items-center justify-between gap-gutter-md">
-    <span class="font-mono text-mono-sm text-dark-on-surface-variant">YouTube playlist · {tracks.length} videos</span>
+    <span class="font-mono text-mono-sm text-dark-on-surface-variant">{t('videos', { n: tracks.length })}</span>
     <div class="flex flex-wrap items-center gap-gutter-sm">
       <button type="button" onclick={copy}
         class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dark-surface-container-high border hover:border-dark-primary font-label text-label-md transition-colors duration-state-change cursor-pointer {copied
           ? 'border-dark-primary text-dark-primary'
           : 'border-dark-outline-variant text-dark-on-surface hover:text-dark-primary'}">
         <span class="material-symbols-outlined text-body-sm" aria-hidden="true">{copied ? 'check' : 'link'}</span>
-        <span>{copied ? 'Copied!' : 'Copy link'}</span>
+        <span>{copied ? t('copied') : t('copy')}</span>
       </button>
       <a href={answer.url} target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary text-dark-on-surface hover:text-dark-primary font-label text-label-md transition-colors duration-state-change">
         <span class="material-symbols-outlined text-body-sm text-dark-primary" aria-hidden="true">open_in_new</span>
-        <span>Open on YouTube</span>
+        <span>{t('open_yt')}</span>
       </a>
     </div>
   </div>
 
-  <!-- Lo que dice el bicho (lo escribe el LLM, en el idioma del visitante) -->
+  <!-- What BiCHO says (written by the LLM, in the visitor's language) -->
   <div class="flex flex-col gap-gutter-xs">
     {#if answer.title}<span class="font-title text-title-lg text-dark-on-surface">{answer.title}</span>{/if}
     {#if answer.text}<p class="font-body text-body-md text-dark-on-surface-variant">{answer.text}</p>{/if}
@@ -105,10 +106,10 @@
         <span class="font-body text-body-sm text-dark-on-surface font-semibold truncate">{num(cur)} · {tracks[cur]?.artist} — {tracks[cur]?.title}</span>
       </div>
       <div class="flex items-center gap-1 shrink-0">
-        <button type="button" onclick={() => step(-1)} aria-label="Previous track" title="Previous track" class="w-8 h-8 rounded-lg hover:bg-dark-surface-container-high text-dark-on-surface-variant hover:text-dark-primary inline-flex items-center justify-center transition-colors duration-state-change cursor-pointer">
+        <button type="button" onclick={() => step(-1)} aria-label={t('prev')} title={t('prev')} class="w-8 h-8 rounded-lg hover:bg-dark-surface-container-high text-dark-on-surface-variant hover:text-dark-primary inline-flex items-center justify-center transition-colors duration-state-change cursor-pointer">
           <span class="material-symbols-outlined text-body-md" aria-hidden="true">skip_previous</span>
         </button>
-        <button type="button" onclick={() => step(1)} aria-label="Next track" title="Next track" class="w-8 h-8 rounded-lg hover:bg-dark-surface-container-high text-dark-on-surface-variant hover:text-dark-primary inline-flex items-center justify-center transition-colors duration-state-change cursor-pointer">
+        <button type="button" onclick={() => step(1)} aria-label={t('next')} title={t('next')} class="w-8 h-8 rounded-lg hover:bg-dark-surface-container-high text-dark-on-surface-variant hover:text-dark-primary inline-flex items-center justify-center transition-colors duration-state-change cursor-pointer">
           <span class="material-symbols-outlined text-body-md" aria-hidden="true">skip_next</span>
         </button>
       </div>
@@ -116,17 +117,17 @@
   </div>
 
   <ul class="flex flex-col divide-y divide-dark-outline-variant/50">
-    {#each tracks as t, i (t.yt + i)}
+    {#each tracks as tr, i (tr.yt + i)}
       <li>
         {#if blocked.has(i)}
-          <a href="https://www.youtube.com/watch?v={encodeURIComponent(t.yt)}" target="_blank" rel="noopener"
+          <a href="https://www.youtube.com/watch?v={encodeURIComponent(tr.yt)}" target="_blank" rel="noopener"
             class="group flex items-center justify-between gap-gutter-md py-3 px-2.5 -mx-2.5 rounded-lg hover:bg-dark-surface-container-high transition-colors duration-state-change">
             <div class="flex items-center gap-gutter-md min-w-0">
               <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums shrink-0">{num(i)}</span>
-              <span class="font-body text-body-md text-dark-on-surface-variant truncate">{t.artist} — {t.title}</span>
+              <span class="font-body text-body-md text-dark-on-surface-variant truncate">{tr.artist} — {tr.title}</span>
             </div>
             <div class="flex items-center gap-gutter-sm shrink-0">
-              <span class="font-mono text-mono-sm text-dark-on-surface-variant">only on YouTube</span>
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant">{t('only_yt')}</span>
               <span class="material-symbols-outlined text-body-md text-dark-on-surface-variant group-hover:text-dark-primary" aria-hidden="true">open_in_new</span>
             </div>
           </a>
@@ -137,10 +138,10 @@
               : 'hover:bg-dark-surface-container-high'}">
             <div class="flex items-center gap-gutter-md min-w-0">
               <span class="font-mono text-mono-sm tabular-nums shrink-0 {i === cur ? 'text-dark-primary' : 'text-dark-on-surface-variant'}">{num(i)}</span>
-              <span class="font-body text-body-md truncate transition-colors duration-state-change {i === cur ? 'text-dark-primary font-semibold' : 'text-dark-on-surface group-hover:text-dark-primary'}">{t.artist} — {t.title}</span>
+              <span class="font-body text-body-md truncate transition-colors duration-state-change {i === cur ? 'text-dark-primary font-semibold' : 'text-dark-on-surface group-hover:text-dark-primary'}">{tr.artist} — {tr.title}</span>
             </div>
             <div class="flex items-center gap-gutter-md shrink-0">
-              <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">{meta(t)}</span>
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">{meta(tr)}</span>
               <span class="material-symbols-outlined text-body-md transition-colors duration-state-change {i === cur ? 'text-dark-primary' : 'text-dark-on-surface-variant group-hover:text-dark-primary'}" aria-hidden="true">{i === cur ? 'equalizer' : 'play_arrow'}</span>
             </div>
           </button>

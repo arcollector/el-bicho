@@ -1,8 +1,9 @@
 <script>
-  // Arriba de todo, solo en el celular: invita a agregar BiCHO.fm a la pantalla de inicio.
-  // Android/Chrome avisa con beforeinstallprompt y el botón abre su diálogo; en el iPhone no hay diálogo,
-  // así que se dice dónde tocar. No sale si ya está instalada o si la cerraron.
+  // Top banner, phones only: invites adding BiCHO.fm to the home screen.
+  // Android/Chrome fires beforeinstallprompt and the button opens its dialog; iPhone has no dialog,
+  // so it says where to tap. Hidden when already installed or dismissed.
   import { onMount } from 'svelte';
+  import { t } from './i18n.svelte.js';
 
   const KEY = 'bicho.install.closed';
   let prompt = $state(null);
@@ -51,16 +52,16 @@
     <div class="max-w-2xl mx-auto px-gutter-md py-2 flex items-center gap-gutter-sm">
       <img src="/bicho.png" alt="" class="w-10 h-10 object-contain shrink-0">
       <div class="flex flex-col min-w-0 flex-1">
-        <span class="font-title text-title-md text-dark-on-surface leading-tight">Add BiCHO</span>
+        <span class="font-title text-title-md text-dark-on-surface leading-tight">{t('add')}</span>
         <span class="font-mono text-mono-sm text-dark-on-surface-variant leading-tight">
-          {#if ios}Tap <span class="material-symbols-outlined align-middle text-[16px]" aria-hidden="true">ios_share</span> Share, then “Add to Home Screen”{:else}On your home screen, like an app{/if}
+          {#if ios}{t('add_ios_1')} <span class="material-symbols-outlined align-middle text-[16px]" aria-hidden="true">ios_share</span> {t('add_ios_2')}{:else}{t('add_android')}{/if}
         </span>
       </div>
       {#if !ios}
         <button type="button" onclick={install}
-          class="px-3.5 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-state-change cursor-pointer shrink-0">Install</button>
+          class="px-3.5 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-state-change cursor-pointer shrink-0">{t('install')}</button>
       {/if}
-      <button type="button" onclick={close} aria-label="Close" title="Close"
+      <button type="button" onclick={close} aria-label={t('close')} title={t('close')}
         class="w-9 h-9 rounded-lg text-dark-on-surface-variant hover:text-dark-on-surface inline-flex items-center justify-center shrink-0 cursor-pointer">
         <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
       </button>

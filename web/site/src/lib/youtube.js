@@ -1,4 +1,4 @@
-// Carga la API del reproductor de YouTube una sola vez.
+// Loads the YouTube player API once.
 let ready = null;
 
 export function loadYouTubeApi() {
