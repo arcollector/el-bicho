@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Background from './lib/Background.svelte';
   import Result from './lib/Result.svelte';
+  import InstallBanner from './lib/InstallBanner.svelte';
 
   const presets = ['90s trash eurodance', 'rainy Tuesday doom', '2000s Argentine grindcore'];
   const ITCH = 'https://mosquita-software.itch.io/bicho';
@@ -116,6 +117,7 @@
 <Background />
 
 <div class="relative z-10 min-h-screen flex flex-col justify-between">
+  <InstallBanner />
   <header class="w-full max-w-2xl mx-auto px-gutter-lg pt-gutter-lg pb-gutter-sm flex items-center">
     <div class="flex items-center gap-gutter-md">
       <img src="/bicho.png" alt="BiCHO.fm" class="w-20 h-20 object-contain shrink-0">
