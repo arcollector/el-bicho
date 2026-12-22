@@ -217,9 +217,9 @@
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
           <div class="flex flex-col gap-1.5">
-            <label for="perip" class={label}>Requests per visitor / day</label>
+            <label for="perip" class={label}>Playlists per IP / 24 h</label>
             <input id="perip" type="number" min="0" step="1" bind:value={form.per_ip} class={input}>
-            <span class="font-body text-body-sm text-dark-on-surface-variant">Then they see the "come back tomorrow" card.</span>
+            <span class="font-body text-body-sm text-dark-on-surface-variant">One more and that IP is blocked for 24 h (you are not: the ?secret= cookie skips it).</span>
           </div>
           <div class="flex flex-col gap-1.5">
             <label for="cap" class={label}>Daily spend cap (USD)</label>

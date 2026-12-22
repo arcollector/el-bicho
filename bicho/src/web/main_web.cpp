@@ -3,7 +3,7 @@
 //   bicho-web ask   [--db web.db] [--ini bicho.ini] [--model proveedor:modelo] "pedido"
 //   bicho-web eval  [--db web.db] [--ini bicho.ini] [--model ...] [--jobs 4] [--out eval-out.txt] web/eval.txt
 //   bicho-web serve [--db web.db] [--ini bicho.ini] [--model ...] [--port 8080] [--host 127.0.0.1]
-//                   [--public carpeta] [--log web-log.db] [--per-ip 20] [--cap-usd 5] [--busy 8]
+//                   [--public carpeta] [--log web-log.db] [--per-ip 3] [--cap-usd 5] [--busy 8]
 //                   [--admin-pass x] [--admin-secret y] [--tests eval.txt]   (sin contraseña, el panel /admin no anda)
 // Las claves del LLM: las de bicho.ini (--ini) o las variables DEEPSEEK_KEY, OPENROUTER_KEY, OPENAI_KEY, NVIDIA_KEY.
 #include <arpa/inet.h>
@@ -45,7 +45,7 @@ namespace {
 struct Opts {
   std::string db = "web.db", ini, model = "deepseek:deepseek-chat", host = "127.0.0.1", pub = "public",
               log = "web-log.db", out = "eval-out.txt", admin_pass, admin_secret, tests;
-  int port = 8080, per_ip = 20, busy = 8, jobs = 4;
+  int port = 8080, per_ip = 3, busy = 8, jobs = 4;
   double cap_usd = 5;
   std::vector<std::string> rest;
 };
@@ -322,7 +322,7 @@ struct Stmt {
 // Lo que se cambia desde el panel (se guarda en el log y vale al toque).
 struct Settings {
   std::string model;
-  int per_ip = 20;
+  int per_ip = 3;
   double cap_usd = 5;                     // lo que se puede gastar por día (UTC)
   bool online = true;                     // apagado: la página dice que vuelve en un rato
   double price_in = 0.28, price_out = 0.42;  // USD por millón de tokens
@@ -385,7 +385,7 @@ struct Server {
   Settings set;
   std::string secret;                 // para el hash del visitante (cambia el hash todos los días)
   std::mutex mu;                      // todo lo de abajo y el log
-  std::map<std::string, int> per_ip;  // pedidos de hoy por IP (se borra al cambiar el día; no se guarda)
+  std::map<std::string, int> asking;  // pedidos en curso por IP (hash), para que no se cuelen varios a la vez
   std::map<std::string, time_t> sessions;  // las sesiones del panel: token → vence
   int today = 0;
   std::atomic<int> running{0};
@@ -431,6 +431,11 @@ struct Server {
          "ok INTEGER, median_ms INTEGER, tokens INTEGER, cost REAL, done INTEGER DEFAULT 0)");
     exec("CREATE TABLE IF NOT EXISTS test_results(run INTEGER, q TEXT, ok INTEGER, n INTEGER, artists INTEGER, "
          "ms INTEGER, cost REAL, error TEXT, title TEXT)");
+    // El límite por IP: las listas que salieron (de las últimas 24 h) y las IP bloqueadas hasta cuándo.
+    // La IP no se guarda: un hash con el secreto.
+    exec("CREATE TABLE IF NOT EXISTS ip_lists(ip TEXT, at INTEGER)");
+    exec("CREATE INDEX IF NOT EXISTS ip_lists_ip ON ip_lists(ip, at)");
+    exec("CREATE TABLE IF NOT EXISTS ip_blocks(ip TEXT PRIMARY KEY, until INTEGER)");
 
     // La prueba fija arranca con el archivo de --tests (la primera vez).
     Stmt cnt(log, "SELECT count(*) FROM tests");
@@ -570,20 +575,45 @@ struct Server {
     if (trim(q).empty() || q.size() > 500) return reply_json(fd, 400, error_json("bad request"));
     LlmConfig c;
     std::string visitor;
+    bool owner = !o.admin_secret.empty() && gate_open(r);
+    std::string iph = sha256_hex(secret + "|ip|" + r.ip, 8);
+    // Al terminar (bien o mal) deja de estar en curso; si salió una lista, cuenta para el límite.
+    auto done = [&](bool listed) {
+      if (owner) return;
+      std::lock_guard<std::mutex> l(mu);
+      if (--asking[iph] <= 0) asking.erase(iph);
+      if (!listed) return;
+      long long now = (long long)std::time(nullptr);
+      Stmt(log, "INSERT INTO ip_lists(ip, at) VALUES(?1, ?2)").bind(1, iph).bind(2, now).run();
+      Stmt(log, "DELETE FROM ip_lists WHERE at < ?1").bind(1, now - 2 * 86400).run();
+      Stmt(log, "DELETE FROM ip_blocks WHERE until < ?1").bind(1, now).run();
+    };
     {
       std::lock_guard<std::mutex> l(mu);
       if (!set.online) return reply_json(fd, 503, error_json("offline"));
-      if (today != day()) {
-        today = day();
-        per_ip.clear();
-      }
+      today = day();
       if (spent_since((long long)today * 86400) >= set.cap_usd) return reply_json(fd, 429, error_json("budget"));
-      if (++per_ip[r.ip] > set.per_ip) return reply_json(fd, 429, error_json("limit"));
+      // set.per_ip listas cada 24 h; el pedido que sigue bloquea la IP 24 h. El dueño (cookie de ?secret=) no.
+      if (!owner) {
+        long long now = (long long)std::time(nullptr);
+        Stmt b(log, "SELECT until FROM ip_blocks WHERE ip = ?1");
+        b.bind(1, iph);
+        if (b.row() && b.i(0) > now) return reply_json(fd, 429, error_json("limit"));
+        Stmt n(log, "SELECT count(*) FROM ip_lists WHERE ip = ?1 AND at > ?2");
+        n.bind(1, iph).bind(2, now - 86400);
+        int made = (n.row() ? (int)n.i(0) : 0) + asking[iph];
+        if (made >= set.per_ip) {
+          Stmt(log, "INSERT OR REPLACE INTO ip_blocks(ip, until) VALUES(?1, ?2)").bind(1, iph).bind(2, now + 86400).run();
+          return reply_json(fd, 429, error_json("limit"));
+        }
+        asking[iph]++;
+      }
       c = llm;  // cada pedido con su copia
       visitor = sha256_hex(secret + "|" + std::to_string(today) + "|" + r.ip, 8);
     }
     if (running.fetch_add(1) >= o.busy) {
       running.fetch_sub(1);
+      done(false);
       return reply_json(fd, 503, error_json("busy"));
     }
     // Con stream, lo que va haciendo le llega a la página en el momento ({"step": "…"}), y al final la respuesta.
@@ -600,6 +630,7 @@ struct Server {
     }
     WebAnswer a = web_ask(c, o.db, q, nullptr, step);
     running.fetch_sub(1);
+    done(a.ok && !a.tracks.empty());
     write_log(q, a, visitor);
     if (r.stream) send_event(fd, answer_json(a));
     else reply_json(fd, a.ok ? 200 : 500, answer_json(a));
@@ -1189,7 +1220,7 @@ int main(int argc, char** argv) {
                  "bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] \"request\"\n"
                  "bicho-web eval [--db web.db] [--ini bicho.ini] [--model p:m] [--jobs 4] [--out eval-out.txt] requests.txt\n"
                  "bicho-web serve [--db web.db] [--ini bicho.ini] [--model p:m] [--port 8080] [--host 127.0.0.1]\n"
-                 "                [--public dir] [--log web-log.db] [--per-ip 20] [--cap-usd 5] [--busy 8]\n"
+                 "                [--public dir] [--log web-log.db] [--per-ip 3] [--cap-usd 5] [--busy 8]\n"
                  "                [--admin-pass x | env BICHO_ADMIN_PASS] [--admin-secret y | env BICHO_ADMIN_SECRET] [--tests eval.txt]\n");
     return 2;
   }
