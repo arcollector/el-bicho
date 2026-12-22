@@ -1,5 +1,5 @@
 #!/bin/sh
-# ./build.sh [xp|dist-xp|dist-win|linux|linux32|linux64|dist-linux|voice|all|assets|xp-exports|shell]   (por defecto: all)
+# ./build.sh [xp|dist-xp|dist-win|linux|linux32|linux64|dist-linux|voice|all|assets|xp-exports|eval|shell]   (por defecto: all)
 # Compila el monorepo (gui/ y bicho/) dentro del contenedor de Docker. Los binarios quedan en out/xp y out/linux (desarrollo);
 # dist-linux deja los de entregar en out/linux32, out/linux64 y out/dist/bicho-linux{32,64}.tar.gz;
 # dist-xp, out/dist/bicho-xp.zip (sin el ini, el db ni los modelos de voz de out/xp, que son tuyos);
@@ -105,6 +105,7 @@ case "$TARGET" in
   # Corre en el host, no en Docker: maneja la VM de VirtualBox con XP (ver tools/test_xp.ps1).
   test-xp) powershell.exe -NoProfile -ExecutionPolicy Bypass -File bicho/tools/test_xp.ps1 ;;
   test)   run "out/linux/bicho-cli selftest && out/linux/bicho-cli bench" ;;
+  eval)   run "sh bicho/tools/eval_web.sh ${2:-}" ;;  # la prueba del bicho web (gasta LLM: unos US$ 0,25)
   shell)  docker run --rm -it -v "$(pwd)":/src -w /src bicho-build bash ;;
   *) echo "uso: $0 [xp|dist-xp|dist-ff|linux|linux32|linux64|dist-linux|voice|all|test|test-x11|test-xp|demo|assets|xp-exports|shell]"; exit 1 ;;
 esac
