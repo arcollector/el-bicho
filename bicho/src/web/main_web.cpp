@@ -555,7 +555,7 @@ struct Server {
     auto ends = [&](const char* e) { return ends_with_icase(p, e); };
     std::string type = ends(".html") ? "text/html; charset=utf-8" : ends(".css") ? "text/css" : ends(".js")
                        ? "text/javascript" : ends(".png") ? "image/png" : ends(".svg") ? "image/svg+xml" : ends(".ico")
-                       ? "image/x-icon" : ends(".webp") ? "image/webp" : ends(".json") ? "application/json"
+                       ? "image/x-icon" : ends(".webp") ? "image/webp" : ends(".json") ? "application/json" : ends(".webmanifest") ? "application/manifest+json"
                        : ends(".woff2") ? "font/woff2" : "application/octet-stream";
     reply(fd, 200, type, data);
   }
