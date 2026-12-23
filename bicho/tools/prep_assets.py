@@ -115,7 +115,8 @@ BLACK_THRESH = int(os.environ.get("BLACK_THRESH", "6"))
 
 def baila(frames_dir):
     # BiCHO dancing while it thinks, from bicho/mockups/thinking.mp4. Frames come from ffmpeg
-    # (not in the Docker image): ffmpeg -i thinking.mp4 frames/%03d.png (every frame of the video); then
+    # (not in the Docker image): ffmpeg -i thinking.mp4 frames/%03d.png, keep only 007-046 (the video jumps
+    # between 074 and 075 and from 150 back to 001; 046 -> 007 is as smooth as two neighbor frames); then
     # python3 prep_assets.py baila frames
     # The background (white or black, whatever the corners are) is removed only where it touches the edges
     # (flood fill from outside), so the highlights and dark parts inside stay: the drawing has an outline.
