@@ -417,7 +417,7 @@ class Ui {
   Image no_cover42, no_cover64, no_cover96;  // la de un disco sin tapa (assets/gen/no-cover.jpg, de mockups/not cover.png)
   Image avatar;   // la carita del bicho al lado de las respuestas (32 px)
   std::vector<Image> dance;  // el bicho bailando mientras piensa (32 px; kDanceFps cuadros por segundo)
-  static constexpr int kDanceFps = 24;  // los del video
+  static constexpr int kDanceFps = 30;  // same as bicho/mockups/thinking.mp4
 
   // Usado por las pantallas mientras dibujan.
   void add_zone(const Rect& r, int id) { zones_.add(r, id); }

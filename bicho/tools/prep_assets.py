@@ -110,12 +110,15 @@ def logo():
     print("bicho-64.png")
 
 
+BLACK_THRESH = int(os.environ.get("BLACK_THRESH", "6"))
+
+
 def baila(frames_dir):
-    # El bicho bailando (mientras piensa), de bicho/mockups/loading.mp4. Los cuadros salen con ffmpeg
-    # (no está en la imagen de Docker): ffmpeg -i loading.mp4 cuadros/%03d.png (los 24 por segundo del video); después
-    # python3 prep_assets.py baila cuadros
-    # El video tiene fondo blanco: se saca solo el blanco que toca los bordes (relleno desde afuera), así
-    # los brillos blancos de adentro quedan (el dibujo tiene un borde negro que los encierra).
+    # BiCHO dancing while it thinks, from bicho/mockups/thinking.mp4. Frames come from ffmpeg
+    # (not in the Docker image): ffmpeg -i thinking.mp4 frames/%03d.png (every frame of the video); then
+    # python3 prep_assets.py baila frames
+    # The background (white or black, whatever the corners are) is removed only where it touches the edges
+    # (flood fill from outside), so the highlights and dark parts inside stay: the drawing has an outline.
     from PIL import ImageDraw, ImageChops
     files = sorted(f for f in os.listdir(frames_dir) if f.endswith(".png"))
     frames = []
@@ -125,14 +128,20 @@ def baila(frames_dir):
         mark = im.copy()
         key = (255, 0, 255)
         for x, y in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)]:
-            if mark.getpixel((x, y)) != key and min(mark.getpixel((x, y))) > 200:
+            px = mark.getpixel((x, y))
+            if px == key:
+                continue
+            if min(px) > 200:
                 ImageDraw.floodfill(mark, (x, y), key, thresh=60)
+            elif max(px) < 8:
+                # Black: the headphones are almost black too, so barely any tolerance.
+                ImageDraw.floodfill(mark, (x, y), key, thresh=BLACK_THRESH)
         bg = ImageChops.difference(mark, Image.new("RGB", mark.size, key)).convert("L").point(lambda v: 255 if v < 8 else 0)
         alpha = ImageChops.invert(bg)
         rgba = im.convert("RGBA")
         rgba.putalpha(alpha)
         frames.append(rgba)
-    # Un mismo recorte para todos los cuadros (cuadrado, con un margen chico, como el logo).
+    # One crop for every frame (square, small margin, like the logo).
     box = None
     for fr in frames:
         b = fr.getchannel("A").getbbox()
@@ -141,8 +150,8 @@ def baila(frames_dir):
     side = int(max(r - l, b - t) * 1.04)
     cx, cy = (l + r) // 2, (t + b) // 2
     crop = (cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side)
-    # Una tira de cuadros de 48 (se dibujan a 32), en filas de 12. Achicado con el alfa premultiplicado:
-    # si no, el blanco de afuera deja un halo.
+    # A sheet of 48 px frames (drawn at 32), 12 per row. Scaled with premultiplied alpha, or the
+    # removed background leaves a halo.
     cols, size = 12, 48
     rows = (len(frames) + cols - 1) // cols
     sheet = Image.new("RGBA", (cols * size, rows * size), (0, 0, 0, 0))
@@ -150,7 +159,7 @@ def baila(frames_dir):
         small = fr.crop(crop).convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
         sheet.paste(small, ((i % cols) * size, (i // cols) * size))
     sheet.save(os.path.join(OUT, "bicho-baila.png"), optimize=True)
-    print("bicho-baila.png", len(frames), "cuadros")
+    print("bicho-baila.png", len(frames), "frames")
 
 
 def write_ico(img, path, sizes):
