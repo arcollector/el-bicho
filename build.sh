@@ -21,7 +21,8 @@ run() {
 
 XP='cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/xp &&
-    sh bicho/tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll'
+    sh bicho/tools/check_imports.sh xp out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll &&
+    { sh bicho/tools/check_imports.sh 98 out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll || echo "   (Windows 98: not there yet)"; }'
 LINUX='cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/linux'
 # Voz a texto: bicho-whisper (whisper.cpp) en dos variantes, AVX2 y SSE 4.2; el bicho corre la que puede.
@@ -69,7 +70,7 @@ case "$TARGET" in
     UNTIL=$(( $(date +%s) + ${FF_DAYS:-15} * 86400 ))
     run "cmake -S . -B out/xp-ff -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release -DBICHO_FF_UNTIL=$UNTIL >/dev/null &&
       cmake --build out/xp-ff --target bicho &&
-      sh bicho/tools/check_xp_imports.sh out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll &&
+      sh bicho/tools/check_imports.sh xp out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll &&
       rm -rf /tmp/p && mkdir -p /tmp/p/win/lang out/dist && rm -f out/dist/bicho-ff.zip &&
       cp out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/win/ &&
       cp out/xp-ff/lang/*.json /tmp/p/win/lang/ &&
@@ -91,15 +92,15 @@ case "$TARGET" in
   assets) run "python3 bicho/tools/prep_assets.py" ;;
   xp-exports)
     # Listas de funciones que exportan las DLLs de XP (ver bicho/tools/xp_dlls/README.md).
-    run 'mkdir -p bicho/tools/xp_exports && for f in bicho/tools/xp_dlls/*.dll bicho/tools/xp_dlls/*.DLL; do
+    run 'mkdir -p bicho/tools/exports/xp && for f in bicho/tools/xp_dlls/*.dll bicho/tools/xp_dlls/*.DLL; do
            [ -f "$f" ] || continue
            n=$(basename "$f" | tr A-Z a-z); n=${n%.dll}
-           i686-w64-mingw32-objdump -p "$f" | awk "/\[Ordinal\/Name Pointer\] Table/{t=1;next} t && /^\t\[/{print \$NF} t && /^$/{t=0}" | sort -u > bicho/tools/xp_exports/$n.txt
-           echo "$n: $(wc -l < bicho/tools/xp_exports/$n.txt) funciones"
+           i686-w64-mingw32-objdump -p "$f" | awk "/\[Ordinal\/Name Pointer\] Table/{t=1;next} t && /^\t\[/{print \$NF} t && /^$/{t=0}" | sort -u > bicho/tools/exports/xp/$n.txt
+           echo "$n: $(wc -l < bicho/tools/exports/xp/$n.txt) funciones"
          done' ;;
   # El catálogo de los widgets (gui/demo): out/xp/gui-demo.exe y out/linux/gui-demo. No va en los paquetes.
   demo)   run "cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release >/dev/null &&
-      cmake --build out/xp --target gui-demo && sh bicho/tools/check_xp_imports.sh out/xp/gui-demo.exe &&
+      cmake --build out/xp --target gui-demo && sh bicho/tools/check_imports.sh xp out/xp/gui-demo.exe &&
       cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build out/linux --target gui-demo" ;;
   test-x11) run "LANG=C.UTF-8 BICHO_TEST_LLM=${BICHO_TEST_LLM:-0} sh bicho/tools/test_x11.sh" ;;
   # Corre en el host, no en Docker: maneja la VM de VirtualBox con XP (ver tools/test_xp.ps1).

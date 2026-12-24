@@ -40,7 +40,7 @@ En Docker (imagen `bicho-build`), desde la raíz. Antes de compilar hay que cerr
 
 ```
 MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/src" -w /src bicho-build sh -c "cmake --build out/linux; cmake --build out/xp"
-sh bicho/tools/check_xp_imports.sh out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll
+sh bicho/tools/check_imports.sh xp out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll
 HOME=/tmp out/linux/bicho-cli selftest      # la última línea tiene que ser "ok"
 ```
 
