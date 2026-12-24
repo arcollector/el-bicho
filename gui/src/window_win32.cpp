@@ -299,13 +299,19 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         const Canvas& cv = g_handler->on_paint(rc.right, rc.bottom);
         BITMAPINFO bi{};
         bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+        // Only the rows that were asked for, sent as a bitmap of their own: on a 16- or 256-color 98 the driver
+        // converts every pixel it gets, and most repaints are small (the spinning CD, a streaming answer).
+        int top = std::max(0, (int)ps.rcPaint.top), bottom = std::min(cv.height(), (int)ps.rcPaint.bottom);
+        int left = std::max(0, (int)ps.rcPaint.left), right = std::min(cv.width(), (int)ps.rcPaint.right);
+        if (bottom <= top || right <= left) top = left = 0, bottom = cv.height(), right = cv.width();
+        int rows = bottom - top;
         bi.bmiHeader.biWidth = cv.width();
-        bi.bmiHeader.biHeight = -cv.height();  // top-down
+        bi.bmiHeader.biHeight = -rows;  // top-down
         bi.bmiHeader.biPlanes = 1;
         bi.bmiHeader.biBitCount = 32;
         bi.bmiHeader.biCompression = BI_RGB;
-        SetDIBitsToDevice(dc, 0, 0, cv.width(), cv.height(), 0, 0, 0, cv.height(), cv.pixels(), &bi,
-                          DIB_RGB_COLORS);
+        SetDIBitsToDevice(dc, left, top, right - left, rows, left, 0, 0, rows,
+                          cv.pixels() + (size_t)top * cv.width(), &bi, DIB_RGB_COLORS);
       }
       EndPaint(hwnd, &ps);
       return 0;

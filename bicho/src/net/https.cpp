@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <memory>
 
 #include "assets/assets.h"
@@ -92,9 +93,18 @@ struct Conn {
   }
 };
 
+// This PC's date, to show it when a certificate fails by date (a 98 with its clock in 2007, say).
+std::string today() {
+  time_t now = time(nullptr);
+  struct tm* tm = localtime(&now);
+  char buf[40] = "?";
+  if (tm) std::snprintf(buf, sizeof buf, "%04d-%02d-%02d", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday);
+  return buf;
+}
+
 std::string verify_problem(uint32_t flags) {
   if (flags & (MBEDTLS_X509_BADCERT_EXPIRED | MBEDTLS_X509_BADCERT_FUTURE))
-    return ::t("net.cert_date");
+    return ::t("net.cert_date", {{"date", today()}});
   if (flags & MBEDTLS_X509_BADCERT_NOT_TRUSTED)
     return ::t("net.cert_untrusted");
   if (flags & MBEDTLS_X509_BADCERT_CN_MISMATCH) return ::t("net.cert_other");

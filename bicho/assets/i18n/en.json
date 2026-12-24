@@ -19,7 +19,7 @@
     "failed": "couldn't talk to {{who}}"
   },
   "net": {
-    "cert_date": "the server certificate isn't valid for this PC's date: check the clock",
+    "cert_date": "the server certificate is expired or not yet valid, going by this PC's date ({{date}}): if that date is wrong, set the date and time and try again",
     "cert_untrusted": "the server certificate isn't trusted (missing root CA): point [network] ca_file in bicho.ini to a newer cacert.pem",
     "cert_other": "the certificate belongs to another server",
     "cert_rejected": "certificate rejected: {{error}}",

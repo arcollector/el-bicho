@@ -19,7 +19,7 @@
     "failed": "no pude hablar con {{who}}"
   },
   "net": {
-    "cert_date": "el certificado del servidor no es válido para la fecha de esta PC: revisá que el reloj esté bien",
+    "cert_date": "el certificado del servidor está vencido o todavía no vale, según la fecha de esta PC ({{date}}): si esa fecha está mal, poné bien la fecha y la hora y probá de nuevo",
     "cert_untrusted": "no confío en el certificado del servidor (falta la CA raíz): apuntá [network] ca_file de bicho.ini a un cacert.pem más nuevo",
     "cert_other": "el certificado es de otro servidor",
     "cert_rejected": "certificado rechazado: {{error}}",
