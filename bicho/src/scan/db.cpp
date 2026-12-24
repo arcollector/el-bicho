@@ -9,6 +9,12 @@
 #include "core/strutil.h"
 #include "os/fs.h"
 
+#ifdef _WIN32
+#include "gui/win_text.h"
+#else
+static bool win_is_nt() { return true; }
+#endif
+
 namespace {
 
 const char* kSchema = R"SQL(
@@ -110,9 +116,10 @@ bool Db::open(const std::string& path, std::string* err) {
     close();
     return false;
   }
-  sqlite3_busy_timeout(db_, 10000);  // el escáner y la ventana escriben a la vez
-  // WAL: la ventana puede leer mientras el escáner escribe.
-  exec("PRAGMA journal_mode=WAL");
+  sqlite3_busy_timeout(db_, 10000);  // the scanner and the window write at the same time
+  // WAL: the window can read while the scanner writes. Not on 9x, which has no shared file locks (see
+  // src/scan/sqlite_xp.h): there the plain rollback journal goes.
+  exec(win_is_nt() ? "PRAGMA journal_mode=WAL" : "PRAGMA journal_mode=DELETE");
   exec("PRAGMA foreign_keys=ON");
   if (!exec(kSchema)) {
     if (err) *err = err_;

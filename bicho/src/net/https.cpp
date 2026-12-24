@@ -9,6 +9,7 @@
 #include "assets/assets.h"
 #include "core/i18n.h"
 #include "core/strutil.h"
+#include "os/fs.h"
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/error.h"
@@ -177,12 +178,15 @@ std::unique_ptr<Conn> open_conn(const Url& u, double deadline, const std::atomic
       r.error = ::t("net.no_entropy", {{"error", mbed_err(rc)}});
       return nullptr;
     }
-    // Certificados raíz.
+    // Root certificates. A --ca file is read with our own read_file: mbedTLS's file functions are off on
+    // Windows (they list folders with FindFirstFileW, which does nothing on 98).
     if (!g_ca_file.empty()) {
-      rc = mbedtls_x509_crt_parse_file(&t->ca, g_ca_file.c_str());
+      std::string pem;
+      rc = read_file(g_ca_file, pem) ? mbedtls_x509_crt_parse(&t->ca, (const unsigned char*)pem.c_str(), pem.size() + 1)
+                                     : -1;  // +1: PEM must end in '\0'
     } else {
       const Asset* a = asset_find("cacert.pem");
-      rc = a ? mbedtls_x509_crt_parse(&t->ca, a->data, a->size + 1) : -1;  // +1: el embebido termina en '\0'
+      rc = a ? mbedtls_x509_crt_parse(&t->ca, a->data, a->size + 1) : -1;  // +1: the embedded one ends in '\0'
     }
     if (rc < 0) {
       r.error = ::t("net.ca_read", {{"error", mbed_err(rc)}});

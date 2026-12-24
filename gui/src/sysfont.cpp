@@ -1,10 +1,10 @@
-// Fuentes de reserva del sistema: cuando ninguna fuente del programa tiene un carácter (coreano, japonés,
-// chino, símbolos), se busca en las fuentes instaladas, como hacen los navegadores.
-//   Windows: la lista de respaldo del propio sistema (registro, FontLink\SystemLink) y algunas conocidas,
-//            en la carpeta Fonts de Windows.
-//   Linux:   las carpetas de fuentes de siempre (sin fontconfig: el programa solo pide libc y libX11).
-// Una fuente se lee entera recién cuando hace falta. De cada archivo leído queda qué caracteres tiene (del
-// plano básico) para no volver a leerlo; si tiene el carácter buscado, queda cargada.
+// System fallback fonts: when none of the program's fonts has a character (Korean, Japanese, Chinese,
+// symbols), it is looked up in the installed fonts, like browsers do.
+//   Windows: the system's own fallback list (registry, FontLink\SystemLink) and some well-known ones,
+//            in the Windows Fonts folder.
+//   Linux:   the usual font folders (no fontconfig: the program only needs libc and libX11).
+// A font is read whole only when needed. For each file read we keep which characters it has (basic
+// plane) so it is not read again; if it has the wanted character, it stays loaded.
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -18,7 +18,7 @@
 #include "stb/stb_truetype.h"
 
 #ifdef _WIN32
-#include "utf16.h"
+#include "gui/win_text.h"
 #else
 #include <dirent.h>
 #include <sys/stat.h>
@@ -31,9 +31,9 @@ bool g_enabled = true;
 
 struct Candidate {
   std::string path;
-  bool read = false;               // ya se leyó una vez
-  bool broken = false;             // no se pudo leer o no es una fuente
-  std::vector<uint8_t> bmp_cover;  // bit por carácter de U+0000 a U+FFFF, de todas sus caras
+  bool read = false;               // already read once
+  bool broken = false;             // could not be read or is not a font
+  std::vector<uint8_t> bmp_cover;  // one bit per character from U+0000 to U+FFFF, across all its faces
 };
 
 struct Loaded {
@@ -44,8 +44,8 @@ struct Loaded {
 struct SystemFonts {
   bool listed = false;
   std::vector<Candidate> cands;
-  std::vector<std::unique_ptr<Loaded>> loaded;  // vivas mientras dure el programa
-  std::unordered_map<uint32_t, Font*> found;    // carácter -> fuente (nullptr: no está en ninguna)
+  std::vector<std::unique_ptr<Loaded>> loaded;  // alive for the whole program
+  std::unordered_map<uint32_t, Font*> found;    // character -> font (nullptr: in none)
 };
 
 SystemFonts& sys() {
@@ -61,7 +61,8 @@ std::string lower(std::string s) {
 
 bool read_file(const std::string& path, std::vector<unsigned char>& out) {
 #ifdef _WIN32
-  FILE* f = _wfopen(widen(path).c_str(), L"rb");
+  // NT: the path in UTF-16. 9x: in ANSI (_wfopen does not work there).
+  FILE* f = win_is_nt() ? _wfopen(widen(path).c_str(), L"rb") : std::fopen(to_ansi(path).c_str(), "rb");
 #else
   FILE* f = std::fopen(path.c_str(), "rb");
 #endif
@@ -81,35 +82,36 @@ bool read_file(const std::string& path, std::vector<unsigned char>& out) {
 
 #ifdef _WIN32
 void list_candidates(std::vector<std::string>& files) {
-  wchar_t win[MAX_PATH];
-  UINT n = GetWindowsDirectoryW(win, MAX_PATH);
+  // A functions: they work on 9x and NT (Windows paths and font names are ASCII).
+  char win[MAX_PATH];
+  UINT n = GetWindowsDirectoryA(win, MAX_PATH);
   if (!n || n >= MAX_PATH) return;
-  std::string dir = narrow(win, n) + "\\Fonts\\";
+  std::string dir = from_ansi(win, n) + "\\Fonts\\";
   std::vector<std::string> names;
-  // La lista de respaldo de Windows: "ARCHIVO.TTC,Nombre" por línea, para cada fuente de la interfaz.
+  // The Windows fallback list: "FILE.TTC,Name" per line, for each UI font (NT only).
   HKEY k;
-  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink", 0,
+  if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink", 0,
                     KEY_READ, &k) == ERROR_SUCCESS) {
-    for (const wchar_t* face : {L"Segoe UI", L"Tahoma", L"Microsoft Sans Serif", L"Arial"}) {
+    for (const char* face : {"Segoe UI", "Tahoma", "Microsoft Sans Serif", "Arial"}) {
       DWORD type = 0, bytes = 0;
-      if (RegQueryValueExW(k, face, nullptr, &type, nullptr, &bytes) != ERROR_SUCCESS || type != REG_MULTI_SZ) continue;
-      std::vector<wchar_t> buf(bytes / sizeof(wchar_t) + 2, 0);
-      if (RegQueryValueExW(k, face, nullptr, nullptr, (LPBYTE)buf.data(), &bytes) != ERROR_SUCCESS) continue;
-      for (const wchar_t* p = buf.data(); *p; p += wcslen(p) + 1) {
-        std::string line = narrow(p, wcslen(p));
+      if (RegQueryValueExA(k, face, nullptr, &type, nullptr, &bytes) != ERROR_SUCCESS || type != REG_MULTI_SZ) continue;
+      std::vector<char> buf(bytes + 2, 0);
+      if (RegQueryValueExA(k, face, nullptr, nullptr, (LPBYTE)buf.data(), &bytes) != ERROR_SUCCESS) continue;
+      for (const char* p = buf.data(); *p; p += strlen(p) + 1) {
+        std::string line = from_ansi(p, strlen(p));
         names.push_back(line.substr(0, line.find(',')));
       }
     }
     RegCloseKey(k);
   }
-  // Las de siempre, por si la lista no está (XP sin idiomas de Asia, por ejemplo).
+  // The usual ones, in case the list is missing (XP without Asian languages, for example).
   for (const char* f : {"segoeui.ttf", "seguisym.ttf", "seguiemj.ttf", "malgun.ttf", "gulim.ttc", "batang.ttc",
                         "meiryo.ttc", "msgothic.ttc", "msyh.ttc", "msyh.ttf", "simsun.ttc", "mingliu.ttc",
                         "arialuni.ttf", "l_10646.ttf", "tahoma.ttf", "arial.ttf", "micross.ttf"})
     names.push_back(f);
   for (const std::string& name : names) {
     if (name.empty()) continue;
-    std::string path = name.find(':') != std::string::npos ? name : dir + name;  // la lista puede traer rutas enteras
+    std::string path = name.find(':') != std::string::npos ? name : dir + name;  // the list may contain full paths
     files.push_back(path);
   }
 }
@@ -135,7 +137,7 @@ void scan_dir(const std::string& dir, int depth, std::vector<std::string>& files
   closedir(d);
 }
 
-// Primero las de texto común y las que cubren mucho; las negritas, cursivas y raras, al final.
+// First the regular text ones and those that cover a lot; bold, italic and odd ones last.
 int rank(const std::string& path) {
   std::string l = lower(path.substr(path.rfind('/') + 1));
   int r = 50;
@@ -185,7 +187,7 @@ bool covers(const Candidate& c, uint32_t cp) {
   return cp < 0x10000 && !c.bmp_cover.empty() && (c.bmp_cover[cp >> 3] >> (cp & 7) & 1);
 }
 
-// Lee el archivo, anota qué tiene y, si tiene `cp`, deja cargada la cara que lo dibuja.
+// Reads the file, notes what it has and, if it has `cp`, keeps the face that draws it loaded.
 Font* open_for(Candidate& c, uint32_t cp) {
   std::unique_ptr<Loaded> l(new Loaded);
   if (!read_file(c.path, l->bytes)) {
@@ -225,7 +227,7 @@ Font* font_system_find(uint32_t cp) {
   auto it = s.found.find(cp);
   if (it != s.found.end()) return it->second;
   Font* hit = nullptr;
-  // Primero las que ya están cargadas.
+  // First the ones already loaded.
   for (auto& l : s.loaded)
     for (auto& f : l->faces)
       if (!hit && f->has(cp)) hit = f.get();
@@ -233,7 +235,7 @@ Font* font_system_find(uint32_t cp) {
     list_once();
     for (Candidate& c : s.cands) {
       if (c.broken) continue;
-      // Un archivo ya leído se vuelve a abrir solo si tiene el carácter (o si está fuera del plano básico).
+      // A file already read is opened again only if it has the character (or it is outside the basic plane).
       if (c.read && cp < 0x10000 && !covers(c, cp)) continue;
       if ((hit = open_for(c, cp))) break;
     }

@@ -1,5 +1,8 @@
-// Winamp 2.x/5.x por su API de mensajes (IPC). Todo existe desde Winamp 2.9 / 5.0 y en XP.
+// Winamp 2.x/5.x through its message API (IPC). Everything exists since Winamp 2.9 / 5.0, on 98 and XP.
+// The messages are A ones (numbers, or bytes in WM_COPYDATA); paths go as UTF-16 on NT and ANSI on 9x.
 #include <windows.h>
+
+#include <cstring>
 
 #include "core/i18n.h"
 #include "core/strutil.h"
@@ -11,23 +14,23 @@
 
 namespace {
 
-// De wa_ipc.h (Winamp SDK).
+// From wa_ipc.h (Winamp SDK).
 constexpr WPARAM IPC_GETVERSION = 0;            // 0x5010 = 5.1, 0x2091 = 2.91
-constexpr WPARAM IPC_PLAYFILE = 100;            // WM_COPYDATA: agrega un archivo o lista (char*)
-constexpr WPARAM IPC_PLAYFILEW = 1100;          // ídem, wchar_t*
-constexpr WPARAM IPC_DELETE = 101;              // vacía la lista
+constexpr WPARAM IPC_PLAYFILE = 100;            // WM_COPYDATA: adds a file or playlist (char*)
+constexpr WPARAM IPC_PLAYFILEW = 1100;          // same, wchar_t*
+constexpr WPARAM IPC_DELETE = 101;              // clears the playlist
 constexpr WPARAM IPC_STARTPLAY = 102;
-constexpr WPARAM IPC_SETPLAYLISTPOS = 121;      // wparam: índice
-constexpr WPARAM IPC_SETVOLUME = 122;           // wparam: 0..255; -666 lo pregunta
-constexpr WPARAM IPC_ISPLAYING = 104;           // 1 sonando, 3 en pausa, 0 parado
-constexpr WPARAM IPC_GETOUTPUTTIME = 105;       // wparam 0: posición en ms; 1: largo en segundos
-constexpr WPARAM IPC_JUMPTOTIME = 106;          // wparam: ms; 0 bien, -1 no suena, 1 pasado el final
+constexpr WPARAM IPC_SETPLAYLISTPOS = 121;      // wparam: index
+constexpr WPARAM IPC_SETVOLUME = 122;           // wparam: 0..255; -666 asks for it
+constexpr WPARAM IPC_ISPLAYING = 104;           // 1 playing, 3 paused, 0 stopped
+constexpr WPARAM IPC_GETOUTPUTTIME = 105;       // wparam 0: position in ms; 1: length in seconds
+constexpr WPARAM IPC_JUMPTOTIME = 106;          // wparam: ms; 0 ok, -1 not playing, 1 past the end
 constexpr WPARAM IPC_GETLISTPOS = 125;
-constexpr WPARAM IPC_GETINFO = 126;             // wparam 1: kbps del tema que suena
+constexpr WPARAM IPC_GETINFO = 126;             // wparam 1: kbps of the playing track
 constexpr WPARAM IPC_GETLISTLENGTH = 124;
-constexpr WPARAM IPC_GETWND = 260;             // wparam IPC_GETWND_PE (1): la ventana de la lista
-constexpr WPARAM IPC_PE_DELETEINDEX = 104;      // a la ventana de la lista: borra ese renglón
-constexpr WPARAM IPC_GETPLAYLISTFILE = 211;     // char* dentro del proceso de Winamp
+constexpr WPARAM IPC_GETWND = 260;             // wparam IPC_GETWND_PE (1): the playlist window
+constexpr WPARAM IPC_PE_DELETEINDEX = 104;      // to the playlist window: deletes that row
+constexpr WPARAM IPC_GETPLAYLISTFILE = 211;     // char* inside Winamp's process
 constexpr WPARAM IPC_GETPLAYLISTFILEW = 214;    // wchar_t* (Winamp 5.13+)
 constexpr WPARAM WINAMP_PLAY = 40045, WINAMP_PAUSE = 40046, WINAMP_STOP = 40047, WINAMP_NEXT = 40048,
                  WINAMP_PREV = 40044;
@@ -38,9 +41,9 @@ class Winamp : public Player {
   const char* name() const override { return "Winamp"; }
 
   bool open(const std::string& playlist, bool enqueue, std::string* err) override {
-    // Abierto: la lista va por mensajes. Lanzar otro winamp.exe para que se la pase al primero
-    // le roba el foco al bicho y queda colgado si Winamp tiene un cartel abierto.
-    // Si no contesta, otro winamp.exe tampoco le llegaría: se apilan procesos colgados.
+    // Running: the playlist goes by messages. Starting another winamp.exe to hand it to the first one
+    // steals the focus from BiCHO and hangs if Winamp has a dialog open.
+    // If it does not answer, another winamp.exe would not reach it either: hung processes pile up.
     if (HWND h = window()) {
       if (send_playlist(h, playlist, enqueue)) return true;
       if (err) *err = t("player.winamp_stuck");
@@ -61,8 +64,8 @@ class Winamp : public Player {
     HWND h = window();
     if (!h) return false;
     WPARAM id = 0;
-    // El botón de pausa de Winamp va y viene, y su play, en pausa, arranca el tema de cero (un mix de
-    // dos horas vuelve al principio). Seguir es la pausa otra vez; pausar algo ya pausado no hace nada.
+    // Winamp's pause button toggles, and its play, while paused, restarts the track (a two-hour mix goes back
+    // to the start). Resuming is pause again; pausing something already paused does nothing.
     LRESULT st = ipc(h, 0, IPC_ISPLAYING);
     switch (c) {
       case PlayerCmd::Play: id = st == 3 ? WINAMP_PAUSE : st == 1 ? 0 : WINAMP_PLAY; break;
@@ -71,8 +74,8 @@ class Winamp : public Player {
       case PlayerCmd::Next: id = WINAMP_NEXT; break;
       case PlayerCmd::Prev: id = WINAMP_PREV; break;
     }
-    if (!id) return true;  // ya está como se pidió
-    return PostMessageW(h, WM_COMMAND, id, 0) != 0;
+    if (!id) return true;  // already as asked
+    return PostMessageA(h, WM_COMMAND, id, 0) != 0;
   }
 
   NowPlaying status() override {
@@ -109,9 +112,9 @@ class Winamp : public Player {
     HWND h = window();
     if (!h || index < 0 || ipc(h, 0, IPC_GETLISTLENGTH) <= index) return false;
     ipc(h, (WPARAM)index, IPC_SETPLAYLISTPOS);
-    // El botón play, no IPC_STARTPLAY: ese vuelve al primero de la lista.
+    // The play button, not IPC_STARTPLAY: that one goes back to the first in the list.
     DWORD_PTR r = 0;
-    return SendMessageTimeoutW(h, WM_COMMAND, WINAMP_PLAY, 0, SMTO_ABORTIFHUNG, 300, &r) != 0;
+    return SendMessageTimeoutA(h, WM_COMMAND, WINAMP_PLAY, 0, SMTO_ABORTIFHUNG, 300, &r) != 0;
   }
 
   bool remove(const std::string& file) override {
@@ -126,10 +129,10 @@ class Winamp : public Player {
     if (!pe || pe == (HWND)(LRESULT)-1) return false;
     const LRESULT state = ipc(h, 0, IPC_ISPLAYING);
     DWORD_PTR r = 0;
-    SendMessageTimeoutW(pe, WM_USER, IPC_PE_DELETEINDEX, (LPARAM)at, SMTO_ABORTIFHUNG, 300, &r);
+    SendMessageTimeoutA(pe, WM_USER, IPC_PE_DELETEINDEX, (LPARAM)at, SMTO_ABORTIFHUNG, 300, &r);
     if (ipc(h, 0, IPC_GETLISTLENGTH) != n - 1) return false;
     if (at == cur && state != 0) {
-      // Winamp sigue tocando el que ya no está: al que quedó en su lugar (o a parar, si era el último).
+      // Winamp keeps playing the one that is gone: move to the one now in its place (or stop, if it was last).
       if (state == 1 && at < n - 1) {
         jump((int)at);
       } else {
@@ -140,8 +143,8 @@ class Winamp : public Player {
     return true;
   }
 
-  // De a uno hay que leerle a Winamp el nombre de cada renglón, y cada tanto uno viene mal: quedaban temas de
-  // más. Así solo se lee el que suena.
+  // Reading each row's name from Winamp one by one, now and then one came back wrong: tracks were left over.
+  // This way only the playing one is read.
   bool relist(const std::string& playlist, const std::vector<std::string>& files, const std::vector<bool>& out) override {
     HWND h = window();
     const LRESULT n = (LRESULT)files.size();
@@ -151,7 +154,7 @@ class Winamp : public Player {
     bool same = false;
     for (int i = 0; i < 5 && !same; ++i) same = path_key(file_at(h, cur)) == path_key(files[(size_t)cur]);
     if (!same) return false;
-    LRESULT at = 0, count = 0;  // el puesto nuevo del que suena, o del próximo que queda
+    LRESULT at = 0, count = 0;  // the new position of the playing one, or of the next one left
     for (LRESULT i = 0; i < n; ++i)
       if (!out[(size_t)i]) {
         ++count;
@@ -178,9 +181,9 @@ class Winamp : public Player {
   }
 
  private:
-  HWND window() const { return FindWindowW(L"Winamp v1.x", nullptr); }
+  HWND window() const { return FindWindowA("Winamp v1.x", nullptr); }
 
-  // Reemplazar: vaciar, agregar la .m3u8 (Winamp la expande) y arrancar del primero.
+  // Replace: clear, add the .m3u8 (Winamp expands it) and start from the first.
   bool send_playlist(HWND h, const std::string& playlist, bool enqueue) {
     LRESULT ver = ipc(h, 0, IPC_GETVERSION);
     if (ver < 0) return false;
@@ -189,26 +192,24 @@ class Winamp : public Player {
     COPYDATASTRUCT cd = {};
     std::wstring w = widen(playlist);
     std::string a;
-    if (ver >= 0x5010) {  // IPC_PLAYFILEW desde Winamp 5.1
+    if (ver >= 0x5010 && win_is_nt()) {  // IPC_PLAYFILEW since Winamp 5.1 (on 9x, the ANSI path)
       cd.dwData = IPC_PLAYFILEW;
       cd.lpData = (void*)w.c_str();
       cd.cbData = (DWORD)((w.size() + 1) * sizeof(wchar_t));
     } else {
-      int n = WideCharToMultiByte(CP_ACP, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
-      a.assign(n > 0 ? (size_t)n : 1, '\0');
-      if (n > 0) WideCharToMultiByte(CP_ACP, 0, w.c_str(), -1, &a[0], n, nullptr, nullptr);
+      a = to_ansi(playlist);
       cd.dwData = IPC_PLAYFILE;
       cd.lpData = (void*)a.c_str();
-      cd.cbData = (DWORD)a.size();
+      cd.cbData = (DWORD)a.size() + 1;
     }
     DWORD_PTR r = 0;
-    if (!SendMessageTimeoutW(h, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 3000, &r)) return false;
-    // A veces Winamp no abre la lista: la agrega como si fuera un tema ("1. bicho") y se tilda queriendo
-    // tocarla. Si pasó, se saca ese renglón y los temas van uno por uno.
+    if (!SendMessageTimeoutA(h, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 3000, &r)) return false;
+    // Sometimes Winamp does not open the playlist: it adds it as if it were a track ("1. bicho") and hangs trying
+    // to play it. If so, that row is removed and the tracks go one by one.
     if (before >= 0 && ipc(h, 0, IPC_GETLISTLENGTH) == before + 1 && same_path(file_at(h, before), playlist)) {
       HWND pe = (HWND)ipc(h, 1, IPC_GETWND);
       DWORD_PTR ignored = 0;
-      if (pe) SendMessageTimeoutW(pe, WM_USER, IPC_PE_DELETEINDEX, (LPARAM)before, SMTO_ABORTIFHUNG, 300, &ignored);
+      if (pe) SendMessageTimeoutA(pe, WM_USER, IPC_PE_DELETEINDEX, (LPARAM)before, SMTO_ABORTIFHUNG, 300, &ignored);
       if (!pe || ipc(h, 0, IPC_GETLISTLENGTH) != before) return false;
       if (!add_each(h, playlist)) return false;
     }
@@ -219,7 +220,7 @@ class Winamp : public Player {
     return true;
   }
 
-  // Cada ruta de la .m3u8 (la escribió el bicho: un renglón por tema, los "#" son los datos).
+  // Each path in the .m3u8 (BiCHO wrote it: one line per track, the "#" lines are the details).
   bool add_each(HWND h, const std::string& playlist) {
     std::string text;
     if (!read_file(playlist, text)) return false;
@@ -231,33 +232,40 @@ class Winamp : public Player {
       if (!line.empty() && line.back() == '\r') line.pop_back();
       if (line.empty() || line[0] == '#') continue;
       std::wstring w = widen(line);
+      std::string a = to_ansi(line);
       COPYDATASTRUCT cd = {};
-      cd.dwData = IPC_PLAYFILEW;
-      cd.lpData = (void*)w.c_str();
-      cd.cbData = (DWORD)((w.size() + 1) * sizeof(wchar_t));
+      if (win_is_nt()) {
+        cd.dwData = IPC_PLAYFILEW;
+        cd.lpData = (void*)w.c_str();
+        cd.cbData = (DWORD)((w.size() + 1) * sizeof(wchar_t));
+      } else {
+        cd.dwData = IPC_PLAYFILE;
+        cd.lpData = (void*)a.c_str();
+        cd.cbData = (DWORD)a.size() + 1;
+      }
       DWORD_PTR r = 0;
-      if (!SendMessageTimeoutW(h, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 3000, &r)) return false;
+      if (!SendMessageTimeoutA(h, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 3000, &r)) return false;
     }
     return true;
   }
 
-  // Por el nombre: cuando pasó, Winamp mostraba "bicho.m3u8" sin la carpeta.
+  // By name: when it happened, Winamp showed "bicho.m3u8" without the folder.
   static bool same_path(const std::string& a, const std::string& b) {
     auto name = [](const std::string& p) {
       size_t s = p.find_last_of("\\/");
-      return widen(s == std::string::npos ? p : p.substr(s + 1));
+      return s == std::string::npos ? p : p.substr(s + 1);
     };
-    return !a.empty() && lstrcmpiW(name(a).c_str(), name(b).c_str()) == 0;
+    return !a.empty() && path_equal(name(a), name(b));
   }
 
-  // Con timeout: si Winamp está colgado, el bicho no se cuelga con él.
+  // With a timeout: if Winamp hangs, BiCHO does not hang with it.
   static LRESULT ipc(HWND h, WPARAM wp, WPARAM id) {
     DWORD_PTR r = 0;
-    if (!SendMessageTimeoutW(h, WM_USER, wp, (LPARAM)id, SMTO_ABORTIFHUNG, 300, &r)) return -1;
+    if (!SendMessageTimeoutA(h, WM_USER, wp, (LPARAM)id, SMTO_ABORTIFHUNG, 300, &r)) return -1;
     return (LRESULT)r;
   }
 
-  // IPC_GETPLAYLISTFILEW devuelve un puntero en la memoria de Winamp: se lee con ReadProcessMemory.
+  // IPC_GETPLAYLISTFILE(W) returns a pointer into Winamp's memory: read with ReadProcessMemory.
   std::string file_at(HWND h, LRESULT idx) const {
     if (idx < 0) return "";
     DWORD pid = 0;
@@ -265,11 +273,11 @@ class Winamp : public Player {
     HANDLE p = OpenProcess(PROCESS_VM_READ, FALSE, pid);
     if (!p) return "";
     std::string out;
-    LRESULT ptr = ipc(h, (WPARAM)idx, IPC_GETPLAYLISTFILEW);
+    LRESULT ptr = win_is_nt() ? ipc(h, (WPARAM)idx, IPC_GETPLAYLISTFILEW) : 0;  // 9x: the ANSI one
     if (ptr > 0) {
       wchar_t buf[1024];
       SIZE_T got = 0;
-      // Puede cruzar el final de una página: se lee de a pedazos hasta encontrar el 0.
+      // It may cross the end of a page: read in chunks until the 0.
       size_t n = 0;
       while (n < 1023) {
         size_t chunk = 64;
@@ -293,21 +301,28 @@ class Winamp : public Player {
       SIZE_T got = 0;
       if (ptr > 0 && ReadProcessMemory(p, (LPCVOID)ptr, buf, 260, &got) && got) {
         buf[got < sizeof buf ? got : sizeof buf - 1] = 0;
-        // Las rutas ANSI vienen en la página de códigos del sistema.
-        wchar_t w[1024];
-        int n = MultiByteToWideChar(CP_ACP, 0, buf, -1, w, 1024);
-        if (n > 1) out = narrow(w, (size_t)n - 1);
+        // ANSI paths come in the system code page.
+        out = from_ansi(buf, strlen(buf));
       }
     }
     CloseHandle(p);
     return out;
   }
 
-  // "123. Artista - Tema - Winamp" → "Artista - Tema" (por si no se pudo leer el archivo).
+  // "123. Artist - Track - Winamp" -> "Artist - Track" (in case the file could not be read).
   static std::string title_from_window(HWND h) {
-    wchar_t w[512];
-    int n = GetWindowTextW(h, w, 512);
-    std::string t = narrow(w, (size_t)(n > 0 ? n : 0));
+    typedef int(WINAPI * TextW)(HWND, LPWSTR, int);
+    static const TextW text_w = win_is_nt() ? win_proc<TextW>("user32.dll", "GetWindowTextW") : nullptr;
+    std::string t;
+    if (text_w) {
+      wchar_t w[512];
+      int n = text_w(h, w, 512);
+      t = narrow(w, (size_t)(n > 0 ? n : 0));
+    } else {
+      char a[512];
+      int n = GetWindowTextA(h, a, 512);
+      t = from_ansi(a, (size_t)(n > 0 ? n : 0));
+    }
     size_t dot = t.find(". ");
     if (dot != std::string::npos && dot < 6) t = t.substr(dot + 2);
     const char* suffix = " - Winamp";

@@ -1,8 +1,9 @@
-// El overlay (overlay.h) en Win32: WS_POPUP en capas con UpdateLayeredWindow (desde Windows 2000), arriba de
-// todo, transparente a los clics (WS_EX_TRANSPARENT), sin foco y fuera de la barra de tareas.
+// The overlay (overlay.h) on Win32: a layered WS_POPUP with UpdateLayeredWindow (Windows 2000 and later), on top
+// of everything, transparent to clicks (WS_EX_TRANSPARENT), without focus and not in the taskbar. Not on 9x.
 #include <windows.h>
 
 #include "gui/overlay.h"
+#include "gui/win_text.h"
 
 #ifndef WS_EX_NOACTIVATE
 #define WS_EX_NOACTIVATE 0x08000000L
@@ -16,9 +17,16 @@
 
 namespace {
 
+// UpdateLayeredWindow is from Windows 2000: 9x lacks it (fetched by hand) and the layered window does not open.
+typedef BOOL(WINAPI* UlwFn)(HWND, HDC, POINT*, SIZE*, HDC, POINT*, COLORREF, BLENDFUNCTION*, DWORD);
+UlwFn ulw() {
+  static const UlwFn f = win_proc<UlwFn>("user32.dll", "UpdateLayeredWindow");
+  return f;
+}
+
 HWND g_ov = nullptr;
 bool g_class = false;
-const wchar_t* kClass = L"gui-overlay";
+const char* kClass = "gui-overlay";
 
 LRESULT CALLBACK ov_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   switch (msg) {
@@ -30,27 +38,27 @@ LRESULT CALLBACK ov_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       if (hwnd == g_ov) g_ov = nullptr;
       return 0;
   }
-  return DefWindowProcW(hwnd, msg, wp, lp);
+  return DefWindowProcA(hwnd, msg, wp, lp);
 }
 
 }  // namespace
 
 bool overlay_show(const Image& img, int x, int y) {
-  if (img.empty()) return false;
-  HINSTANCE inst = GetModuleHandleW(nullptr);
+  if (img.empty() || !ulw()) return false;
+  HINSTANCE inst = GetModuleHandleA(nullptr);
   if (!g_class) {
-    WNDCLASSEXW wc{};
+    WNDCLASSEXA wc{};
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = ov_proc;
     wc.hInstance = inst;
     wc.lpszClassName = kClass;
-    RegisterClassExW(&wc);
+    RegisterClassExA(&wc);
     g_class = true;
   }
   bool fresh = false;
   if (!g_ov) {
     DWORD ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-    g_ov = CreateWindowExW(ex, kClass, L"", WS_POPUP, x, y, img.w, img.h, nullptr, nullptr, inst, nullptr);
+    g_ov = CreateWindowExA(ex, kClass, "", WS_POPUP, x, y, img.w, img.h, nullptr, nullptr, inst, nullptr);
     if (!g_ov) return false;
     fresh = true;
   }
@@ -83,13 +91,13 @@ bool overlay_show(const Image& img, int x, int y) {
   POINT pos{x, y}, zero{0, 0};
   SIZE size{img.w, img.h};
   BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-  BOOL ok = UpdateLayeredWindow(g_ov, screen, &pos, &size, mem, &zero, 0, &bf, ULW_ALPHA);
+  BOOL ok = ulw()(g_ov, screen, &pos, &size, mem, &zero, 0, &bf, ULW_ALPHA);
   SelectObject(mem, old);
   DeleteObject(bmp);
   DeleteDC(mem);
   ReleaseDC(nullptr, screen);
   if (fresh) ShowWindow(g_ov, SW_SHOWNOACTIVATE);
-  // Otra ventana "arriba de todo" (el widget, el administrador de tareas) puede quedar encima: se vuelve a subir.
+  // Another "always on top" window (the widget, Task Manager) may end up above it: raise it again.
   SetWindowPos(g_ov, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   return ok != FALSE;
 }
@@ -105,6 +113,6 @@ bool overlay_visible() { return g_ov != nullptr; }
 
 Rect screen_work_area() {
   RECT r;
-  if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0)) return Rect{0, 0, 1920, 1080};
+  if (!SystemParametersInfoA(SPI_GETWORKAREA, 0, &r, 0)) return Rect{0, 0, 1920, 1080};
   return Rect{r.left, r.top, r.right - r.left, r.bottom - r.top};
 }

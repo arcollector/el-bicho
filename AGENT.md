@@ -41,8 +41,11 @@ En Docker (imagen `bicho-build`), desde la raíz. Antes de compilar hay que cerr
 ```
 MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/src" -w /src bicho-build sh -c "cmake --build out/linux; cmake --build out/xp"
 sh bicho/tools/check_imports.sh xp out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll
+sh bicho/tools/check_imports.sh 98 out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll
 HOME=/tmp out/linux/bicho-cli selftest      # la última línea tiene que ser "ok"
 ```
+
+Windows 98: the same .exe runs on XP and 98. On NT, W functions are fetched by hand (`win_proc`, `gui/include/gui/win_text.h`) and never imported; on 9x the A ones go, with names through the ANSI code page. What the runtime and third-party code import but 98 lacks or ignores is replaced through the import pointer: `gui/src/win9x_shims.cpp` (kernel32, msvcrt), `bicho/src/os/win32/win9x_net_shims.cpp` (getaddrinfo) and `bicho/src/scan/sqlite_xp.h` (SQLite 3.55 has no 9x branch anymore). `check_imports.sh 98` fails the build on any of those. On 98 there are no layered windows: the widget and the floating lyrics say so in settings.
 
 O `./build.sh` (ver las opciones adentro). `gui` también se compila sola: `cmake -S gui -B out/gui`.
 

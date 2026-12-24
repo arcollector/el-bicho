@@ -22,7 +22,7 @@ run() {
 XP='cmake -S . -B out/xp -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/xp &&
     sh bicho/tools/check_imports.sh xp out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll &&
-    { sh bicho/tools/check_imports.sh 98 out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll || echo "   (Windows 98: not there yet)"; }'
+    sh bicho/tools/check_imports.sh 98 out/xp/bicho.exe out/xp/bicho-cli.exe out/xp/gui.dll out/xp/sqlite3.dll'
 LINUX='cmake -S . -B out/linux -G Ninja -DCMAKE_BUILD_TYPE=Release &&
     cmake --build out/linux'
 # Voz a texto: bicho-whisper (whisper.cpp) en dos variantes, AVX2 y SSE 4.2; el bicho corre la que puede.
@@ -71,6 +71,7 @@ case "$TARGET" in
     run "cmake -S . -B out/xp-ff -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686-xp.cmake -DCMAKE_BUILD_TYPE=Release -DBICHO_FF_UNTIL=$UNTIL >/dev/null &&
       cmake --build out/xp-ff --target bicho &&
       sh bicho/tools/check_imports.sh xp out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll &&
+      sh bicho/tools/check_imports.sh 98 out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll &&
       rm -rf /tmp/p && mkdir -p /tmp/p/win/lang out/dist && rm -f out/dist/bicho-ff.zip &&
       cp out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/win/ &&
       cp out/xp-ff/lang/*.json /tmp/p/win/lang/ &&

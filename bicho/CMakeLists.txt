@@ -140,6 +140,8 @@ target_compile_definitions(sqlite3 PUBLIC
 target_compile_options(sqlite3 PRIVATE -w)
 if(WIN32)
   target_compile_options(sqlite3 PRIVATE -include "${PROJECT_SOURCE_DIR}/src/scan/sqlite_xp.h")
+  # Windows 98 ignores OVERLAPPED offsets on disk files: seek, then read (see sqlite_xp.h).
+  target_compile_definitions(sqlite3 PRIVATE SQLITE_WIN32_NO_OVERLAPPED)
 endif()
 if(NOT WIN32)
   find_package(Threads REQUIRED)
@@ -246,6 +248,14 @@ target_link_libraries(bicho-demo PRIVATE bicho_demo bicho_core bicho_scan bicho_
 
 add_executable(bicho-cli src/app/main_cli.cpp)
 target_link_libraries(bicho-cli PRIVATE bicho_demo bicho_core bicho_scan bicho_play bicho_llm)
+
+# Windows 98: replacements for functions the runtime and third-party code import but 98 lacks or ignores
+# (gui/src/win9x_shims.cpp, src/os/win32/win9x_net_shims.cpp). They go straight into each .exe.
+if(WIN32)
+  foreach(exe bicho bicho-demo bicho-cli)
+    target_sources(${exe} PRIVATE ${PROJECT_SOURCE_DIR}/../gui/src/win9x_shims.cpp src/os/win32/win9x_net_shims.cpp)
+  endforeach()
+endif()
 
 # bicho-web: el server de la web (pedido → lista de YouTube). Solo Linux (va en el VPS), y aparte.
 if(NOT WIN32)
