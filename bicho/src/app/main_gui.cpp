@@ -518,6 +518,20 @@ class App : public WindowHandler {
       ui_.draw_marquee(canvas_, state_, data_);
       return canvas_;
     }
+    // Only a piece asked for (the dancing bicho, the mic button, another window that moved away): the whole UI
+    // is drawn clipped to it, and the rest of the canvas keeps the previous frame. Anything that changes the
+    // state asks for the whole window, so the piece is always all that changed.
+    if (drawn_full_ && pw > 0 && ph > 0 && (pw < w || ph < h) && canvas_.width() == drawn_w_ &&
+        canvas_.height() == drawn_h_) {
+      double perf_t0 = perf_ ? now_ms() : 0;
+      canvas_.push_clip(Rect{px, py, pw, ph});
+      fill_list_names();
+      update_hint();
+      ui_.draw(canvas_, state_, data_);
+      canvas_.pop_clip();
+      if (perf_) std::fprintf(perf_, "paint part %dx%d %.2f ms\n", pw, ph, now_ms() - perf_t0), std::fflush(perf_);
+      return canvas_;
+    }
     double perf_t0 = perf_ ? now_ms() : 0;
     fill_list_names();
     update_hint();
@@ -530,6 +544,14 @@ class App : public WindowHandler {
     return canvas_;
   }
 
+
+  // A frame of the animation (thinking, recording, transcribing): only what moves, if the last frame said
+  // where it is; otherwise (another screen, nothing visible moves) the whole window, as before.
+  void invalidate_anim() {
+    const Rect& r = ui_.anim_rect();
+    if (drawn_full_ && r.w > 0 && r.h > 0) window_invalidate_rect(r.x, r.y, r.w, r.h);
+    else window_invalidate();
+  }
 
   // --- El widget del escritorio -----------------------------------------------
 
@@ -1081,7 +1103,7 @@ class App : public WindowHandler {
       for (ChatData& ch : data_.chats)
         for (Message& m : ch.convo.msgs)
           if (m.kind == Message::Bicho && m.busy) m.busy_ms += dt;
-      window_invalidate();
+      invalidate_anim();
     }
     // El widget: cuánto hace que piensa o graba, y la respuesta que se va a los segundos.
     data_.thinking = !jobs_.empty();
@@ -1092,14 +1114,14 @@ class App : public WindowHandler {
     if (mic_.recording()) {
       data_.mic_level = mic_.level();
       data_.mic_rec_ms = t_ms - rec_since_;
-      window_invalidate();
+      invalidate_anim();
     }
     if (data_.mic == AppData::MicState::Transcribing) {
       data_.mic_ms = t_ms - stt_since_;
       if (stt_)
         for (ChatData& ch : data_.chats)
           if (ch.uid == stt_->chat_uid && !ch.convo.msgs.empty() && ch.convo.msgs.back().busy) ch.convo.msgs.back().busy_ms = data_.mic_ms;
-      window_invalidate();
+      invalidate_anim();
     }
     if (dl_ && !dl_->done) {
       refresh_voice();
@@ -1135,7 +1157,12 @@ class App : public WindowHandler {
     // El timer puede ir más rápido que el parpadeo (CD girando): el caret cambia cada kBlinkMs.
     state_.caret_on = !state_.caret_on;
     blink_at_ = t_ms + kBlinkMs;
-    if (focused_field()) window_invalidate();
+    if (focused_field()) {
+      // Only the field (its zone, plus the caret's overhang): the caret is all that blinks.
+      const Zone* z = ui_.zone(state_.focus);
+      if (drawn_full_ && z) window_invalidate_rect(z->r.x - 2, z->r.y - 2, z->r.w + 4, z->r.h + 4);
+      else window_invalidate();
+    }
   }
 
   // El volumen: se ve enseguida y va al reproductor por el monitor (que manda solo el último). Un rato
@@ -1989,6 +2016,7 @@ class App : public WindowHandler {
       j->done = true;
       window_wake();
     });
+    window_set_timer(timer_ms());  // the dance runs at kDanceFps, not at the caret's pace
   }
 
   // Llegó la respuesta del cerebro: se reemplaza el "pensando…" y suena la lista.
@@ -1996,6 +2024,7 @@ class App : public WindowHandler {
     jobs_[idx]->thread.join();
     std::unique_ptr<BrainJob> j = std::move(jobs_[idx]);
     jobs_.erase(jobs_.begin() + idx);
+    window_set_timer(timer_ms());  // no more dancing: back to a slower tick, if nothing else needs it
     BrainResult& r = j->result;
     // BICHO_LOG=archivo: el paso a paso del cerebro (como bicho-cli pedir -v), para las pruebas.
     if (const char* log = std::getenv("BICHO_LOG")) {

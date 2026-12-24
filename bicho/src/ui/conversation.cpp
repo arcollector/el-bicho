@@ -393,6 +393,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
       // La carita del bicho en un círculo (bg-surface-container-high, p-1).
       float cx = x + kAvatar / 2, cy = top + kAvatar / 2;
       cv.fill_ring(cx, cy, 0, kAvatar / 2, th.raised);
+      if (m.busy) ui.add_anim(Rect{(int)x, (int)top, (int)kAvatar + 1, (int)kAvatar + 1}.intersect(view));
       const Image& face = m.busy && !ui.dance.empty()
                               ? ui.dance[(size_t)(m.busy_ms * Ui::kDanceFps / 1000.0) % ui.dance.size()]
                               : ui.avatar;
@@ -421,6 +422,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
           cv.blend_mask(xb.x + (xb.w - g.w) / 2, xb.y + (xb.h - g.h) / 2, g.bmp.data(), g.w, g.h, g.w, hot ? th.text : th.text2, 1.0f);
         Rect hit = xb.intersect(view);
         if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, Z_STT_CANCEL);
+        ui.add_anim(Rect{(int)std::round(x + m.tx), xb.y, xb.right() - (int)std::round(x + m.tx), xb.h}.intersect(view));
       }
     } else if (m.kind == Message::Bicho && m.busy) {
       // Pensando: los tres puntitos y la ✕, a la altura de la carita.
@@ -439,6 +441,7 @@ void Conversation::draw(Canvas& cv, Ui& ui, const Theme& th, const Rect& view, i
         cv.blend_mask(xb.x + (xb.w - g.w) / 2, xb.y + (xb.h - g.h) / 2, g.bmp.data(), g.w, g.h, g.w, hot ? th.text : th.text2, 1.0f);
       Rect hit = xb.intersect(view);
       if (hit.w > 0 && hit.h > 0) ui.add_zone(hit, Z_BRAIN_CANCEL);
+      ui.add_anim(Rect{(int)std::round(x + m.tx), xb.y, xb.right() - (int)std::round(x + m.tx), xb.h}.intersect(view));
     } else if (m.kind == Message::Tracks) {
       // "‹ 5 temas · 18:24": la lista, a la columna. En amarillo si es la que está ahí.
       Rect pill{(int)std::round(x + kIndent), (int)std::round(top), (int)m.box_w, (int)kListH};

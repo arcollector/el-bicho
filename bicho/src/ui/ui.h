@@ -391,6 +391,11 @@ class Ui {
   // solo eso, sobre lo que ya está dibujado.
   const Rect& marquee_rect() const { return marquee_; }
   void draw_marquee(Canvas& cv, const UiState& s, AppData& data);
+  // What moves on its own in the last frame (the dancing bicho and its dots, the busy bubble, the mic button
+  // while it records or transcribes); empty = nothing. Redrawing only that, clipped, saves a whole-window
+  // repaint 30 times a second: on a 98 at 16 or 256 colors it is what makes the difference.
+  const Rect& anim_rect() const { return anim_; }
+  void add_anim(const Rect& r);
   // El widget del escritorio, entero (w x h), con sus propias zonas. `hover`: la zona bajo el mouse.
   void draw_widget(Canvas& cv, int hover, AppData& data);
   // La letra del escritorio en `box` (las líneas de data.lyric_lines, o las de muestra si no hay), con todo
@@ -424,6 +429,7 @@ class Ui {
   Zones zones_;
   Zones widget_zones_;
   Rect marquee_;
+  Rect anim_;
 
  private:
   // El fondo de la ventana (el degradado de abajo y la columna, con su grano): se arma una vez por tamaño.

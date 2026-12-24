@@ -1381,6 +1381,7 @@ struct Painter : Gui {
     if (!d.mic_ok) {
       // Sin micrófono: no hay botón.
     } else if (d.mic == AppData::MicState::Recording) {
+      ui.add_anim(micr);
       cv.fill_round_rect(micr, 12, th.accent_bg);
       cv.fill_round_rect(micr, 12, th.accent, 0.15f + 0.6f * std::min(1.0f, d.mic_level * 3));
       cv.stroke_round_rect(micr, 12, th.accent);
@@ -1389,6 +1390,7 @@ struct Painter : Gui {
       cv.stroke_round_rect(micr, 12, th.line, 1.0f, 0.6f);
       icon_centered(ICON_MIC, ui.icon_15_semibold, micr, th.text2, 0.5f);
     } else if (busy) {
+      ui.add_anim(micr);
       cv.fill_round_rect(micr, 12, th.bg);
       cv.stroke_round_rect(micr, 12, th.line);
       // animate-pulse (opacidad 1 → 0,5 → 1 en 2 s), corridos 150 ms; de 4 px, separados 4.
@@ -2167,6 +2169,27 @@ void Ui::draw_marquee(Canvas& cv, const UiState& s, AppData& data) {
   p.now_title(marquee_);
 }
 
+void Ui::add_anim(const Rect& r) {
+  if (r.w <= 0 || r.h <= 0) return;
+  if (anim_.w <= 0 || anim_.h <= 0) {
+    anim_ = r;
+    return;
+  }
+  int x0 = std::min(anim_.x, r.x), y0 = std::min(anim_.y, r.y);
+  int x1 = std::max(anim_.right(), r.right()), y1 = std::max(anim_.bottom(), r.bottom());
+  anim_ = Rect{x0, y0, x1 - x0, y1 - y0};
+}
+
+// The cached background into cv, only inside its clip (a clipped repaint must not touch the rest).
+static void copy_back(Canvas& cv, const Canvas& back) {
+  const Rect c = cv.clip();
+  const int W = cv.width();
+  for (int y = std::max(0, c.y); y < std::min(cv.height(), c.bottom()); ++y) {
+    const int x0 = std::max(0, c.x), x1 = std::min(W, c.right());
+    if (x1 > x0) std::copy_n(back.pixels() + (size_t)y * W + x0, x1 - x0, cv.pixels() + (size_t)y * W + x0);
+  }
+}
+
 void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col, int split, int foot) {
   const int W = cv.width(), H = cv.height();
   if (back_.width() != W || back_.height() != H || col.x != back_col_.x || col.y != back_col_.y || col.w != back_col_.w ||
@@ -2214,7 +2237,7 @@ void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col, int split, int f
     }
     // La columna (rounded-2xl, borde suave), con su grano.
     if (col.w <= 0) {
-      std::copy_n(back_.pixels(), (size_t)W * H, cv.pixels());
+      copy_back(cv, back_);
       return;
     }
     // split > 0: tres tarjetas, la de arriba (lo que suena) de ese alto, la de abajo (escanear y ajustes) de
@@ -2240,7 +2263,7 @@ void Ui::backdrop(Canvas& cv, const Theme& th, const Rect& col, int split, int f
       back_.stroke_round_rect(r, 16, th.line, 1.0f, 0.5f);
     }
   }
-  std::copy_n(back_.pixels(), (size_t)W * H, cv.pixels());
+  copy_back(cv, back_);
 }
 
 void Ui::draw_widget(Canvas& cv, int hover, AppData& data) {
@@ -2258,6 +2281,7 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   zones_.clear();
   const Theme& th = theme(s);
   marquee_ = Rect{};
+  anim_ = Rect{};
   Painter p{{cv, th, zones_, s.hover}, *this, s, data};
   const bool alone = s.screen == Screen::License || s.screen == Screen::Restore;  // sin la columna ni nada más
   backdrop(cv, th, alone ? Rect{} : p.column(), alone ? 0 : p.now_split(), alone ? 0 : p.nav_foot());
