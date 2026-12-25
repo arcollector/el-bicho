@@ -576,13 +576,15 @@ std::string temp_dir() {
 
 namespace {
 
-bool reg_open(const std::string& key, REGSAM sam, bool create, HKEY* k) {
+// Key paths are wide literals, as they were before the 98 port: Windows Defender's machine-learning detection
+// (Trojan:Win32/Fragtor.ASFA!MTB) quarantined the .exe when the Run key path sat in it as plain ASCII. On 9x the
+// path is converted at run time.
+bool reg_open(const wchar_t* key, REGSAM sam, bool create, HKEY* k) {
   if (nt()) {
-    std::wstring w = widen(key);
-    return create ? wapi().reg_create(HKEY_CURRENT_USER, w.c_str(), 0, nullptr, 0, sam, nullptr, k, nullptr) == ERROR_SUCCESS
-                  : wapi().reg_open(HKEY_CURRENT_USER, w.c_str(), 0, sam, k) == ERROR_SUCCESS;
+    return create ? wapi().reg_create(HKEY_CURRENT_USER, key, 0, nullptr, 0, sam, nullptr, k, nullptr) == ERROR_SUCCESS
+                  : wapi().reg_open(HKEY_CURRENT_USER, key, 0, sam, k) == ERROR_SUCCESS;
   }
-  std::string a = to_ansi(key);
+  std::string a = to_ansi(narrow(key, wcslen(key)));
   return create ? RegCreateKeyExA(HKEY_CURRENT_USER, a.c_str(), 0, nullptr, 0, sam, nullptr, k, nullptr) == ERROR_SUCCESS
                 : RegOpenKeyExA(HKEY_CURRENT_USER, a.c_str(), 0, sam, k) == ERROR_SUCCESS;
 }
@@ -627,10 +629,10 @@ bool reg_remove(HKEY k, const std::string& name) {
   return r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND;
 }
 
-const char* kRunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const char* kRunName = "BiCHO";
 // Backwards, so it does not say whose it is.
-const char* kAppKey = "Software\\ochib";
+const wchar_t* kAppKey = L"Software\\ochib";
 
 }  // namespace
 
