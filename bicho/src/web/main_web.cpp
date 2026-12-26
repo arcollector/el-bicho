@@ -1,11 +1,11 @@
-// bicho-web: el server del bicho web (Linux, en el VPS, detrás de Caddy).
+// bicho-web: the web bicho's server (Linux, on the VPS, behind Caddy).
 //   bicho-web build discogs_YYYYMMDD_masters.xml.gz [..._releases.xml.gz] [..._artists.xml.gz] web.db
-//   bicho-web ask   [--db web.db] [--ini bicho.ini] [--model proveedor:modelo] "pedido"
+//   bicho-web ask   [--db web.db] [--ini bicho.ini] [--model provider:model] [--lang en] "request"
 //   bicho-web eval  [--db web.db] [--ini bicho.ini] [--model ...] [--jobs 4] [--out eval-out.txt] web/eval.txt
 //   bicho-web serve [--db web.db] [--ini bicho.ini] [--model ...] [--port 8080] [--host 127.0.0.1]
-//                   [--public carpeta] [--log web-log.db] [--per-ip 3] [--cap-usd 5] [--busy 8]
-//                   [--admin-pass x] [--admin-secret y] [--tests eval.txt]   (sin contraseña, el panel /admin no anda)
-// Las claves del LLM: las de bicho.ini (--ini) o las variables DEEPSEEK_KEY, OPENROUTER_KEY, OPENAI_KEY, NVIDIA_KEY.
+//                   [--public folder] [--log web-log.db] [--per-ip 3] [--cap-usd 5] [--busy 8]
+//                   [--admin-pass x] [--admin-secret y] [--tests eval.txt]   (without a password, the /admin panel does not work)
+// LLM keys: the ones in bicho.ini (--ini) or the variables DEEPSEEK_KEY, OPENROUTER_KEY, OPENAI_KEY, NVIDIA_KEY.
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <signal.h>
@@ -44,7 +44,7 @@ namespace {
 
 struct Opts {
   std::string db = "web.db", ini, model = "deepseek:deepseek-chat", host = "127.0.0.1", pub = "public",
-              log = "web-log.db", out = "eval-out.txt", admin_pass, admin_secret, tests;
+              log = "web-log.db", out = "eval-out.txt", admin_pass, admin_secret, tests, lang;
   int port = 8080, per_ip = 3, busy = 8, jobs = 4;
   double cap_usd = 5;
   std::vector<std::string> rest;
@@ -70,6 +70,7 @@ Opts parse(int argc, char** argv, int from) {
     else if (a == "--admin-pass") o.admin_pass = val();
     else if (a == "--admin-secret") o.admin_secret = val();
     else if (a == "--tests") o.tests = val();
+    else if (a == "--lang") o.lang = val();
     else o.rest.push_back(a);
   }
   if (o.admin_pass.empty())
@@ -121,7 +122,7 @@ Json answer_json(const WebAnswer& a) {
 }
 
 int cmd_build(const Opts& o) {
-  // Los volcados se reconocen por el nombre (discogs_YYYYMMDD_masters/releases/artists.xml.gz); el último, la base.
+  // Dumps are recognized by name (discogs_YYYYMMDD_masters/releases/artists.xml.gz); the last one is the db.
   WebDbInputs in;
   for (size_t i = 0; i + 1 < o.rest.size(); ++i) {
     const std::string& p = o.rest[i];
@@ -167,7 +168,7 @@ int cmd_build(const Opts& o) {
 
 int cmd_ask(const Opts& o) {
   if (o.rest.size() != 1) {
-    std::fprintf(stderr, "usage: bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] \"request\"\n");
+    std::fprintf(stderr, "usage: bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] [--lang en] \"request\"\n");
     return 2;
   }
   LlmConfig llm = make_llm(o);
@@ -176,7 +177,7 @@ int cmd_ask(const Opts& o) {
     return 2;
   }
   WebAnswer a = web_ask(llm, o.db, o.rest[0], nullptr,
-                        [](const std::string& note) { std::fprintf(stderr, "> %s\n", note.c_str()); });
+                        [](const std::string& note) { std::fprintf(stderr, "> %s\n", note.c_str()); }, o.lang);
   std::fprintf(stderr, "%s", a.trace.c_str());
   std::fprintf(stderr, "%d ms, %d rounds, %d tokens in, %d out\n", a.ms, a.rounds, a.tokens_in, a.tokens_out);
   if (!a.ok) std::fprintf(stderr, "error: %s\n", a.error.c_str());
@@ -190,8 +191,8 @@ int cmd_ask(const Opts& o) {
   return a.ok ? 0 : 1;
 }
 
-// La prueba fija: cada línea del archivo es un pedido (las vacías y las que empiezan con # no). Corre
-// --jobs a la vez y escribe una línea por pedido, el resumen, y las listas enteras en --out.
+// The fixed test: each line of the file is a request (not the empty ones or those starting with #). Runs
+// --jobs at a time and writes one line per request, the summary, and the full playlists to --out.
 int cmd_eval(const Opts& o) {
   if (o.rest.size() != 1) {
     std::fprintf(stderr, "usage: bicho-web eval [--db] [--ini] [--model p:m] [--jobs 4] [--out eval-out.txt] requests.txt\n");
@@ -255,7 +256,7 @@ int cmd_eval(const Opts& o) {
   return 0;
 }
 
-// Prueba del filtro de repetidos: cada línea "artista | título | disco | año"; dice cuáles sacaría.
+// Repeat-filter test: each line "artist | title | record | year"; says which ones it would drop.
 int cmd_repeats(const Opts& o) {
   std::string text;
   if (o.rest.size() != 1 || !read_file(o.rest[0], text)) {
@@ -285,9 +286,9 @@ int cmd_repeats(const Opts& o) {
   return 0;
 }
 
-// --- El server ------------------------------------------------------------------------------------
+// --- The server --------------------------------------------------------------------------------------
 
-// Una consulta al log, con lo justo.
+// One log query, with just what is needed.
 struct Stmt {
   sqlite3_stmt* st = nullptr;
   Stmt(sqlite3* db, const std::string& sql) {
@@ -319,13 +320,13 @@ struct Stmt {
   }
 };
 
-// Lo que se cambia desde el panel (se guarda en el log y vale al toque).
+// What the panel changes (saved in the log, applies at once).
 struct Settings {
   std::string model;
   int per_ip = 3;
-  double cap_usd = 5;                     // lo que se puede gastar por día (UTC)
-  bool online = true;                     // apagado: la página dice que vuelve en un rato
-  double price_in = 0.28, price_out = 0.42;  // USD por millón de tokens
+  double cap_usd = 5;                     // what may be spent per day (UTC)
+  bool online = true;                     // off: the page says it will be back soon
+  double price_in = 0.28, price_out = 0.42;  // USD per million tokens
 };
 
 struct Request {
@@ -374,7 +375,7 @@ std::string sha256_hex(const std::string& s, size_t bytes = 32) {
   return hex(out, std::min<size_t>(bytes, 32));
 }
 
-// Los modelos que se ofrecen en el panel (se puede escribir otro).
+// The models the panel offers (another one can be typed).
 const char* kModels[] = {"deepseek:deepseek-chat", "deepseek:deepseek-reasoner", "openrouter:deepseek/deepseek-chat",
                          "openrouter:openai/gpt-5.4-nano"};
 
@@ -383,15 +384,15 @@ struct Server {
   Config cfg;
   LlmConfig llm;
   Settings set;
-  std::string secret;                 // para el hash del visitante (cambia el hash todos los días)
-  std::mutex mu;                      // todo lo de abajo y el log
-  std::map<std::string, int> asking;  // pedidos en curso por IP (hash), para que no se cuelen varios a la vez
-  std::map<std::string, time_t> sessions;  // las sesiones del panel: token → vence
+  std::string secret;                 // for the visitor hash (the hash changes every day)
+  std::mutex mu;                      // everything below and the log
+  std::map<std::string, int> asking;  // requests in flight per IP (hash), so several cannot sneak in at once
+  std::map<std::string, time_t> sessions;  // panel sessions: token -> expiry
   int today = 0;
   std::atomic<int> running{0};
   sqlite3* log = nullptr;
   time_t started = std::time(nullptr);
-  // La prueba fija corriendo desde el panel.
+  // The fixed test running from the panel.
   bool testing = false;
   int test_done = 0, test_total = 0;
 
@@ -418,12 +419,12 @@ struct Server {
       return;
     }
     exec("PRAGMA journal_mode=WAL");
-    // Lo que se pidió y lo que salió. Del visitante, solo un hash que cambia cada día (para contar visitantes).
+    // What was asked and what came out. Of the visitor, only a hash that changes daily (to count visitors).
     exec("CREATE TABLE IF NOT EXISTS asks(at INTEGER, q TEXT, ok INTEGER, n INTEGER, title TEXT, text TEXT, "
          "ms INTEGER, rounds INTEGER, tokens_in INTEGER, tokens_out INTEGER, error TEXT, trace TEXT)");
     for (const char* c : {"model TEXT", "cost REAL DEFAULT 0", "visitor TEXT", "rating INTEGER DEFAULT 0",
                           "rated_at INTEGER", "tracks TEXT", "calls TEXT"})
-      exec(("ALTER TABLE asks ADD COLUMN " + std::string(c)).c_str());  // falla si ya está: da igual
+      exec(("ALTER TABLE asks ADD COLUMN " + std::string(c)).c_str());  // fails if it is already there: no matter
     exec("CREATE INDEX IF NOT EXISTS asks_at ON asks(at)");
     exec("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)");
     exec("CREATE TABLE IF NOT EXISTS tests(q TEXT PRIMARY KEY, added INTEGER, from_ask INTEGER)");
@@ -431,21 +432,21 @@ struct Server {
          "ok INTEGER, median_ms INTEGER, tokens INTEGER, cost REAL, done INTEGER DEFAULT 0)");
     exec("CREATE TABLE IF NOT EXISTS test_results(run INTEGER, q TEXT, ok INTEGER, n INTEGER, artists INTEGER, "
          "ms INTEGER, cost REAL, error TEXT, title TEXT)");
-    // El límite por IP: las listas que salieron (de las últimas 24 h) y las IP bloqueadas hasta cuándo.
-    // La IP no se guarda: un hash con el secreto.
+    // The per-IP limit: the playlists that came out (in the last 24 h) and blocked IPs with their expiry.
+    // The IP is not stored: a hash with the secret.
     exec("CREATE TABLE IF NOT EXISTS ip_lists(ip TEXT, at INTEGER)");
     exec("CREATE INDEX IF NOT EXISTS ip_lists_ip ON ip_lists(ip, at)");
     exec("CREATE TABLE IF NOT EXISTS ip_blocks(ip TEXT PRIMARY KEY, until INTEGER)");
-    // Cada vez que se abre la página (la avisa la página misma): el visitante como en asks, de qué sitio vino,
-    // si es un celular y si es la app instalada.
+    // Each time the page is opened (the page itself reports it): the visitor as in asks, the referring site,
+    // whether it is a phone and whether it is the installed app.
     exec("CREATE TABLE IF NOT EXISTS visits(at INTEGER, visitor TEXT, ref TEXT, mobile INTEGER, app INTEGER)");
     exec("CREATE INDEX IF NOT EXISTS visits_at ON visits(at)");
-    // Los pedidos que rebotaron antes del LLM: por el límite, saturado, la página apagada o el tope de plata.
+    // Requests bounced before the LLM: by the limit, overload, the page switched off or the money cap.
     exec("CREATE TABLE IF NOT EXISTS bounces(at INTEGER, visitor TEXT, q TEXT, reason TEXT)");
     exec("CREATE INDEX IF NOT EXISTS bounces_at ON bounces(at)");
     exec("CREATE INDEX IF NOT EXISTS asks_visitor ON asks(visitor, q)");
 
-    // La prueba fija arranca con el archivo de --tests (la primera vez).
+    // The fixed test starts from the --tests file (the first time).
     Stmt cnt(log, "SELECT count(*) FROM tests");
     if (cnt.row() && cnt.i(0) == 0 && !o.tests.empty()) {
       std::string text;
@@ -465,7 +466,7 @@ struct Server {
     set.online = get_setting("online", "1") == "1";
     set.price_in = std::atof(get_setting("price_in", "0.28").c_str());
     set.price_out = std::atof(get_setting("price_out", "0.42").c_str());
-    // Los pedidos de antes del panel no tenían costo: con los precios de ahora.
+    // Requests from before the panel had no cost: use today's prices.
     Stmt(log, "UPDATE asks SET cost = (tokens_in * ?1 + tokens_out * ?2) / 1e6 WHERE model IS NULL AND coalesce(cost, 0) = 0")
         .bind(1, set.price_in).bind(2, set.price_out).run();
   }
@@ -560,7 +561,7 @@ struct Server {
     std::string p = path.substr(0, path.find('?'));
     if (p == "/admin") return reply(fd, 301, "text/plain", "", "Location: /admin/\r\n");
     if (!p.empty() && p.back() == '/') p += "index.html";
-    // El panel: /admin/requests, /admin/request/12… son todas la misma página (lo que no es un archivo).
+    // The panel: /admin/requests, /admin/request/12... are all the same page (whatever is not a file).
     if (starts_with(p, "/admin/") && p.find('.', p.rfind('/')) == std::string::npos) p = "/admin/index.html";
     if (p.find("..") != std::string::npos) return reply(fd, 404, "text/plain", "not found");
     std::string data;
@@ -573,26 +574,26 @@ struct Server {
     reply(fd, 200, type, data);
   }
 
-  // Un evento de text/event-stream: "data: {...}\n\n".
+  // One text/event-stream event: "data: {...}\n\n".
   static void send_event(int fd, const Json& j) { send_all(fd, "data: " + j.dump() + "\n\n"); }
 
-  // El visitante: un hash de la IP que cambia todos los días (no se puede seguir a nadie de un día al otro).
+  // The visitor: a hash of the IP that changes every day (nobody can be followed from one day to the next).
   std::string visitor_of(const Request& r) { return sha256_hex(secret + "|" + std::to_string(day()) + "|" + r.ip, 8); }
 
-  // La página avisa que se abrió: {"ref": "sitio de donde vino", "mobile": bool, "app": bool}.
+  // The page reports it was opened: {"ref": "referring site", "mobile": bool, "app": bool}.
   void hi(int fd, const Request& r) {
     Json in;
     Json::parse(r.body, in);
     std::string ref = in["ref"].is_string() ? in["ref"].str() : "";
     if (ref.size() > 100) ref.resize(100);
-    if (!o.admin_secret.empty() && gate_open(r)) return reply(fd, 200, "text/plain", "ok");  // el dueño no cuenta
+    if (!o.admin_secret.empty() && gate_open(r)) return reply(fd, 200, "text/plain", "ok");  // the owner does not count
     {
       std::lock_guard<std::mutex> l(mu);
       std::string v = visitor_of(r);
       long long now = (long long)std::time(nullptr);
       Stmt n(log, "SELECT count(*) FROM visits WHERE visitor = ?1 AND at >= ?2");
       n.bind(1, v).bind(2, (now / 86400) * 86400);
-      if (n.row() && n.i(0) < 50)  // alguien recargando sin parar no infla nada
+      if (n.row() && n.i(0) < 50)  // someone reloading nonstop inflates nothing
         Stmt(log, "INSERT INTO visits(at, visitor, ref, mobile, app) VALUES(?1, ?2, ?3, ?4, ?5)")
             .bind(1, now).bind(2, v).bind(3, ref).bind(4, in["mobile"].boolean() ? 1 : 0)
             .bind(5, in["app"].boolean() ? 1 : 0).run();
@@ -600,8 +601,8 @@ struct Server {
     reply(fd, 200, "text/plain", "ok");
   }
 
-  // Un pedido rebotado antes de llegar al LLM (límite, saturado, apagado, sin plata): se guarda para el panel y se
-  // contesta. Con mu tomado. Hasta 50 por visitante por día, para que alguien insistiendo no llene el log.
+  // A request bounced before reaching the LLM (limit, overload, off, out of money): saved for the panel and
+  // answered. With mu held. Up to 50 per visitor per day, so someone insisting does not fill the log.
   void bounce_locked(int fd, const Request& r, const std::string& q, int code, const char* reason) {
     if (log) {
       std::string v = visitor_of(r);
@@ -624,7 +625,7 @@ struct Server {
     std::string visitor;
     bool owner = !o.admin_secret.empty() && gate_open(r);
     std::string iph = sha256_hex(secret + "|ip|" + r.ip, 8);
-    // Al terminar (bien o mal) deja de estar en curso; si salió una lista, cuenta para el límite.
+    // When done (well or badly) it is no longer in flight; if a playlist came out, it counts toward the limit.
     auto done = [&](bool listed) {
       if (owner) return;
       std::lock_guard<std::mutex> l(mu);
@@ -640,7 +641,7 @@ struct Server {
       if (!set.online) return bounce_locked(fd, r, q, 503, "offline");
       today = day();
       if (spent_since((long long)today * 86400) >= set.cap_usd) return bounce_locked(fd, r, q, 429, "budget");
-      // set.per_ip listas cada 24 h; el pedido que sigue bloquea la IP 24 h. El dueño (cookie de ?secret=) no.
+      // set.per_ip playlists every 24 h; the next request blocks the IP for 24 h. Not the owner (cookie from ?secret=).
       if (!owner) {
         long long now = (long long)std::time(nullptr);
         Stmt b(log, "SELECT until FROM ip_blocks WHERE ip = ?1");
@@ -655,7 +656,7 @@ struct Server {
         }
         asking[iph]++;
       }
-      c = llm;  // cada pedido con su copia
+      c = llm;  // each request with its own copy
       visitor = visitor_of(r);
     }
     if (running.fetch_add(1) >= o.busy) {
@@ -664,8 +665,8 @@ struct Server {
       std::lock_guard<std::mutex> l(mu);
       return bounce_locked(fd, r, q, 503, "busy");
     }
-    // Con stream, lo que va haciendo le llega a la página en el momento ({"step": "…"}), y al final la respuesta.
-    // Sin Content-Length: la respuesta termina cuando se cierra la conexión.
+    // With streaming, progress reaches the page as it happens ({"step": "..."}), and the answer at the end.
+    // No Content-Length: the response ends when the connection closes.
     WebStep step;
     if (r.stream) {
       send_all(fd, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-store\r\n"
@@ -676,7 +677,11 @@ struct Server {
         send_event(fd, j);
       };
     }
-    WebAnswer a = web_ask(c, o.db, q, nullptr, step);
+    // The language the visitor picked on the page: a short code only ("en", "pt-BR"), anything else is ignored.
+    std::string page_lang = in["lang"].is_string() ? in["lang"].str() : "";
+    if (page_lang.size() > 8 || page_lang.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-") != std::string::npos)
+      page_lang.clear();
+    WebAnswer a = web_ask(c, o.db, q, nullptr, step, page_lang);
     running.fetch_sub(1);
     done(a.ok && !a.tracks.empty());
     write_log(q, a, visitor);
@@ -684,7 +689,7 @@ struct Server {
     else reply_json(fd, a.ok ? 200 : 500, answer_json(a));
   }
 
-  // --- El panel (/admin) ---
+  // --- The panel (/admin) ---
 
   static std::string cookie_value(const Request& r, const std::string& name) {
     for (const std::string& part : split(r.cookie, ';')) {
@@ -694,13 +699,13 @@ struct Server {
     return "";
   }
 
-  // Con --admin-secret, /admin no existe (404) salvo con ?secret=… una vez: queda una cookie y se va a la
-  // dirección sin el secreto. Así nadie encuentra ni el login.
+  // With --admin-secret, /admin does not exist (404) except once with ?secret=...: a cookie is set and it
+  // redirects to the address without the secret. That way nobody even finds the login.
   bool gate_open(const Request& r) {
     return o.admin_secret.empty() || cookie_value(r, "bicho_gate") == sha256_hex("gate|" + o.admin_secret);
   }
 
-  // true si ya contestó.
+  // true if it already replied.
   bool gate(int fd, const Request& r) {
     if (o.admin_secret.empty()) return false;
     auto it = r.query.find("secret");
@@ -742,9 +747,9 @@ struct Server {
     Json in;
     Json::parse(r.body, in);
     std::string pass = in["password"].str();
-    // Comparación de largo fijo: los dos con hash.
+    // Fixed-length comparison: both hashed.
     if (pass.empty() || sha256_hex(pass) != sha256_hex(o.admin_pass)) {
-      std::this_thread::sleep_for(std::chrono::seconds(1));  // de a uno por segundo, para el que prueba
+      std::this_thread::sleep_for(std::chrono::seconds(1));  // one per second, for whoever is guessing
       return reply_json(fd, 401, error_json("wrong password"));
     }
     std::string tok = random_hex(24);
@@ -808,8 +813,8 @@ struct Server {
       t.set("blocked", b.row() ? (double)b.i(0) : 0.0);
     }
     j.set("today", t);
-    // Las visitas de los últimos 30 días: el embudo (visitante-día: abrió → pidió → se llevó una lista),
-    // de dónde vienen y en qué.
+    // Visits in the last 30 days: the funnel (visitor-day: opened -> asked -> got a playlist),
+    // where they come from and on what.
     {
       long long from = d0 - 29 * 86400;
       Json tr = Json::object();
@@ -837,7 +842,7 @@ struct Server {
       tr.set("refs", refs);
       j.set("traffic", tr);
     }
-    // Los últimos 30 días, con los que no tuvieron nada.
+    // The last 30 days, including the empty ones.
     std::map<long long, std::pair<long long, double>> by;
     std::map<long long, long long> failed;
     {
@@ -883,7 +888,7 @@ struct Server {
   }
 
   Json ask_row(Stmt& q, bool full) {
-    // Columnas: rowid, at, q, ok, n, ms, cost, rating, error, model, visitor, try [, title, text, rounds, tokens_in,
+    // Columns: rowid, at, q, ok, n, ms, cost, rating, error, model, visitor, try [, title, text, rounds, tokens_in,
     // tokens_out, tracks, calls, trace]
     Json x = Json::object();
     x.set("id", (double)q.i(0));
@@ -896,7 +901,7 @@ struct Server {
     x.set("rating", (int)q.i(7));
     x.set("error", q.s(8));
     x.set("model", q.s(9));
-    x.set("visitor", q.s(10).substr(0, 4));  // lo justo para distinguir a la gente del mismo día
+    x.set("visitor", q.s(10).substr(0, 4));  // just enough to tell apart people on the same day
     x.set("try", (int)q.i(11));
     if (full) {
       x.set("title", q.s(12));
@@ -914,7 +919,7 @@ struct Server {
     return x;
   }
 
-  // try: el intento número cuánto es de ese visitante con ese mismo pedido (contando los rebotados).
+  // try: which attempt this is for that visitor with that same request (counting the bounced ones).
   static constexpr const char* kRowCols =
       "rowid, at, q, ok, n, ms, coalesce(cost, 0), coalesce(rating, 0), error, model, coalesce(visitor, ''), "
       "(SELECT count(*) FROM asks b WHERE b.visitor = asks.visitor AND b.q = asks.q AND b.rowid <= asks.rowid) + "
@@ -967,7 +972,7 @@ struct Server {
     return counts;
   }
 
-  // Los rebotados: no llegaron al LLM, así que no tienen detalle. id negativo para no confundirlos con los pedidos.
+  // The bounced ones: they never reached the LLM, so they have no detail. Negative id so they are not mixed up with requests.
   Json bounced(const std::string& text, long long before) {
     std::string w = "1";
     if (!text.empty()) w += " AND instr(lower(q), lower(?1)) > 0";
@@ -1016,7 +1021,7 @@ struct Server {
     return true;
   }
 
-  // 👍 / 👎 / nada. El 👎 manda el pedido a la prueba fija; al sacarlo, sale.
+  // thumbs up / thumbs down / nothing. Thumbs down sends the request to the fixed test; removing it takes it out.
   Json rate(const Json& in) {
     long long id = (long long)in["id"].num();
     int rating = std::max(-1, std::min(1, in["rating"].integer()));
@@ -1060,7 +1065,7 @@ struct Server {
     Json models = Json::array();
     for (const char* m : kModels) models.push(m);
     j.set("models", models);
-    // Las dos últimas corridas, y cómo le fue a cada pedido en cada una.
+    // The last two runs, and how each request did in each.
     Json runs = Json::array();
     std::vector<long long> ids;
     {
@@ -1115,7 +1120,7 @@ struct Server {
     if (in.has("online")) s.online = in["online"].boolean();
     if (in.has("price_in")) s.price_in = std::max(0.0, in["price_in"].num());
     if (in.has("price_out")) s.price_out = std::max(0.0, in["price_out"].num());
-    // Un proveedor que no existe hace que llm_config elija otro solo: tiene que ser el mismo que se pidió.
+    // A provider that does not exist makes llm_config pick another one: it has to be the one asked for.
     c = llm_config(cfg, s.model);
     if (c.kind == LlmKind::None || !starts_with(s.model, std::string(llm_kind_id(c.kind)) + ":") ||
         s.model.size() <= std::strlen(llm_kind_id(c.kind)) + 1) {
@@ -1138,7 +1143,7 @@ struct Server {
     return j;
   }
 
-  // La prueba fija, de a 4, en un hilo aparte. Cuesta plata: la cuenta va en la corrida.
+  // The fixed test, 4 at a time, in its own thread. It costs money: the cost goes in the run.
   bool start_tests() {
     std::vector<std::string> qs;
     LlmConfig c;
@@ -1286,7 +1291,7 @@ struct Server {
       else if (k == "accept") r.stream = v.find("text/event-stream") != std::string::npos;
       else if (k == "cookie") r.cookie = v;
     }
-    // Detrás de Caddy todo viene de 127.0.0.1: la IP de verdad la dice X-Forwarded-For.
+    // Behind Caddy everything comes from 127.0.0.1: X-Forwarded-For has the real IP.
     r.ip = (peer == "127.0.0.1" || peer == "::1") && !fwd.empty() ? fwd : peer;
     r.body = req.substr(head_end + 4);
     if (length > 4096) {
@@ -1365,7 +1370,7 @@ int main(int argc, char** argv) {
   if (argc < 2) {
     std::fprintf(stderr,
                  "bicho-web build discogs_*_masters.xml.gz [discogs_*_releases.xml.gz] [discogs_*_artists.xml.gz] web.db\n"
-                 "bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] \"request\"\n"
+                 "bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] [--lang en] \"request\"\n"
                  "bicho-web eval [--db web.db] [--ini bicho.ini] [--model p:m] [--jobs 4] [--out eval-out.txt] requests.txt\n"
                  "bicho-web serve [--db web.db] [--ini bicho.ini] [--model p:m] [--port 8080] [--host 127.0.0.1]\n"
                  "                [--public dir] [--log web-log.db] [--per-ip 3] [--cap-usd 5] [--busy 8]\n"

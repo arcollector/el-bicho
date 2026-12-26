@@ -1,6 +1,6 @@
 #pragma once
-// El bicho web: un pedido ("haceme grindcore argentino de los 2000") → el LLM busca en web.db y arma una
-// lista de videos de YouTube. Dos herramientas: sql (solo lectura) y playlist (los ids elegidos).
+// The web bicho: a request ("2000s Argentine grindcore") -> the LLM searches web.db and builds a
+// list of YouTube videos. Tools: songs, sql (read-only) and playlist (the chosen ids).
 #include <atomic>
 #include <functional>
 #include <string>
@@ -9,43 +9,44 @@
 #include "llm/client.h"
 
 struct WebTrack {
-  std::string yt;      // el id del video (11 letras)
-  std::string artist;  // el crédito del disco
-  std::string title;   // el título del video
+  std::string yt;      // the video id (11 characters)
+  std::string artist;  // the record's credit
+  std::string title;   // the video title
   std::string album;
   int year = 0, duration = 0;
 };
 
-// Un paso del bicho: qué herramienta usó, con qué, y qué le volvió (para el panel).
+// One step of the bicho: which tool it used, with what, and what came back (for the panel).
 struct WebCall {
-  std::string tool;    // songs, sql o playlist
-  std::string note;    // lo que se le mostró al visitante
-  std::string input;   // la consulta, o los filtros de songs en JSON
-  std::string result;  // lo que le volvió (cortado)
+  std::string tool;    // songs, sql or playlist
+  std::string note;    // what the visitor was shown
+  std::string input;   // the query, or the songs filters as JSON
+  std::string result;  // what came back (truncated)
   int rows = -1, ms = 0;
 };
 
 struct WebAnswer {
   bool ok = false;
-  std::string text;    // lo que contesta el bicho (en el idioma del pedido)
-  std::string title;   // el nombre de la lista
+  std::string text;    // the bicho's answer (in the request's language)
+  std::string title;   // the playlist name
   std::vector<WebTrack> tracks;
   std::string error;
   int ms = 0, rounds = 0, tokens_in = 0, tokens_out = 0;
-  std::string trace;   // las herramientas que usó y qué le devolvieron (para el log)
+  std::string trace;   // the tools it used and what they returned (for the log)
   std::vector<WebCall> calls;
 };
 
-// `step`: lo que va haciendo, para mostrarle al visitante mientras espera (lo escribe el modelo, en su idioma; si no
-// escribió nada, los filtros de la búsqueda).
+// `step`: what it is doing, shown to the visitor while they wait (the model writes it, in their language; if it
+// wrote nothing, the search filters). `page_lang`: the language code picked on the page, or empty.
 using WebStep = std::function<void(const std::string& note)>;
 
 WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string& request,
-                  const std::atomic<bool>* cancel = nullptr, const WebStep& step = {});
+                  const std::atomic<bool>* cancel = nullptr, const WebStep& step = {},
+                  const std::string& page_lang = "");
 
-// https://www.youtube.com/watch_videos?video_ids=a,b,c (hasta 50): YouTube la abre como una lista sin nombre.
+// https://www.youtube.com/watch_videos?video_ids=a,b,c (up to 50): YouTube opens it as an untitled playlist.
 std::string youtube_list_url(const std::vector<WebTrack>& tracks);
 
-// Saca de `a.tracks` los temas que repiten uno anterior (otro video, edición o crédito del mismo tema). Lo decide el
-// LLM con la lista numerada; devuelve cuántos sacó. web_ask ya lo hace al final.
+// Drops from `a.tracks` the songs that repeat an earlier one (another video, edition or credit). The LLM decides,
+// with the numbered list; returns how many it dropped. web_ask already does it at the end.
 int web_drop_repeats(LlmConfig& llm, WebAnswer& a, const std::atomic<bool>* cancel = nullptr);

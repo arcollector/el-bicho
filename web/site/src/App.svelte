@@ -56,7 +56,7 @@
       const r = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-        body: JSON.stringify({ q: text }),
+        body: JSON.stringify({ q: text, lang: lang.code }),
       });
       const j = (r.headers.get('Content-Type') || '').startsWith('text/event-stream') && r.body
         ? await readStream(r)

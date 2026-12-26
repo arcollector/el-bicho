@@ -23,7 +23,8 @@ const char* const kNoteDesc =
     "the visitor wrote their request in, whatever the country or the language of the music they asked for "
     "(the page shows it while they wait)";
 
-std::string system_prompt() {
+// `page_lang`: the language code the visitor picked on the page ("en"), or empty.
+std::string system_prompt(const std::string& page_lang) {
   return std::string(
              "You are BiCHO, a record-store clerk who knows every record ever pressed, including the most obscure ones. "
              "A visitor tells you what they want to hear and you build them a YouTube playlist.\n\n"
@@ -47,6 +48,14 @@ std::string system_prompt() {
              "Discogs, SQL or where your data comes from. Only name artists that are in the playlist.\n"
              "With sql, keep queries small: always use LIMIT, filter through the indexed tables, and add ORDER BY random() "
              "to sample (rows otherwise come back in id order, old famous records first).\n\n"
+             "Language: before anything else, notice the language the visitor's request is written in. Every note and "
+             "your answer go in that language, even when the scene, the country, the band names, the record titles or "
+             "the tool results are in another one: a request about a foreign scene is not written in that scene's "
+             "language."
+             + (page_lang.empty() ? std::string()
+                                  : " The visitor's page is set to the language with code \"" + page_lang +
+                                        "\": their request is most likely written in it.") +
+             "\n\n"
              "Refuse (with the refuse tool, before any search) requests that ask for music to accompany or encourage "
              "hurting someone, crimes, self-harm or suicide, abuse, or hatred against a group of people, even as a joke. "
              "Dark music itself is fine: songs about murder, war, horror or death, gore metal, murder ballads, a "
@@ -482,10 +491,10 @@ std::string youtube_list_url(const std::vector<WebTrack>& tracks) {
 }
 
 WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string& request,
-                  const std::atomic<bool>* cancel, const WebStep& step) {
+                  const std::atomic<bool>* cancel, const WebStep& step, const std::string& page_lang) {
   WebAnswer a;
   auto t0 = SteadyClock::now();
-  std::vector<LlmMsg> msgs = {LlmMsg("system", system_prompt()), LlmMsg("user", request)};
+  std::vector<LlmMsg> msgs = {LlmMsg("system", system_prompt(page_lang)), LlmMsg("user", request)};
   Json tl = tools();
   LlmOptions o;
   o.tools = &tl;
