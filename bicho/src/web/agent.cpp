@@ -16,10 +16,11 @@ namespace {
 using SteadyClock = std::chrono::steady_clock;
 
 const int kMaxRounds = 12;
-const int kMaxTracks = 50;  // lo que acepta watch_videos
-// La nota de cada búsqueda: la página se la muestra al visitante mientras espera.
+const int kMaxTracks = 50;  // what watch_videos accepts
+// The note of each search: the page shows it to the visitor while they wait.
 const char* const kNoteDesc =
-    "A few words for the visitor about what you are looking for right now, in their language and your voice "
+    "A few words for the visitor about what you are looking for right now, in your voice and in the language "
+    "the visitor wrote their request in, whatever the country or the language of the music they asked for "
     "(the page shows it while they wait)";
 
 std::string system_prompt() {
@@ -40,7 +41,8 @@ std::string system_prompt() {
              "over the famous songs everyone has heard.\n"
              "4. Call playlist with 15 to 30 video ids in a good listening order, and a short title. Aim to be done in 3 "
              "or 4 steps.\n"
-             "5. Then answer in one or two short sentences, in the same language the visitor wrote in, like a record-store "
+             "5. Then answer in one or two short sentences, in the same language the visitor wrote in (not the language "
+             "of the country or the music they asked for), like a record-store "
              "clerk would: what you put in and why. No lists: the page shows the songs. Never mention the database, "
              "Discogs, SQL or where your data comes from. Only name artists that are in the playlist.\n"
              "With sql, keep queries small: always use LIMIT, filter through the indexed tables, and add ORDER BY random() "
@@ -187,14 +189,14 @@ bool open_ro(const std::string& path, sqlite3** h, Deadline* dl, std::string* er
     *h = nullptr;
     return false;
   }
-  // Una consulta que tarda más de 8 s se corta (un LIKE sobre millones de filas sin índice).
+  // A query that takes more than 8 s is cut off (a LIKE over millions of rows without an index).
   dl->end = SteadyClock::now() + std::chrono::seconds(8);
   sqlite3_progress_handler(*h, 10000, [](void* p) { return SteadyClock::now() > ((Deadline*)p)->end ? 1 : 0; }, dl);
   return true;
 }
 
-// `binds`: los ?1, ?2… de la consulta, como texto (los arma songs; los del LLM no traen).
-// Las filas que dice el final de una respuesta de run_sql ("(12 rows)"); -1 si fue un error.
+// `binds`: the query's ?1, ?2..., as text (songs builds them; the LLM's queries have none).
+// The row count at the end of a run_sql answer ("(12 rows)"); -1 if it was an error.
 int rows_in(const std::string& out) {
   if (out.find("(more rows than shown") != std::string::npos) return 200;
   size_t p = out.rfind('(');
@@ -238,7 +240,7 @@ std::string run_sql(const std::string& db_path, const std::string& q, std::set<s
     for (int c = 0; c < cols; ++c) {
       const unsigned char* v = sqlite3_column_text(st, c);
       std::string cell = v ? std::string((const char*)v, (size_t)sqlite3_column_bytes(st, c)) : "NULL";
-      if (cell.size() == 11) shown->insert(cell);  // los ids de video que vio: solo esos puede poner en la lista
+      if (cell.size() == 11) shown->insert(cell);  // the video ids it saw: only those can go in the playlist
       for (char& ch : cell)
         if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
       if (cell.size() > 300) {
@@ -259,7 +261,7 @@ std::string run_sql(const std::string& db_path, const std::string& q, std::set<s
   return out;
 }
 
-// Una lista de textos del pedido de herramienta (acepta también uno solo, como texto).
+// A list of strings from a tool call (a single string is accepted too).
 std::vector<std::string> strings(const Json& j) {
   std::vector<std::string> out;
   if (j.is_string()) {
@@ -271,7 +273,7 @@ std::vector<std::string> strings(const Json& j) {
   return out;
 }
 
-// Los nombres de `want` que no están en table.col, cada uno con los parecidos que sí (para no perder una vuelta).
+// The names in `want` that are not in table.col, each with the similar ones that are (so a round is not wasted).
 std::string unknown_names(sqlite3* h, const char* what, const char* table, const char* col,
                           const std::vector<std::string>& want) {
   std::string out;
@@ -300,7 +302,7 @@ std::string unknown_names(sqlite3* h, const char* what, const char* table, const
   return out;
 }
 
-// Los filtros de un songs, para mostrar si el modelo no escribió nota: "Grindcore, Goregrind · Argentina · 2000–2009".
+// The filters of a songs call, shown when the model wrote no note: "Grindcore, Goregrind · Argentina · 2000–2009".
 std::string filters_note(const Json& a) {
   std::vector<std::string> parts;
   auto add = [&](const std::vector<std::string>& v) {
@@ -321,7 +323,7 @@ std::string filters_note(const Json& a) {
   return out;
 }
 
-// songs: temas al azar que cumplen los filtros, `per_artist` por artista (los oficiales primero).
+// songs: random tracks matching the filters, `per_artist` per artist (official ones first).
 std::string run_songs(const std::string& db_path, const Json& a, std::set<std::string>* shown) {
   std::vector<std::string> styles = strings(a["styles"]), genres = strings(a["genres"]),
                            countries = strings(a["countries"]), labels = strings(a["labels"]),
@@ -333,7 +335,7 @@ std::string run_songs(const std::string& db_path, const Json& a, std::set<std::s
   if (styles.empty() && genres.empty() && countries.empty() && labels.empty() && artists.empty() && !y1 && !y2)
     return "Give at least one filter (styles, genres, countries, years, labels or artists).";
 
-  // Primero, los nombres que no existen: mejor decirlo que devolver nada.
+  // First, the names that do not exist: better to say so than to return nothing.
   {
     sqlite3* h = nullptr;
     Deadline dl;
@@ -385,7 +387,7 @@ std::string run_songs(const std::string& db_path, const Json& a, std::set<std::s
   return run_sql(db_path, q, shown, b);
 }
 
-// Los ids que existen, con su disco; los que no, a `bad`.
+// The ids that exist, with their record; the rest go to `bad`.
 std::vector<WebTrack> lookup(const std::string& db_path, const Json& ids, const std::set<std::string>& shown,
                              std::vector<std::string>* bad, int* unseen) {
   std::vector<WebTrack> out;
@@ -405,7 +407,7 @@ std::vector<WebTrack> lookup(const std::string& db_path, const Json& ids, const 
       if (yt.size() != 11 && !yt.empty()) bad->push_back(yt);
       continue;
     }
-    if (!shown.count(yt)) {  // un id que no salió de sus consultas: inventado de memoria
+    if (!shown.count(yt)) {  // an id that did not come from its queries: made up from memory
       ++*unseen;
       continue;
     }
@@ -429,8 +431,8 @@ std::vector<WebTrack> lookup(const std::string& db_path, const Json& ids, const 
   return out;
 }
 
-// El mismo tema dos veces en la lista (otro video, otra edición, otro crédito): lo decide el LLM en una consulta
-// aparte, con la lista numerada, sin comparar títulos a mano. Devuelve cuántos sacó.
+// The same song twice in the list (another video, edition or credit): the LLM decides it in a separate
+// call, with the numbered list, without comparing titles by hand. Returns how many it dropped.
 }  // namespace
 
 int web_drop_repeats(LlmConfig& llm, WebAnswer& a, const std::atomic<bool>* cancel) {
@@ -492,10 +494,10 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
   bool listed = false, nudged = false, crowded = false;
   int retries = 0;
   bool hurried = false;
-  std::set<std::string> shown;  // los ids que salieron en sus consultas
+  std::set<std::string> shown;  // the ids that came out of its queries
   for (int round = 0; round < kMaxRounds; ++round) {
     a.rounds = round + 1;
-    // Quedan 2 vueltas y no hay lista: que la arme con lo que ya encontró (una vez).
+    // 2 rounds left and no playlist: have it build one from what it found (once).
     if (round == kMaxRounds - 2 && !listed && !hurried) {
       hurried = true;
       msgs.push_back(LlmMsg("user", "(Time is almost up: call playlist now with the best video ids you already found.)"));
@@ -504,12 +506,12 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
     a.tokens_in += r.tokens_in;
     a.tokens_out += r.tokens_out;
     if (!r.ok) {
-      // Vacía o un tropiezo de conexión: se repite (hasta 2 veces por pedido).
+      // Empty or a connection hiccup: retry (up to 2 times per request).
       if ((r.empty || r.hiccup) && !r.cancelled && retries < 2) {
         ++retries;
         continue;
       }
-      // La lista ya estaba: sin el comentario, igual sirve.
+      // The playlist was already there: it works without the comment.
       if (listed) {
         a.ok = true;
         break;
@@ -528,13 +530,13 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
         a.text = trim(r.text);
         break;
       }
-      // Contestó sin armar la lista: una vez se le recuerda.
+      // It answered without building the playlist: remind it once.
       nudged = true;
       msgs.push_back(LlmMsg("assistant", r.text));
       msgs.push_back(LlmMsg("user", "(Build the playlist first: find the songs with sql and call playlist.)"));
       continue;
     }
-    // Se negó: no se arma nada, y el mensaje es lo que ve el visitante.
+    // It refused: nothing is built, and its message is what the visitor sees.
     for (const LlmToolCall& c : r.calls)
       if (c.name == "refuse") {
         a.error = "refused";
@@ -554,7 +556,7 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
       WebCall wc;
       wc.tool = c.name;
       if (c.name == "songs" || c.name == "sql") {
-        // Lo que se le muestra al visitante: la nota del modelo; si no puso, los filtros de songs.
+        // What the visitor is shown: the model's note; if it wrote none, the songs filters.
         std::string note = trim(c.args["note"].str());
         if (note.empty() && c.name == "songs") note = filters_note(c.args);
         if (step && !note.empty()) step(note);
@@ -581,8 +583,8 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
         std::vector<std::string> bad;
         int unseen = 0;
         std::vector<WebTrack> t = lookup(db_path, c.args["videos"], shown, &bad, &unseen);
-        // En una lista de varios artistas, a partir del tercer tema de un mismo artista se corta (los modelos chicos
-        // no hacen caso), salvo que el visitante haya nombrado los artistas. Si quedan pocos, una vez se le pide más.
+        // In a multi-artist list, songs past the second by one artist are cut (small models
+        // ignore the rule), unless the visitor named the artists. If few are left, ask for more once.
         std::map<std::string, int> per;
         for (const WebTrack& w : t) per[w.artist]++;
         size_t cut = 0;
@@ -598,7 +600,7 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
         if (t.empty()) {
           out = unseen ? "Not done: those ids did not come from your sql results. Only use videos.yt values your queries returned."
                        : "Not done: none of those ids is in videos.yt. Use ids from the videos table.";
-        } else if (t.size() < 15 && (cut || unseen) && !crowded && round < kMaxRounds - 2) {  // al final, la corta
+        } else if (t.size() < 15 && (cut || unseen) && !crowded && round < kMaxRounds - 2) {  // near the end, keep the short list
           crowded = true;
           out = "Not done: only " + std::to_string(t.size()) + " left (at most 2 songs per artist, and only ids your sql returned)." +
                 " Find more with sql and call playlist again with 15 to 30 ids.";
@@ -629,7 +631,7 @@ WebAnswer web_ask(LlmConfig& llm, const std::string& db_path, const std::string&
     }
   }
   if (!a.ok && a.error.empty()) a.error = listed ? "no answer" : "too many steps";
-  // Si armó la lista pero no llegó a contestar, la lista sirve igual.
+  // If it built the playlist but never answered, the playlist still works.
   if (!a.ok && listed && !a.tracks.empty()) a.ok = true;
   if (a.ok) {
     auto c0 = SteadyClock::now();
