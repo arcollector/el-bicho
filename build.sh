@@ -55,9 +55,9 @@ linux_old() {  # $1 = x86_64 | i686, $2 = 64 | 32, $3 = cuándo vence (friends &
 case "$TARGET" in
   xp)     run "$XP" ;;
   dist-xp)
-    run "$XP && rm -rf /tmp/p && mkdir -p /tmp/p/bicho-xp out/dist &&
-      cp out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho-xp/ &&
-      cp -r out/xp/lang /tmp/p/bicho-xp/ && rm -f out/dist/bicho-xp.zip && cd /tmp/p && python3 -m zipfile -c /src/out/dist/bicho-xp.zip bicho-xp && echo out/dist/bicho-xp.zip" ;;
+    run "$XP && rm -rf /tmp/p && mkdir -p /tmp/p/bicho out/dist &&
+      cp out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/bicho/ &&
+      cp -r out/xp/lang /tmp/p/bicho/ && rm -f out/dist/bicho-windows.zip && cd /tmp/p && python3 -m zipfile -c /src/out/dist/bicho-windows.zip bicho && echo out/dist/bicho-windows.zip" ;;
   dist-win)
     # El instalador de Windows (NSIS): los mismos archivos que dist-xp, con accesos directos y desinstalador.
     run "$XP && rm -rf /tmp/p && mkdir -p /tmp/p/win/lang out/dist &&
