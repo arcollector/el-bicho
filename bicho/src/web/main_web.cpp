@@ -532,13 +532,13 @@ struct Server {
   }
 
   static void reply(int fd, int code, const std::string& type, const std::string& body, const std::string& extra = "",
-                    const char* cache = "no-store") {
+                    const char* cache = "no-store", bool head = false) {
     const char* msg = code == 200 ? "OK" : code == 301 ? "Moved Permanently" : code == 302 ? "Found" : code == 400 ? "Bad Request" : code == 401
                       ? "Unauthorized" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 429
                       ? "Too Many Requests" : code == 503 ? "Service Unavailable" : "Error";
     send_all(fd, "HTTP/1.1 " + std::to_string(code) + " " + msg + "\r\nContent-Type: " + type +
                      "\r\nContent-Length: " + std::to_string(body.size()) +
-                     "\r\nCache-Control: " + cache + "\r\nConnection: close\r\n" + extra + "\r\n" + body);
+                     "\r\nCache-Control: " + cache + "\r\nConnection: close\r\n" + extra + "\r\n" + (head ? "" : body));
   }
 
   static void reply_json(int fd, int code, const Json& j, const std::string& extra = "") {
@@ -558,15 +558,16 @@ struct Server {
     return j;
   }
 
-  void serve_file(int fd, const std::string& path) {
+  // `head`: a HEAD request, answered with the same headers and no body (link checkers use it).
+  void serve_file(int fd, const std::string& path, bool head = false) {
     std::string p = path.substr(0, path.find('?'));
-    if (p == "/admin") return reply(fd, 301, "text/plain", "", "Location: /admin/\r\n");
+    if (p == "/admin") return reply(fd, 301, "text/plain", "", "Location: /admin/\r\n", "no-store", head);
     if (!p.empty() && p.back() == '/') p += "index.html";
     // The panel: /admin/requests, /admin/request/12... are all the same page (whatever is not a file).
     if (starts_with(p, "/admin/") && p.find('.', p.rfind('/')) == std::string::npos) p = "/admin/index.html";
-    if (p.find("..") != std::string::npos) return reply(fd, 404, "text/plain", "not found");
+    if (p.find("..") != std::string::npos) return reply(fd, 404, "text/plain", "not found", "", "no-store", head);
     std::string data;
-    if (!read_file(o.pub + p, data, 8u << 20)) return reply(fd, 404, "text/plain", "not found");
+    if (!read_file(o.pub + p, data, 8u << 20)) return reply(fd, 404, "text/plain", "not found", "", "no-store", head);
     auto ends = [&](const char* e) { return ends_with_icase(p, e); };
     std::string type = ends(".html") ? "text/html; charset=utf-8" : ends(".css") ? "text/css" : ends(".js")
                        ? "text/javascript" : ends(".png") ? "image/png" : ends(".svg") ? "image/svg+xml" : ends(".ico")
@@ -578,7 +579,7 @@ struct Server {
                             ? "public, max-age=31536000, immutable"
                         : ends(".png") || ends(".webp") || ends(".svg") || ends(".ico") ? "public, max-age=86400"
                                                                                         : "no-cache";
-    reply(fd, 200, type, data, "", cache);
+    reply(fd, 200, type, data, "", cache, head);
   }
 
   // One text/event-stream event: "data: {...}\n\n".
@@ -1323,7 +1324,7 @@ struct Server {
         j.set("online", set.online);
       }
       reply_json(fd, 200, j);
-    } else if (r.method == "GET") serve_file(fd, r.path);
+    } else if (r.method == "GET" || r.method == "HEAD") serve_file(fd, r.path, r.method == "HEAD");
     else reply(fd, 404, "text/plain", "not found");
     ::close(fd);
   }
