@@ -120,7 +120,7 @@
   <InstallBanner />
   <header class="w-full max-w-2xl mx-auto px-gutter-lg pt-gutter-lg pb-gutter-sm flex items-center justify-between gap-gutter-md">
     <div class="flex items-center gap-gutter-md">
-      <img src="/bicho.png" alt="BiCHO.fm" class="w-14 h-14 sm:w-20 sm:h-20 object-contain shrink-0">
+      <img src="/bicho.webp" alt="BiCHO.fm" class="w-14 h-14 sm:w-20 sm:h-20 object-contain shrink-0">
       <div class="flex flex-col">
         <span class="font-display text-display-lg text-dark-on-surface tracking-tight">BiCHO.fm</span>
         <span class="font-mono text-mono-sm text-dark-on-surface-variant">{t('tagline')}</span>

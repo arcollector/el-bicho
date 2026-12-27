@@ -572,12 +572,12 @@ struct Server {
     std::string type = ends(".html") ? "text/html; charset=utf-8" : ends(".css") ? "text/css" : ends(".js")
                        ? "text/javascript" : ends(".png") ? "image/png" : ends(".svg") ? "image/svg+xml" : ends(".ico")
                        ? "image/x-icon" : ends(".webp") ? "image/webp" : ends(".json") ? "application/json" : ends(".webmanifest") ? "application/manifest+json"
-                       : ends(".woff2") ? "font/woff2" : ends(".txt") ? "text/plain; charset=utf-8" : ends(".xml") ? "application/xml" : "application/octet-stream";
+                       : ends(".woff2") ? "font/woff2" : ends(".jpg") || ends(".jpeg") ? "image/jpeg" : ends(".txt") ? "text/plain; charset=utf-8" : ends(".xml") ? "application/xml" : "application/octet-stream";
     // The browser keeps what does not change: the build's files, fonts included, for good (their names carry a
     // hash), the images for a day. The pages, sw.js and the manifest are asked for again every time.
     const char* cache = starts_with(p, "/assets/") || starts_with(p, "/admin/assets/")
                             ? "public, max-age=31536000, immutable"
-                        : ends(".png") || ends(".webp") || ends(".svg") || ends(".ico") ? "public, max-age=86400"
+                        : ends(".png") || ends(".webp") || ends(".jpg") || ends(".svg") || ends(".ico") ? "public, max-age=86400"
                                                                                         : "no-cache";
     reply(fd, 200, type, data, "", cache, head);
   }

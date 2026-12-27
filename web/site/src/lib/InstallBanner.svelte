@@ -50,7 +50,7 @@
 {#if show}
   <div class="sticky top-0 z-20 w-full bg-dark-surface-container-high/95 backdrop-blur border-b border-dark-outline-variant">
     <div class="max-w-2xl mx-auto px-gutter-md py-2 flex items-center gap-gutter-sm">
-      <img src="/bicho.png" alt="" class="w-10 h-10 object-contain shrink-0">
+      <img src="/bicho.webp" alt="" class="w-10 h-10 object-contain shrink-0">
       <div class="flex flex-col min-w-0 flex-1">
         <span class="font-title text-title-md text-dark-on-surface leading-tight">{t('add')}</span>
         <span class="font-mono text-mono-sm text-dark-on-surface-variant leading-tight">
