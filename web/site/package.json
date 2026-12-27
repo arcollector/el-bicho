@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "node scripts/icons.mjs && vite build"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",

@@ -531,13 +531,14 @@ struct Server {
     }
   }
 
-  static void reply(int fd, int code, const std::string& type, const std::string& body, const std::string& extra = "") {
+  static void reply(int fd, int code, const std::string& type, const std::string& body, const std::string& extra = "",
+                    const char* cache = "no-store") {
     const char* msg = code == 200 ? "OK" : code == 301 ? "Moved Permanently" : code == 302 ? "Found" : code == 400 ? "Bad Request" : code == 401
                       ? "Unauthorized" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 429
                       ? "Too Many Requests" : code == 503 ? "Service Unavailable" : "Error";
     send_all(fd, "HTTP/1.1 " + std::to_string(code) + " " + msg + "\r\nContent-Type: " + type +
                      "\r\nContent-Length: " + std::to_string(body.size()) +
-                     "\r\nCache-Control: no-store\r\nConnection: close\r\n" + extra + "\r\n" + body);
+                     "\r\nCache-Control: " + cache + "\r\nConnection: close\r\n" + extra + "\r\n" + body);
   }
 
   static void reply_json(int fd, int code, const Json& j, const std::string& extra = "") {
@@ -571,7 +572,13 @@ struct Server {
                        ? "text/javascript" : ends(".png") ? "image/png" : ends(".svg") ? "image/svg+xml" : ends(".ico")
                        ? "image/x-icon" : ends(".webp") ? "image/webp" : ends(".json") ? "application/json" : ends(".webmanifest") ? "application/manifest+json"
                        : ends(".woff2") ? "font/woff2" : ends(".txt") ? "text/plain; charset=utf-8" : ends(".xml") ? "application/xml" : "application/octet-stream";
-    reply(fd, 200, type, data);
+    // The browser keeps what does not change: the build's files, fonts included, for good (their names carry a
+    // hash), the images for a day. The pages, sw.js and the manifest are asked for again every time.
+    const char* cache = starts_with(p, "/assets/") || starts_with(p, "/admin/assets/")
+                            ? "public, max-age=31536000, immutable"
+                        : ends(".png") || ends(".webp") || ends(".svg") || ends(".ico") ? "public, max-age=86400"
+                                                                                        : "no-cache";
+    reply(fd, 200, type, data, "", cache);
   }
 
   // One text/event-stream event: "data: {...}\n\n".
