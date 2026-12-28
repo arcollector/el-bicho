@@ -64,7 +64,7 @@ case "$TARGET" in
       cp out/xp/bicho.exe out/xp/gui.dll out/xp/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/win/ &&
       cp out/xp/lang/*.json /tmp/p/win/lang/ &&
       N=\$(sed -n 's/#define BICHO_BUILD //p' out/xp/_bicho/version_rc.h) &&
-      makensis -V2 -DSRC=/tmp/p/win -DBUILD=\$N -DICON=/src/bicho/assets/gen/bicho.ico -DOUT=/src/out/dist/bicho-setup.exe bicho/tools/installer.nsi &&
+      makensis -V2 -INPUTCHARSET UTF8 -DSRC=/tmp/p/win -DBUILD=\$N -DICON=/src/bicho/assets/gen/bicho.ico -DOUT=/src/out/dist/bicho-setup.exe bicho/tools/installer.nsi &&
       echo out/dist/bicho-setup.exe" ;;
   dist-ff)
     UNTIL=$(( $(date +%s) + ${FF_DAYS:-15} * 86400 ))
@@ -76,7 +76,7 @@ case "$TARGET" in
       cp out/xp-ff/bicho.exe out/xp-ff/gui.dll out/xp-ff/sqlite3.dll out/xp/bicho-whisper.exe out/xp/bicho-whisper-sse.exe bicho/LICENCIAS.txt /tmp/p/win/ &&
       cp out/xp-ff/lang/*.json /tmp/p/win/lang/ &&
       N=\$(sed -n 's/#define BICHO_BUILD //p' out/xp-ff/_bicho/version_rc.h) &&
-      makensis -V2 -DSRC=/tmp/p/win -DBUILD=\$N -DICON=/src/bicho/assets/gen/bicho.ico -DOUT=/src/out/dist/bicho-ff-setup.exe bicho/tools/installer.nsi &&
+      makensis -V2 -INPUTCHARSET UTF8 -DSRC=/tmp/p/win -DBUILD=\$N -DICON=/src/bicho/assets/gen/bicho.ico -DOUT=/src/out/dist/bicho-ff-setup.exe bicho/tools/installer.nsi &&
       echo \"out/dist/bicho-ff-setup.exe: vence el \$(date -d @$UNTIL +%Y-%m-%d)\""
     linux_old x86_64 64 $UNTIL && linux_old i686 32 $UNTIL ;;
   linux)  run "$LINUX" ;;

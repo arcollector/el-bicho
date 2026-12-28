@@ -1,16 +1,19 @@
-; El instalador de BiCHO para Windows (XP y los nuevos). Lo arma ./build.sh dist-win con makensis, en
-; el contenedor: makensis -DSRC=<carpeta con los archivos> -DBUILD=<número> -DOUT=<setup.exe> installer.nsi
+; The BiCHO installer for Windows 98, XP and newer. Built by ./build.sh dist-win with makensis, in the
+; container: makensis -INPUTCHARSET UTF8 -DSRC=<folder with the files> -DBUILD=<number> -DOUT=<setup.exe> installer.nsi
 ;
-; - Va a Archivos de programa\BiCHO (pide administrador). bicho.ini y bicho.db no van ahí: el bicho los
-;   guarda en %APPDATA%\bicho si al lado del .exe no puede escribir (os/fs.h, data_dir).
-; - Carpeta BiCHO en el menú Inicio (abrir y desinstalar), acceso en el escritorio, y la entrada en "Agregar o quitar programas".
-; - Desinstalar borra el programa, los accesos y el "arrancar con Windows"; lo del usuario (sus chats, su
-;   índice, sus ajustes, el serial) y lo de la prueba (HKCU\Software\ochib) quedan.
+; - Installs to Program Files\BiCHO (asks for administrator). bicho.ini and bicho.db don't go there: bicho
+;   keeps them in %APPDATA%\bicho when it can't write next to the .exe (os/fs.h, data_dir).
+; - A BiCHO folder in the Start menu (open and uninstall), a desktop shortcut, and the "Add or Remove Programs" entry.
+; - Uninstalling removes the program, the shortcuts and "start with Windows"; the user's things (chats,
+;   index, settings, serial) and the trial's (HKCU\Software\ochib) stay.
+;
+; ANSI, not Unicode: a Unicode NSIS installer crashes on Windows 98 (it calls wide APIs 9x doesn't have).
 
-Unicode true
+Unicode false
 SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
+!include "WinVer.nsh"
 
 !ifndef BUILD
   !define BUILD 0
@@ -35,8 +38,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "BiCHO"
 !define MUI_UNICON "${ICON}"
 !define MUI_ABORTWARNING
 
-; Al terminar: abrir el bicho (marcado). Por el explorador, para que arranque como el usuario y no como
-; administrador (el instalador lo es).
+; When done: open bicho (checked).
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunBicho
 
@@ -47,7 +49,7 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "BiCHO"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-; El idioma del instalador sale del de Windows: castellano o, si no, inglés.
+; The installer's language follows Windows': Spanish, otherwise English.
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Spanish"
 
@@ -59,7 +61,7 @@ LangString UninstallName ${LANG_SPANISH} "Desinstalar BiCHO"
 
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\BiCHO"
 
-; Si el bicho está abierto, sus archivos no se pueden reemplazar: se pide cerrarlo.
+; While bicho is open its files can't be replaced: ask to close it.
 !macro WaitClosed
   retry:
     FindWindow $0 "bicho"
@@ -81,15 +83,15 @@ Section "BiCHO"
   SetOutPath "$INSTDIR\lang"
   File "${SRC}\lang\*.json"
   SetOutPath "$INSTDIR"
-  ; "installed": el bicho guarda sus datos en %APPDATA%\bicho de cada usuario, no en Archivos de programa.
+  ; "installed": bicho keeps its data in each user's %APPDATA%\bicho, not in Program Files.
   FileOpen $1 "$INSTDIR\installed" w
   FileClose $1
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  ; Para todos los usuarios de la máquina.
+  ; For every user of the machine.
   SetShellVarContext all
-  Delete "$SMPROGRAMS\BiCHO.lnk"  ; el acceso suelto de los instaladores de antes
+  Delete "$SMPROGRAMS\BiCHO.lnk"  ; the loose shortcut of older installers
   CreateDirectory "$SMPROGRAMS\BiCHO"
   CreateShortcut "$SMPROGRAMS\BiCHO\BiCHO.lnk" "$INSTDIR\bicho.exe"
   CreateShortcut "$SMPROGRAMS\BiCHO\$(UninstallName).lnk" "$INSTDIR\uninstall.exe"
@@ -115,8 +117,8 @@ Section "Uninstall"
   Delete "$INSTDIR\installed"
   Delete "$INSTDIR\lang\*.json"
   RMDir "$INSTDIR\lang"
-  ; El desinstalador corre desde una copia en TEMP: el original puede tardar en cerrarse, y la carpeta no
-  ; se borra si es la actual.
+  ; The uninstaller runs from a copy in TEMP: the original can take a while to close, and the folder
+  ; isn't removed while it is the current one.
   SetOutPath "$TEMP"
   StrCpy $1 0
   again:
@@ -126,7 +128,7 @@ Section "Uninstall"
     Sleep 250
     IntCmp $1 20 gone again gone
   gone:
-  RMDir "$INSTDIR"  ; solo si quedó vacía
+  RMDir "$INSTDIR"  ; only if it ended up empty
 
   SetShellVarContext all
   Delete "$SMPROGRAMS\BiCHO.lnk"
@@ -134,11 +136,17 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\BiCHO"
   Delete "$DESKTOP\BiCHO.lnk"
 
-  ; "Arrancar con Windows" (ajustes) del que desinstala.
+  ; The uninstalling user's "start with Windows" (settings).
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "BiCHO"
   DeleteRegKey HKLM "${UNINST}"
 SectionEnd
 
+; On NT, through Explorer, so bicho starts as the user and not as administrator (the installer is).
+; Windows 98 has no administrator: start it directly.
 Function RunBicho
-  Exec '"$WINDIR\explorer.exe" "$INSTDIR\bicho.exe"'
+  ${If} ${IsNT}
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\bicho.exe"'
+  ${Else}
+    Exec '"$INSTDIR\bicho.exe"'
+  ${EndIf}
 FunctionEnd
