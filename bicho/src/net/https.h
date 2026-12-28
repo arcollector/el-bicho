@@ -22,7 +22,7 @@ struct HttpsResult {
 
 struct HttpOptions {
   size_t max_body = 4096;
-  int timeout_ms = 15000;                     // para toda la respuesta, no por lectura
+  int timeout_ms = 15000;                     // counted from the last data that arrived
   const std::atomic<bool>* cancel = nullptr;  // si pasa a true, se corta enseguida
   // Para bajar archivos grandes: si la respuesta es 200, el cuerpo va acá a medida que llega (no a
   // `body`), y `timeout_ms` cuenta desde lo último que llegó. Devolver false corta.

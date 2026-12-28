@@ -128,19 +128,39 @@ std::string header_value(const std::string& head, const char* name) {
   return "";
 }
 
-// ¿Ya llegó toda la respuesta? (para no esperar el cierre si el servidor no cierra enseguida)
-bool complete(const std::string& resp) {
-  size_t he = resp.find("\r\n\r\n");
-  if (he == std::string::npos) return false;
-  std::string head = resp.substr(0, he);
-  std::string cl = header_value(head, "Content-Length");
-  if (!cl.empty()) return resp.size() >= he + 4 + (size_t)std::atoll(cl.c_str());
-  if (lower_ascii(header_value(head, "Transfer-Encoding")).find("chunked") != std::string::npos) {
-    std::string out;
-    return http_dechunk(resp.substr(he + 4), out);
+// Has the whole response arrived? (so as not to wait for the close when the server doesn't close right away)
+// Called after every read with the response so far: it picks up where it stopped, so a big chunked
+// answer is walked once and not again from the start on every read (seconds on a Windows 98 PC).
+struct BodyEnd {
+  size_t he = std::string::npos;  // where the headers end
+  bool chunked = false;
+  long long length = -1;  // Content-Length
+  size_t pos = 0;         // chunked: the next chunk-size line
+  bool done = false;
+
+  bool check(const std::string& resp) {
+    if (done) return true;
+    if (he == std::string::npos) {
+      he = resp.find("\r\n\r\n");
+      if (he == std::string::npos) return false;
+      std::string head = resp.substr(0, he);
+      std::string cl = header_value(head, "Content-Length");
+      if (!cl.empty()) length = std::atoll(cl.c_str());
+      else chunked = lower_ascii(header_value(head, "Transfer-Encoding")).find("chunked") != std::string::npos;
+      pos = he + 4;
+    }
+    if (length >= 0) return done = resp.size() >= he + 4 + (size_t)length;
+    if (!chunked) return false;
+    for (;;) {
+      size_t eol = resp.find("\r\n", pos);
+      if (eol == std::string::npos) return false;
+      size_t n = std::strtoul(resp.substr(pos, eol - pos).c_str(), nullptr, 16);  // ignores ";ext"
+      if (n == 0) return done = true;
+      if (eol + 2 + n + 2 > resp.size()) return false;
+      pos = eol + 2 + n + 2;
+    }
   }
-  return false;
-}
+};
 
 }  // namespace
 
@@ -315,6 +335,7 @@ HttpsResult http_request_impl(const std::string& method, const std::string& url,
   bool streaming = false;  // con `sink`: ya pasaron los encabezados de un 200, lo que llega es el archivo
   bool server_closed = false;  // el servidor cerró la conexión (no se puede reusar)
   int64_t streamed = 0;
+  BodyEnd end;
   for (;;) {
     if (cancelled()) {
       r.cancelled = true;
@@ -358,6 +379,8 @@ HttpsResult http_request_impl(const std::string& method, const std::string& url,
       continue;
     }
     resp.append((const char*)buf, (size_t)rc);
+    // The time counts from the last data that arrived: a big answer on a slow PC keeps going.
+    deadline = now_ms() + opt.timeout_ms;
     if (opt.sink && !streaming) {
       size_t he = resp.find("\r\n\r\n");
       if (he != std::string::npos && resp.compare(0, 5, "HTTP/") == 0) {
@@ -388,7 +411,7 @@ HttpsResult http_request_impl(const std::string& method, const std::string& url,
       }
     }
     if (resp.size() > opt.max_body + 16384) break;
-    if (complete(resp)) break;
+    if (end.check(resp)) break;
   }
 
   if (streaming) {
@@ -418,7 +441,7 @@ HttpsResult http_request_impl(const std::string& method, const std::string& url,
   }
   r.ok = true;
   // Guardar la conexión para el próximo pedido, solo si la respuesta llegó entera y nadie la cierra.
-  if (keepalive && !server_closed && !conn_close && complete(resp)) {
+  if (keepalive && !server_closed && !conn_close && end.check(resp)) {
     if (!reused) {
       g_conn = std::move(fresh);
       g_conn_key = key;
