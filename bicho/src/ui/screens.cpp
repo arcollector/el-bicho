@@ -1206,7 +1206,7 @@ struct Painter : Gui {
     Rect b{(int)(x + w - gw), (int)y - 6, (int)gw, 28};
     black_button(b, st.hover == Z_SERIAL_GO);
     text(ui.mono_sm, b.x + 11.0f, y, go, th.accent);
-    ui.add_zone(b, Z_SERIAL_GO);
+    button_zone(b, Z_SERIAL_GO);
   }
 
   // Friends & family: la marca de agua, apenas visible y por detrás de todo, en renglones corridos.
@@ -1779,6 +1779,7 @@ struct Painter : Gui {
     const float y_top = y + d.settings_scroll;
     ui.add_zone(view, Z_SETTINGS_VIEW);
     size_t first_zone = ui.zones_.size();
+    d.settings_stops[0] = ui.zones_.stop_count();
     cv.push_clip(view);
 
     text(ui.title_lg, x, y, t("settings.title"), th.text);
@@ -1874,7 +1875,7 @@ struct Painter : Gui {
         text(ui.mono_sm, bx, y, ellipsize(ui.mono_sm, models[i], x + w - bx - 12 - MD), th.text);
         bool hot = st.hover == del_zone + i;
         icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.text : th.text2);
-        ui.add_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, del_zone + i);
+        button_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, del_zone + i);
         y += 16 + (i + 1 < n ? XS : 0);
       }
       y += 2 * XS;
@@ -1915,7 +1916,7 @@ struct Painter : Gui {
       if (!d.navidrome_status.empty() || !d.navidrome_url.text().empty()) {
         bool hot = st.hover == Z_ND_OFF;
         icon(ICON_CLOSE, ui.icon_12, x + w - 12, y + 2, hot ? th.text : th.text2);
-        ui.add_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, Z_ND_OFF);
+        button_zone(Rect{(int)(x + w) - 16, (int)y - 2, 20, 20}, Z_ND_OFF);
         right -= 12 + MD;
       }
       // "✓ conectado ⟳" como el de ollama; clic = volver a probar.
@@ -2061,7 +2062,7 @@ struct Painter : Gui {
           right -= lw;
           bool hot = z && st.hover == z;
           text(ui.mono_sm, right, y, s, hot ? th.text : c);
-          if (z) ui.add_zone(Rect{(int)right - 2, (int)y - 2, (int)lw + 4, 20}, z);
+          if (z) button_zone(Rect{(int)right - 2, (int)y - 2, (int)lw + 4, 20}, z);
           right -= MD;
         };
         if (v.downloading) {
@@ -2086,6 +2087,7 @@ struct Painter : Gui {
 
     cv.pop_clip();
     d.settings_h = y + d.settings_scroll - y_top;
+    d.settings_stops[1] = ui.zones_.stop_count();
     // Las zonas que quedaron fuera de la vista (con scroll) no se pueden clickear.
     ui.zones_.clip(first_zone, view);
     scrollbar(Rect{m.x + m.w + 14, m.y, 3, m.h}, total, m.h, d.settings_scroll);
@@ -2291,7 +2293,7 @@ void Ui::draw(Canvas& cv, const UiState& s, AppData& data) {
   const Theme& th = theme(s);
   marquee_ = Rect{};
   anim_ = Rect{};
-  Painter p{{cv, th, zones_, s.hover}, *this, s, data};
+  Painter p{{cv, th, zones_, s.hover, s.focus}, *this, s, data};
   const bool alone = s.screen == Screen::License || s.screen == Screen::Restore;  // sin la columna ni nada más
   backdrop(cv, th, alone ? Rect{} : p.column(), alone ? 0 : p.now_split(), alone ? 0 : p.nav_foot());
   p.watermark(alone ? 0 : p.main_left());

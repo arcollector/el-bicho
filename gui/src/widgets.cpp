@@ -29,10 +29,12 @@ void Zones::clip(size_t from, const Rect& view) {
   }
 }
 
-int Zones::next_field(int current, bool back, const std::function<bool(int)>& ok) const {
+int Zones::next_stop(int current, bool back, size_t from, size_t to, const std::function<bool(int)>& ok) const {
   std::vector<int> ids;
-  for (const Zone& z : fields_)
-    if ((!ok || ok(z.id)) && std::find(ids.begin(), ids.end(), z.id) == ids.end()) ids.push_back(z.id);
+  for (size_t i = from; i < std::min(to, stops_.size()); ++i) {
+    int id = stops_[i].id;
+    if ((!ok || ok(id)) && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+  }
   if (ids.empty()) return 0;
   int n = (int)ids.size(), i = -1;
   for (int k = 0; k < n; ++k)
@@ -41,8 +43,8 @@ int Zones::next_field(int current, bool back, const std::function<bool(int)>& ok
   return ids[(i + (back ? n - 1 : 1)) % n];
 }
 
-const Zone* Zones::field(int id) const {
-  for (const Zone& z : fields_)
+const Zone* Zones::stop(int id) const {
+  for (const Zone& z : stops_)
     if (z.id == id) return &z;
   return nullptr;
 }
@@ -51,6 +53,11 @@ float scroll_to_show(const Rect& r, const Rect& view, float margin) {
   if (r.y < view.y + margin) return r.y - (view.y + margin);
   if (r.bottom() > view.bottom() - margin) return r.bottom() - (view.bottom() - margin);
   return 0;
+}
+
+void Gui::button_zone(const Rect& r, int zone) {
+  zones.add_stop(r, zone);
+  if (zone && zone == focus) cv.stroke_round_rect(Rect{r.x - 2, r.y - 1, r.w + 4, r.h + 2}, 4, th.accent);
 }
 
 float Gui::text(const TextStyle& s, float x, float top, std::string_view t, Color c, float op) {
@@ -104,7 +111,7 @@ float Gui::modes(const TextStyle& s, float x, float baseline, const std::vector<
     // Subrayado 4 px debajo de la línea base, de 1 px.
     if (on) cv.fill_rect(Rect{(int)std::round(cx), (int)baseline + 4, (int)std::round(w[i]), 1}, th.accent);
     // La zona: el alto de la línea más un poco, para que sea fácil de clickear.
-    if (!dim) zones.add(Rect{(int)std::floor(cx) - 2, (int)baseline - 13, (int)std::ceil(w[i]) + 4, 20}, zone_base + (int)i);
+    if (!dim) button_zone(Rect{(int)std::floor(cx) - 2, (int)baseline - 13, (int)std::ceil(w[i]) + 4, 20}, zone_base + (int)i);
     cx += w[i];
     if (i + 1 < items.size()) {
       cx += kGap;
@@ -118,7 +125,7 @@ float Gui::modes(const TextStyle& s, float x, float baseline, const std::vector<
 void Gui::field(TextEdit& f, int zone, float x, float top, float w, bool focused, bool caret_on) {
   f.set_width(w);
   f.draw(cv, x, top, th, focused, caret_on);
-  zones.add_field(Rect{(int)x, (int)top, (int)std::ceil(w), (int)std::ceil(f.height())}, zone);
+  zones.add_stop(Rect{(int)x, (int)top, (int)std::ceil(w), (int)std::ceil(f.height())}, zone);
 }
 
 float Gui::action(const TextStyle& label, const TextStyle& icons, float right, float top, std::string_view t,
@@ -138,7 +145,7 @@ float Gui::action(const TextStyle& label, const TextStyle& icons, float right, f
     cx -= gap + e;
     icon(lead, icons, cx, iy, th.accent);
   }
-  if (zone) zones.add(Rect{(int)cx - 2, (int)top - 2, (int)(right - cx) + 4, 20}, zone);
+  if (zone) button_zone(Rect{(int)cx - 2, (int)top - 2, (int)(right - cx) + 4, 20}, zone);
   return right - cx;
 }
 

@@ -215,6 +215,7 @@ int map_keysym(KeySym ks) {
     case XK_Escape: return KEY_ESC;
     case XK_Return: case XK_KP_Enter: return KEY_ENTER;
     case XK_Tab: case XK_ISO_Left_Tab: return KEY_TAB;
+    case XK_space: return KEY_SPACE;
     case XK_BackSpace: return KEY_BACKSPACE;
     case XK_Delete: case XK_KP_Delete: return KEY_DELETE;
     case XK_Left: case XK_KP_Left: return KEY_LEFT;

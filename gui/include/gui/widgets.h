@@ -24,15 +24,16 @@ class Zones {
  public:
   void clear() {
     list_.clear();
-    fields_.clear();
+    stops_.clear();
   }
   void add(const Rect& r, int id) { list_.push_back({r, id}); }
-  // A text field: a zone, and also a stop for Tab. The stops are kept whole, also the ones clip() drops
-  // (a field scrolled out of view is still reached with Tab).
-  void add_field(const Rect& r, int id) {
+  // A text field or a button: a zone, and also a stop for Tab. The stops are kept whole, also the ones
+  // clip() drops (one scrolled out of view is still reached with Tab).
+  void add_stop(const Rect& r, int id) {
     add(r, id);
-    fields_.push_back({r, id});
+    stops_.push_back({r, id});
   }
+  size_t stop_count() const { return stops_.size(); }
   // La zona en (x, y): la última agregada está arriba. 0 si no hay ninguna.
   int hit(int x, int y) const;
   const Zone* find(int id) const;
@@ -42,16 +43,17 @@ class Zones {
   // quedaron afuera se sacan, así no se clickea lo que no se ve.
   void clip(size_t from, const Rect& view);
 
-  // Tab / Shift+Tab: the field after (or before) `current` in the order they were drawn, going round at
-  // the ends; from no field (or one not in the list), the first (or the last). Only the ones `ok` takes,
-  // if given. 0 if there is none.
-  int next_field(int current, bool back, const std::function<bool(int)>& ok = nullptr) const;
-  // Where a field was drawn, whole (not clipped). nullptr if it was not drawn.
-  const Zone* field(int id) const;
+  // Tab / Shift+Tab: the stop after (or before) `current` in the order they were drawn, going round at
+  // the ends; from none (or one not in the list), the first (or the last). Only stops [from, to) of the
+  // ones drawn (one part of the window), and only the ones `ok` takes, if given. 0 if there is none.
+  int next_stop(int current, bool back, size_t from = 0, size_t to = (size_t)-1,
+                const std::function<bool(int)>& ok = nullptr) const;
+  // Where a stop was drawn, whole (not clipped). nullptr if it was not drawn.
+  const Zone* stop(int id) const;
 
  private:
   std::vector<Zone> list_;
-  std::vector<Zone> fields_;
+  std::vector<Zone> stops_;
 };
 
 // How much to move a scroll offset (positive: further down) so that `r` shows inside `view`, with
@@ -65,6 +67,10 @@ struct Gui {
   const Theme& th;
   Zones& zones;
   int hover = 0;
+  int focus = 0;  // the stop that has the keyboard (Tab): a button draws a ring around it
+
+  // A button's zone, also a Tab stop; with the keyboard on it, the ring around it.
+  void button_zone(const Rect& r, int zone);
 
   Ink ink(Color c, float op = 1.0f) const { return Ink{c, op, th.text_lut}; }
 

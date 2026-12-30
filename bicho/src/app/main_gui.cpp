@@ -948,7 +948,14 @@ class App : public WindowHandler {
 
   static bool in_menu(int z) { return z == Z_MODEL_MENU || (z >= Z_MODEL_OPT && z < Z_TRACK_MODES); }
 
+  // The keyboard is on a settings button (got there with Tab).
+  bool key_on_button() const {
+    return state_.screen == Screen::Settings && state_.focus != Z_NONE && !is_field_zone(state_.focus) &&
+           state_.focus != Z_CONVO;
+  }
+
   void mouse_down(const WinEvent& e) {
+    if (key_on_button()) set_focus(Z_NONE);  // the mouse takes over: the ring goes
     int z = ui_.hit(e.x, e.y);
     // Con el menú de modelos abierto, un clic afuera solo lo cierra.
     if (data_.models.open && !in_menu(z) && z != Z_MODEL_PICK && z != Z_TAG_MODEL && z != Z_SETTINGS) {
@@ -1755,18 +1762,24 @@ class App : public WindowHandler {
       tab_settings((e.mods & KMOD_SHIFT) != 0);
       return;
     }
+    if (key_on_button()) {
+      if (e.key == KEY_SPACE || e.key == KEY_ENTER) click(state_.focus);
+      else if (e.key == KEY_ESC) set_focus(Z_NONE);
+      window_invalidate();
+      return;
+    }
     if (focused_field()) key_to_field(e);
   }
 
-  // Tab / Shift+Tab in settings: the next / previous text field, in the order they are on screen (only the
-  // ones showing), with its text selected, scrolled into view. Leaving a field saves it, as a click would.
+  // Tab / Shift+Tab in settings: the next / previous text field or button, in the order they are on screen,
+  // scrolled into view; a field comes with its text selected. Leaving a field saves it, as a click would.
+  // Space or Enter on a button is a click.
   void tab_settings(bool back) {
-    // The settings screen draws only settings fields, but the column can have the chat title being renamed.
-    auto ok = [](int z) { return z != Z_PROMPT && z != Z_FIELD_CHAT; };
-    int next = ui_.zones_.next_field(state_.focus, back, ok);
+    const size_t from = data_.settings_stops[0], to = data_.settings_stops[1];
+    int next = ui_.zones_.next_stop(state_.focus, back, from, to);
     if (!next) return;
-    bool first = next == ui_.zones_.next_field(0, false, ok);
-    const Zone* fz = ui_.zones_.field(next);
+    bool first = next == ui_.zones_.next_stop(0, false, from, to);
+    const Zone* fz = ui_.zones_.stop(next);
     Rect r = fz ? fz->r : Rect{};  // copied: set_focus can redraw, and that refills the zones
     set_focus(next);
     if (TextEdit* f = focused_field()) f->select_all();

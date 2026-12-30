@@ -589,9 +589,9 @@ class Demo : public WindowHandler {
 
   void key(const WinEvent& e) {
     caret_on_ = true;
-    // Tab / Shift+Tab: the next / previous field on the page, with its text selected.
+    // Tab / Shift+Tab: the next / previous field or button on the page; a field comes with its text selected.
     if (e.key == KEY_TAB) {
-      if (int z = zones_.next_field(focus_, (e.mods & KMOD_SHIFT) != 0)) {
+      if (int z = zones_.next_stop(focus_, (e.mods & KMOD_SHIFT) != 0)) {
         focus_ = z;
         if (TextEdit* f = focused()) f->select_all();
       }

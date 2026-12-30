@@ -166,6 +166,7 @@ int map_key(WPARAM vk) {
     case VK_ESCAPE: return KEY_ESC;
     case VK_RETURN: return KEY_ENTER;
     case VK_TAB: return KEY_TAB;
+    case VK_SPACE: return KEY_SPACE;
     case VK_BACK: return KEY_BACKSPACE;
     case VK_DELETE: return KEY_DELETE;
     case VK_LEFT: return KEY_LEFT;

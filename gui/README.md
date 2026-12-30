@@ -61,7 +61,7 @@ Widgets de `Gui` (en `widgets.h`):
 
 `Zones` guarda las zonas del cuadro: `hit(x, y)` da la de arriba de todo; `clip(desde, vista)` saca las que quedaron fuera de una parte con scroll.
 
-Tab entre campos: `field` anota cada campo también como parada de Tab, en el orden en que se dibujó, aunque después quede fuera de la vista. `next_field(actual, para_atrás, filtro)` da el siguiente o el anterior (y da la vuelta), `field(id)` dónde se dibujó entero, y `scroll_to_show(rect, vista, margen)` cuánto mover el scroll para que se vea. El programa decide qué hacer al cambiar de campo (por ejemplo, guardar).
+Tab entre campos y botones: `field`, `modes`, `action` y `button_zone` anotan cada uno como parada de Tab, en el orden en que se dibujó, aunque después quede fuera de la vista. `next_stop(actual, para_atrás, desde, hasta, filtro)` da la siguiente o la anterior (y da la vuelta; `desde`/`hasta` con `stop_count()` limitan a una parte de la ventana), `stop(id)` dónde se dibujó entera, y `scroll_to_show(rect, vista, margen)` cuánto mover el scroll para que se vea. Con `Gui::focus` en un botón, se dibuja un borde en acento alrededor. El programa decide qué hacer al cambiar de parada (por ejemplo, guardar) y con Espacio o Enter sobre un botón (lo mismo que un clic).
 
 ## Lo que no está (todavía)
 

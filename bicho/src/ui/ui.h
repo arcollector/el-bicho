@@ -328,6 +328,7 @@ struct AppData {
   ScanView scan;
   NowView now;
   std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes
+  size_t settings_stops[2] = {0, 0};  // the Tab stops of settings: [from, to) in the window's zones
   int settings_saved = -1;             // section just saved: "saved" for a moment
   std::string roots_confirm;           // "¿sacar D:lac_under del índice? enter / esc"
   // Voz a texto: los modelos en ajustes, y el micrófono del chat.
