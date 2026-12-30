@@ -263,7 +263,7 @@
       <span class="material-symbols-outlined text-body-sm text-dark-primary" aria-hidden="true">download</span>
       <span>{t('foot_btn')}</span>
     </a>
-    <a href="https://www.producthunt.com/products/bicho-fm?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-bicho-fm" target="_blank" rel="noopener noreferrer" class="basis-full flex justify-center pt-gutter-sm">
+    <a href="https://www.producthunt.com/products/bicho-fm?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-bicho-fm" target="_blank" rel="noopener noreferrer" class="basis-full flex justify-center pt-gutter-lg border-t border-dark-outline-variant">
       <img alt="BiCHO.fm - Playlists from a sentence | Product Hunt" width="250" height="54" loading="lazy"
         src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1383329&amp;theme=dark&amp;t=1798597504272">
     </a>
