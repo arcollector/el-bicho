@@ -29,6 +29,30 @@ void Zones::clip(size_t from, const Rect& view) {
   }
 }
 
+int Zones::next_field(int current, bool back, const std::function<bool(int)>& ok) const {
+  std::vector<int> ids;
+  for (const Zone& z : fields_)
+    if ((!ok || ok(z.id)) && std::find(ids.begin(), ids.end(), z.id) == ids.end()) ids.push_back(z.id);
+  if (ids.empty()) return 0;
+  int n = (int)ids.size(), i = -1;
+  for (int k = 0; k < n; ++k)
+    if (ids[k] == current) i = k;
+  if (i < 0) return back ? ids[n - 1] : ids[0];
+  return ids[(i + (back ? n - 1 : 1)) % n];
+}
+
+const Zone* Zones::field(int id) const {
+  for (const Zone& z : fields_)
+    if (z.id == id) return &z;
+  return nullptr;
+}
+
+float scroll_to_show(const Rect& r, const Rect& view, float margin) {
+  if (r.y < view.y + margin) return r.y - (view.y + margin);
+  if (r.bottom() > view.bottom() - margin) return r.bottom() - (view.bottom() - margin);
+  return 0;
+}
+
 float Gui::text(const TextStyle& s, float x, float top, std::string_view t, Color c, float op) {
   return draw_text(cv, s, x, std::round(baseline_for(s, top)), t, ink(c, op));
 }
@@ -94,7 +118,7 @@ float Gui::modes(const TextStyle& s, float x, float baseline, const std::vector<
 void Gui::field(TextEdit& f, int zone, float x, float top, float w, bool focused, bool caret_on) {
   f.set_width(w);
   f.draw(cv, x, top, th, focused, caret_on);
-  zones.add(Rect{(int)x, (int)top, (int)std::ceil(w), (int)std::ceil(f.height())}, zone);
+  zones.add_field(Rect{(int)x, (int)top, (int)std::ceil(w), (int)std::ceil(f.height())}, zone);
 }
 
 float Gui::action(const TextStyle& label, const TextStyle& icons, float right, float top, std::string_view t,

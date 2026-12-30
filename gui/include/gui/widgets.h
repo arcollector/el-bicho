@@ -4,6 +4,7 @@
 // dibujarse; con la zona que quedó bajo el mouse sabe qué se clickeó. Nada de esto sabe del bicho:
 // los colores llegan en un Theme, las fuentes en TextStyle y los íconos como códigos de carácter.
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,8 +22,17 @@ struct Zone {
 
 class Zones {
  public:
-  void clear() { list_.clear(); }
+  void clear() {
+    list_.clear();
+    fields_.clear();
+  }
   void add(const Rect& r, int id) { list_.push_back({r, id}); }
+  // A text field: a zone, and also a stop for Tab. The stops are kept whole, also the ones clip() drops
+  // (a field scrolled out of view is still reached with Tab).
+  void add_field(const Rect& r, int id) {
+    add(r, id);
+    fields_.push_back({r, id});
+  }
   // La zona en (x, y): la última agregada está arriba. 0 si no hay ninguna.
   int hit(int x, int y) const;
   const Zone* find(int id) const;
@@ -32,9 +42,21 @@ class Zones {
   // quedaron afuera se sacan, así no se clickea lo que no se ve.
   void clip(size_t from, const Rect& view);
 
+  // Tab / Shift+Tab: the field after (or before) `current` in the order they were drawn, going round at
+  // the ends; from no field (or one not in the list), the first (or the last). Only the ones `ok` takes,
+  // if given. 0 if there is none.
+  int next_field(int current, bool back, const std::function<bool(int)>& ok = nullptr) const;
+  // Where a field was drawn, whole (not clipped). nullptr if it was not drawn.
+  const Zone* field(int id) const;
+
  private:
   std::vector<Zone> list_;
+  std::vector<Zone> fields_;
 };
+
+// How much to move a scroll offset (positive: further down) so that `r` shows inside `view`, with
+// `margin` to spare. 0 if it already shows.
+float scroll_to_show(const Rect& r, const Rect& view, float margin);
 
 // Lo que hace falta para dibujar un cuadro: dónde, con qué colores, dónde anotar las zonas y cuál
 // está bajo el mouse.

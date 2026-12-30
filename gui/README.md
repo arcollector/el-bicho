@@ -61,6 +61,8 @@ Widgets de `Gui` (en `widgets.h`):
 
 `Zones` guarda las zonas del cuadro: `hit(x, y)` da la de arriba de todo; `clip(desde, vista)` saca las que quedaron fuera de una parte con scroll.
 
+Tab entre campos: `field` anota cada campo también como parada de Tab, en el orden en que se dibujó, aunque después quede fuera de la vista. `next_field(actual, para_atrás, filtro)` da el siguiente o el anterior (y da la vuelta), `field(id)` dónde se dibujó entero, y `scroll_to_show(rect, vista, margen)` cuánto mover el scroll para que se vea. El programa decide qué hacer al cambiar de campo (por ejemplo, guardar).
+
 ## Lo que no está (todavía)
 
 - **Widgets que pide un IDE:** barra de menú, barras de scroll, divisores entre paneles, lista con selección y editor de código.

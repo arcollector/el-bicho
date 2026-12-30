@@ -1761,22 +1761,17 @@ class App : public WindowHandler {
   // Tab / Shift+Tab in settings: the next / previous text field, in the order they are on screen (only the
   // ones showing), with its text selected, scrolled into view. Leaving a field saves it, as a click would.
   void tab_settings(bool back) {
-    const std::vector<AppData::FieldSpot>& order = data_.settings_fields;
-    if (order.empty()) return;
-    int n = (int)order.size(), i = -1;
-    for (int k = 0; k < n; ++k)
-      if (order[k].zone == state_.focus) i = k;
-    int next = i < 0 ? (back ? n - 1 : 0) : (i + (back ? n - 1 : 1)) % n;
-    Rect r = order[next].r;  // copied: set_focus can redraw, and that refills the list
-    set_focus(order[next].zone);
+    // The settings screen draws only settings fields, but the column can have the chat title being renamed.
+    auto ok = [](int z) { return z != Z_PROMPT && z != Z_FIELD_CHAT; };
+    int next = ui_.zones_.next_field(state_.focus, back, ok);
+    if (!next) return;
+    bool first = next == ui_.zones_.next_field(0, false, ok);
+    const Zone* fz = ui_.zones_.field(next);
+    Rect r = fz ? fz->r : Rect{};  // copied: set_focus can redraw, and that refills the zones
+    set_focus(next);
     if (TextEdit* f = focused_field()) f->select_all();
-    if (const Zone* v = ui_.zone(Z_SETTINGS_VIEW)) {
-      constexpr int kMargin = 24;
-      if (next == 0) data_.settings_scroll = 0;  // the first field: the top of settings, its title too
-      else if (r.y < v->r.y + kMargin) data_.settings_scroll -= (float)(v->r.y + kMargin - r.y);
-      else if (r.y + r.h > v->r.y + v->r.h - kMargin)
-        data_.settings_scroll += (float)(r.y + r.h - (v->r.y + v->r.h - kMargin));
-    }
+    if (first) data_.settings_scroll = 0;  // the first field: the top of settings, its title too
+    else if (const Zone* v = ui_.zone(Z_SETTINGS_VIEW); v && fz) data_.settings_scroll += scroll_to_show(r, v->r, 24);
     window_invalidate();
   }
 
