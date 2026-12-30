@@ -13,6 +13,9 @@
   let wrap;
   let player = null;
   let ready = false;
+  // The YouTube player loads on the first play: until then, the first video's picture (the player is
+  // heavy, and the page opens with a ready-made playlist on screen).
+  let started = $state(false);
 
   const tracks = $derived(answer.tracks);
   const num = (i) => String(i + 1).padStart(2, '0');
@@ -24,6 +27,7 @@
     cur = i;
     await loadYouTubeApi();
     if (!player) {
+      started = true;
       // YT.Player replaces the element it gets: give it its own child so it never touches what Svelte owns.
       const el = document.createElement('div');
       wrap.append(el);
@@ -61,7 +65,8 @@
     answer;
     untrack(() => {
       blocked = new Set();
-      cue(0, false);
+      cur = 0;
+      if (player && ready) player.cueVideoById(tracks[0].yt);
     });
   });
 
@@ -99,7 +104,19 @@
   </div>
 
   <div class="rounded-xl overflow-hidden border border-dark-outline-variant bg-dark-surface-container-lowest">
-    <div bind:this={wrap} class="aspect-video w-full bg-dark-surface-container-lowest"></div>
+    <div bind:this={wrap} class="relative aspect-video w-full bg-dark-surface-container-lowest">
+      {#if !started && tracks[cur]}
+        <button type="button" onclick={() => cue(cur, true)} aria-label={t('play')} title={t('play')}
+          class="group absolute inset-0 w-full h-full cursor-pointer">
+          <img src="https://i.ytimg.com/vi/{encodeURIComponent(tracks[cur].yt)}/hqdefault.jpg" alt="" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity duration-state-change">
+          <span class="absolute inset-0 flex items-center justify-center">
+            <span class="w-16 h-16 rounded-full bg-dark-primary text-dark-on-primary inline-flex items-center justify-center shadow-lg">
+              <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">play_arrow</span>
+            </span>
+          </span>
+        </button>
+      {/if}
+    </div>
     <div class="px-3.5 py-2.5 bg-dark-surface-container border-t border-dark-outline-variant flex items-center justify-between gap-gutter-md">
       <div class="flex items-center gap-gutter-sm min-w-0">
         <span class="material-symbols-outlined text-body-md text-dark-primary shrink-0" aria-hidden="true">equalizer</span>

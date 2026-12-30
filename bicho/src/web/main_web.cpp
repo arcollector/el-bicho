@@ -1,6 +1,6 @@
 // bicho-web: the web bicho's server (Linux, on the VPS, behind Caddy).
 //   bicho-web build discogs_YYYYMMDD_masters.xml.gz [..._releases.xml.gz] [..._artists.xml.gz] web.db
-//   bicho-web ask   [--db web.db] [--ini bicho.ini] [--model provider:model] [--lang en] "request"
+//   bicho-web ask   [--db web.db] [--ini bicho.ini] [--model provider:model] [--lang en] [--out answer.json] "request"
 //   bicho-web eval  [--db web.db] [--ini bicho.ini] [--model ...] [--jobs 4] [--out eval-out.txt] web/eval.txt
 //   bicho-web serve [--db web.db] [--ini bicho.ini] [--model ...] [--port 8080] [--host 127.0.0.1]
 //                   [--public folder] [--log web-log.db] [--per-ip 3] [--cap-usd 5] [--busy 8]
@@ -168,7 +168,7 @@ int cmd_build(const Opts& o) {
 
 int cmd_ask(const Opts& o) {
   if (o.rest.size() != 1) {
-    std::fprintf(stderr, "usage: bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] [--lang en] \"request\"\n");
+    std::fprintf(stderr, "usage: bicho-web ask [--db web.db] [--ini bicho.ini] [--model p:m] [--lang en] [--out answer.json] \"request\"\n");
     return 2;
   }
   LlmConfig llm = make_llm(o);
@@ -188,6 +188,11 @@ int cmd_ask(const Opts& o) {
                 t.yt.c_str());
   }
   if (!a.tracks.empty()) std::printf("\n%s\n", youtube_list_url(a.tracks).c_str());
+  // --out: the answer as the page gets it (for the page's ready-made examples).
+  if (!o.out.empty() && a.ok && !write_file_atomic(o.out, answer_json(a).dump())) {
+    std::fprintf(stderr, "can't write %s\n", o.out.c_str());
+    return 1;
+  }
   return a.ok ? 0 : 1;
 }
 
@@ -441,6 +446,9 @@ struct Server {
     // whether it is a phone and whether it is the installed app.
     exec("CREATE TABLE IF NOT EXISTS visits(at INTEGER, visitor TEXT, ref TEXT, mobile INTEGER, app INTEGER)");
     exec("CREATE INDEX IF NOT EXISTS visits_at ON visits(at)");
+    // Each time a ready-made example is tapped on the page (they cost no LLM, so they are not in asks).
+    exec("CREATE TABLE IF NOT EXISTS examples(at INTEGER, visitor TEXT, q TEXT)");
+    exec("CREATE INDEX IF NOT EXISTS examples_at ON examples(at)");
     // Requests bounced before the LLM: by the limit, overload, the page switched off or the money cap.
     exec("CREATE TABLE IF NOT EXISTS bounces(at INTEGER, visitor TEXT, q TEXT, reason TEXT)");
     exec("CREATE INDEX IF NOT EXISTS bounces_at ON bounces(at)");
@@ -605,6 +613,25 @@ struct Server {
         Stmt(log, "INSERT INTO visits(at, visitor, ref, mobile, app) VALUES(?1, ?2, ?3, ?4, ?5)")
             .bind(1, now).bind(2, v).bind(3, ref).bind(4, in["mobile"].boolean() ? 1 : 0)
             .bind(5, in["app"].boolean() ? 1 : 0).run();
+    }
+    reply(fd, 200, "text/plain", "ok");
+  }
+
+  // A ready-made example tapped on the page. Up to 50 per visitor per day, like visits.
+  void example(int fd, const Request& r) {
+    Json in;
+    Json::parse(r.body, in);
+    std::string q = in["q"].is_string() ? in["q"].str() : "";
+    if (q.size() > 100) q.resize(100);
+    if (!o.admin_secret.empty() && gate_open(r)) return reply(fd, 200, "text/plain", "ok");  // the owner does not count
+    {
+      std::lock_guard<std::mutex> l(mu);
+      std::string v = visitor_of(r);
+      long long now = (long long)std::time(nullptr);
+      Stmt n(log, "SELECT count(*) FROM examples WHERE visitor = ?1 AND at >= ?2");
+      n.bind(1, v).bind(2, (now / 86400) * 86400);
+      if (n.row() && n.i(0) < 50)
+        Stmt(log, "INSERT INTO examples(at, visitor, q) VALUES(?1, ?2, ?3)").bind(1, now).bind(2, v).bind(3, q).run();
     }
     reply(fd, 200, "text/plain", "ok");
   }
@@ -1314,6 +1341,7 @@ struct Server {
     }
     if (r.method == "POST" && r.path == "/api/ask") ask(fd, r);
     else if (r.method == "POST" && r.path == "/api/hi") hi(fd, r);
+    else if (r.method == "POST" && r.path == "/api/example") example(fd, r);
     else if ((r.path == "/admin" || starts_with(r.path, "/admin/") || starts_with(r.path, "/api/admin/")) && gate(fd, r)) {
     } else if (starts_with(r.path, "/api/admin/")) admin(fd, r);
     else if (r.method == "GET" && r.path == "/api/health") reply(fd, 200, "text/plain", "ok");

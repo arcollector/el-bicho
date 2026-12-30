@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte';
+  import { tick } from 'svelte';
   import Background from './lib/Background.svelte';
   import Result from './lib/Result.svelte';
   import InstallBanner from './lib/InstallBanner.svelte';
@@ -15,6 +15,39 @@
   let busy = false;
   let lastQ = '';
   let input;
+  let shown;  // the result box, scrolled to when a playlist is asked for
+
+  // Ready-made examples (public/examples/<lang>.json, made once with bicho-web ask --out): tapping
+  // one shows its playlist at once, without the LLM. The first one is on screen from the start.
+  let examples = $state({});        // request -> answer
+  let picked = $state('');         // the example on screen, if the playlist is one
+
+  function showExample(p, report) {
+    answer = examples[p];
+    picked = p;
+    view = 'result';
+    if (report) fetch('/api/example', { method: 'POST', body: JSON.stringify({ q: p }) }).catch(() => {});
+  }
+
+  $effect(() => {
+    const code = lang.code;
+    fetch('/examples/' + code + '.json')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        if (code !== lang.code) return;
+        examples = Object.fromEntries(list.map((e) => [e.q, e.answer]));
+        // On screen: nothing yet, or an example of the other language.
+        if (list.length && (!view || picked)) showExample(list[0].q, false);
+      })
+      .catch(() => {});
+  });
+
+  function preset(p) {
+    stopMic();
+    if (examples[p]) return showExample(p, true);
+    q = p;
+    ask(p);
+  }
 
   function showEmpty(icon, title, text, raw = '') {
     empty = { icon, title, text, raw };
@@ -50,8 +83,10 @@
     if (!text || busy) return;
     busy = true;
     lastQ = text;
+    picked = '';
     thinking = t('digging');
     view = 'thinking';
+    tick().then(() => shown?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     try {
       const r = await fetch('/api/ask', {
         method: 'POST',
@@ -111,7 +146,6 @@
     rec.start();
   }
 
-  onMount(() => input.focus());
 </script>
 
 <Background />
@@ -139,41 +173,18 @@
   <main class="w-full max-w-2xl mx-auto px-gutter-lg py-gutter-lg flex flex-col gap-gutter-xl">
     <section class="flex flex-col gap-gutter-md">
       <h1 class="font-headline text-headline-lg text-dark-on-surface text-balance">{t('headline')}</h1>
-
-      <form onsubmit={(e) => { e.preventDefault(); stopMic(); ask(q); }}
-        class="flex flex-col gap-gutter-sm bg-dark-surface-container-high border border-dark-outline-variant rounded-2xl p-3 focus-within:border-dark-primary transition-colors duration-state-change">
-        <label for="prompt" class="sr-only">{t('label')}</label>
-        <textarea id="prompt" bind:this={input} bind:value={q} rows="3" maxlength="500" autocomplete="off"
-          placeholder={listening ? t('listening') : t('placeholder')}
-          onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); stopMic(); ask(q); } }}
-          class="w-full border-0 bg-transparent text-dark-on-surface font-body text-body-lg placeholder:text-dark-on-surface-variant focus:ring-0 px-1 py-1 resize-none h-24 sm:h-16"></textarea>
-        <div class="flex items-center justify-between gap-gutter-sm">
-          {#if SR}
-            <button type="button" onclick={mic} aria-label={t('mic')} aria-pressed={listening} title={t('mic')}
-              class="w-10 h-10 rounded-xl border hover:text-dark-primary hover:border-dark-primary/60 inline-flex items-center justify-center shrink-0 transition-colors duration-state-change cursor-pointer {listening
-                ? 'bg-dark-primary-container text-dark-primary border-dark-primary'
-                : 'bg-dark-surface-container-low text-dark-on-surface-variant border-dark-outline-variant'}">
-              <span class="material-symbols-outlined text-title-md" aria-hidden="true">{listening ? 'graphic_eq' : 'mic'}</span>
-            </button>
-          {:else}
-            <span></span>
-          {/if}
-          <button type="submit" aria-label={t('build')} title={t('build')} class="w-10 h-10 rounded-xl bg-dark-primary text-dark-on-primary hover:opacity-90 inline-flex items-center justify-center shrink-0 transition-opacity duration-state-change cursor-pointer">
-            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
-          </button>
-        </div>
-      </form>
-
       <div class="flex flex-wrap items-center gap-gutter-sm">
         {#each t('presets') as p}
-          <button type="button" onclick={() => { stopMic(); q = p; ask(p); }}
-            class="px-3 py-1 rounded-full bg-dark-surface-container text-dark-on-surface-variant border border-dark-outline-variant hover:text-dark-on-surface font-mono text-mono-sm cursor-pointer transition-colors duration-state-change">{p}</button>
+          <button type="button" onclick={() => preset(p)} aria-pressed={p === picked}
+            class="px-3 py-1 rounded-full border font-mono text-mono-sm cursor-pointer transition-colors duration-state-change {p === picked
+              ? 'bg-dark-primary-container text-dark-primary border-dark-primary'
+              : 'bg-dark-surface-container text-dark-on-surface-variant border-dark-outline-variant hover:text-dark-on-surface'}">{p}</button>
         {/each}
       </div>
     </section>
 
     {#if view}
-      <section aria-label={t('playlist')} aria-live="polite" class="rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+      <section bind:this={shown} aria-label={t('playlist')} aria-live="polite" class="scroll-mt-4 rounded-xl border border-dark-outline-variant bg-dark-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
         {#if view === 'result' && answer}
           <Result {answer} />
         {:else if view === 'thinking'}
@@ -215,6 +226,32 @@
         {/if}
       </section>
     {/if}
+
+    <section class="flex flex-col gap-gutter-sm">
+      <label for="prompt" class="font-title text-title-md text-dark-on-surface">{t('own')}</label>
+      <form onsubmit={(e) => { e.preventDefault(); stopMic(); ask(q); }}
+        class="flex flex-col gap-gutter-sm bg-dark-surface-container-high border border-dark-outline-variant rounded-2xl p-3 focus-within:border-dark-primary transition-colors duration-state-change">
+                <textarea id="prompt" bind:this={input} bind:value={q} rows="3" maxlength="500" autocomplete="off"
+          placeholder={listening ? t('listening') : t('placeholder')}
+          onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); stopMic(); ask(q); } }}
+          class="w-full border-0 bg-transparent text-dark-on-surface font-body text-body-lg placeholder:text-dark-on-surface-variant focus:ring-0 px-1 py-1 resize-none h-24 sm:h-16"></textarea>
+        <div class="flex items-center justify-between gap-gutter-sm">
+          {#if SR}
+            <button type="button" onclick={mic} aria-label={t('mic')} aria-pressed={listening} title={t('mic')}
+              class="w-10 h-10 rounded-xl border hover:text-dark-primary hover:border-dark-primary/60 inline-flex items-center justify-center shrink-0 transition-colors duration-state-change cursor-pointer {listening
+                ? 'bg-dark-primary-container text-dark-primary border-dark-primary'
+                : 'bg-dark-surface-container-low text-dark-on-surface-variant border-dark-outline-variant'}">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">{listening ? 'graphic_eq' : 'mic'}</span>
+            </button>
+          {:else}
+            <span></span>
+          {/if}
+          <button type="submit" aria-label={t('build')} title={t('build')} class="w-10 h-10 rounded-xl bg-dark-primary text-dark-on-primary hover:opacity-90 inline-flex items-center justify-center shrink-0 transition-opacity duration-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </button>
+        </div>
+      </form>
+    </section>
   </main>
 
   <footer class="w-full max-w-2xl mx-auto px-gutter-lg py-gutter-lg border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
