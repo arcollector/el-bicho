@@ -1537,6 +1537,14 @@ int cmd_browse(std::vector<std::string> args) {
   return 0;
 }
 
+// The player was closed and just started: wait until it has the list (status() hands it over).
+void wait_started(Player& p) {
+  for (int i = 0; i < 400 && p.starting(); ++i) {
+    p.status();
+    sleep_ms(100);
+  }
+}
+
 int cmd_search(std::vector<std::string> args, bool play) {
   bool enqueue = false;
   for (size_t i = 0; i < args.size(); ++i)
@@ -1578,6 +1586,7 @@ int cmd_search(std::vector<std::string> args, bool play) {
     std::printf("FAIL %s\n", err.empty() ? ("couldn't write " + m3u).c_str() : err.c_str());
     return 1;
   }
+  wait_started(*player);
   return 0;
 }
 
@@ -2216,6 +2225,7 @@ int cmd_navidrome(std::vector<std::string> args) {
     std::printf("FAIL %s\n", err.empty() ? ("couldn't write " + m3u).c_str() : err.c_str());
     return 1;
   }
+  wait_started(*player);
   std::printf("sent %zu songs to %s\n", items.size(), player->name());
   return 0;
 }

@@ -55,6 +55,9 @@ class Player {
   }
   // Salta a ese segundo del tema que suena (false: no suena nada o no se pudo).
   virtual bool seek(int sec) { (void)sec; return false; }
+  // The player was just started and the list has not reached it yet (status() hands it over when it can).
+  // A program that exits right after open() calls status() until this is false.
+  virtual bool starting() { return false; }
 };
 
 // `kind`: PLAYER_WINAMP o PLAYER_AUDACIOUS (core/config.h). `exe`: la ruta de ajustes.

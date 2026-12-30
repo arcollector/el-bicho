@@ -8,6 +8,7 @@
 #include "core/strutil.h"
 #include "os/fs.h"
 #include "os/process.h"
+#include "os/thread.h"
 #include "os/win32/utf16.h"
 #include "play/player.h"
 #include "scan/library.h"
@@ -45,18 +46,27 @@ class Winamp : public Player {
     // steals the focus from BiCHO and hangs if Winamp has a dialog open.
     // If it does not answer, another winamp.exe would not reach it either: hung processes pile up.
     if (HWND h = window()) {
+      {
+        Lock l(mu_);
+        pending_.clear();
+      }
       if (send_playlist(h, playlist, enqueue)) return true;
       if (err) *err = t("player.winamp_stuck");
       return false;
     }
-    std::vector<std::string> args;
-    if (enqueue) args.push_back("/ADD");
-    args.push_back(playlist);
+    // Closed: Winamp starts empty-handed and the list goes by messages once its window answers (status(),
+    // from the monitor). Given on the command line, some Winamps (the one on 98) take the .m3u8 for a
+    // track: "bicho", 0:00.
     std::string e;
-    if (!spawn_process(exe_, args, &e)) {
+    if (!spawn_process(exe_, {}, &e)) {
       if (err) *err = t("player.not_found", {{"path", exe_}, {"error", e}});
       return false;
     }
+    Lock l(mu_);
+    pending_ = playlist;
+    pending_enqueue_ = enqueue;
+    pending_until_ = GetTickCount() + kStartMs;
+    seen_at_ = 0;
     return true;
   }
 
@@ -81,6 +91,7 @@ class Winamp : public Player {
   NowPlaying status() override {
     NowPlaying np;
     HWND h = window();
+    deliver(h);
     if (!h) return np;
     np.running = true;
     LRESULT st = ipc(h, 0, IPC_ISPLAYING);
@@ -108,7 +119,16 @@ class Winamp : public Player {
     return ipc(h, (WPARAM)((pct * 255 + 50) / 100), IPC_SETVOLUME) >= 0;
   }
 
+  bool starting() override {
+    Lock l(mu_);
+    return !pending_.empty();
+  }
+
   bool jump(int index) override {
+    {
+      Lock l(mu_);
+      if (!pending_.empty()) return false;  // its own old list is still there
+    }
     HWND h = window();
     if (!h || index < 0 || ipc(h, 0, IPC_GETLISTLENGTH) <= index) return false;
     ipc(h, (WPARAM)index, IPC_SETPLAYLISTPOS);
@@ -182,6 +202,30 @@ class Winamp : public Player {
 
  private:
   HWND window() const { return FindWindowA("Winamp v1.x", nullptr); }
+
+  // The list for the Winamp that was just started: a while after its window shows up (it is still loading
+  // its own list then) and answers, by messages.
+  void deliver(HWND h) {
+    std::string playlist;
+    bool enqueue = false;
+    {
+      Lock l(mu_);
+      if (pending_.empty()) return;
+      DWORD now = GetTickCount();
+      if ((LONG)(now - pending_until_) > 0) {  // it never came up
+        pending_.clear();
+        return;
+      }
+      if (!h) return;
+      if (!seen_at_) seen_at_ = now ? now : 1;
+      if (now - seen_at_ < kSettleMs || ipc(h, 0, IPC_GETVERSION) < 0) return;
+      playlist = pending_;
+      enqueue = pending_enqueue_;
+    }
+    if (!send_playlist(h, playlist, enqueue)) return;  // tried again on the next status
+    Lock l(mu_);
+    if (pending_ == playlist) pending_.clear();
+  }
 
   // Replace: clear, add the .m3u8 (Winamp expands it) and start from the first.
   bool send_playlist(HWND h, const std::string& playlist, bool enqueue) {
@@ -335,6 +379,12 @@ class Winamp : public Player {
   }
 
   std::string exe_;
+  static constexpr DWORD kStartMs = 30000;  // how long a starting Winamp gets to show its window
+  static constexpr DWORD kSettleMs = 1500;  // from its window to sending it the list
+  Mutex mu_;                                // pending_: open() on the window's thread, status() on the monitor's
+  std::string pending_;                     // the list for the Winamp that is starting ("" = none)
+  bool pending_enqueue_ = false;
+  DWORD pending_until_ = 0, seen_at_ = 0;
 };
 
 }  // namespace
