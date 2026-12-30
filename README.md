@@ -120,11 +120,13 @@ Detalles en [`bicho/plan.md`](bicho/plan.md) y [`bicho/features.md`](bicho/featu
 
 | Carpeta | Qué es |
 |---|---|
-| [`gui/`](gui/) | Librería de widgets propia (`gui.dll` / `libgui.so`): lienzo, fuentes, texto, campos, botones, pestañas. No sabe nada del bicho ([README](gui/README.md)). |
+| [`gui/`](gui/) | Submódulo: la librería de widgets propia (`gui.dll` / `libgui.so`), en su propio repo, [shittyware/gui](https://github.com/shittyware/gui) (MIT). Lienzo, fuentes, texto, campos, botones, Tab. No sabe nada del bicho ([README](gui/README.md)). |
 | [`bicho/`](bicho/) | El bicho de escritorio y el server de bicho.fm (`bicho/src/web/`), que comparten el JSON, el SQLite, el HTTPS y el cliente del LLM. |
 | [`web/`](web/) | El frente de bicho.fm: la página, el panel y la prueba fija. |
 
 `gui/` nunca usa nada de `bicho/`.
+
+Como `gui/` es un submódulo, el repo se clona con `git clone --recursive` (o, ya clonado, `git submodule update --init`). Los cambios a la gui se hacen en su repo; después, en este, `git -C gui pull` y commit de `gui`.
 
 En la raíz:
 
@@ -145,7 +147,7 @@ Solo hace falta Docker. Desde la raíz:
 ./build.sh linux       # BiCHO Desktop para Linux (desarrollo): out/linux
 ./build.sh dist-linux  # Linux para entregar, 32 y 64 bits: out/dist
 ./build.sh test        # autotests del bicho
-./build.sh demo        # catálogo de widgets: out/xp/gui-demo.exe y out/linux/gui-demo
+./build.sh demo        # catálogo de widgets: out/xp/gui-demo.exe y out/linux/gui-demo (con gui-demo-fonts/ al lado)
 
 ./build.sh web         # el server de bicho.fm: out/linux/bicho-web
 ./build.sh front       # la página y el panel: web/public

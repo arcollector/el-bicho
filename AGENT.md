@@ -11,6 +11,8 @@ En la raíz quedan las cosas de todos: `CMakeLists.txt` (compila los dos proyect
 
 `gui/` nunca incluye nada de `bicho/`. El bicho usa `gui` como cualquier otro programa.
 
+`gui/` es un submódulo (github.com/shittyware/gui, MIT, en inglés y sin mencionar al bicho). Los cambios a la gui se commitean y pushean en su repo (copia de trabajo: C:\Users\martin\shittyware\gui); después, acá, `git -C gui pull` y commit de `gui`. Nunca commitear un puntero a un commit de la gui que no esté pusheado.
+
 ## Commits
 
 - Se commitea al terminar cada cosa, aunque después vengan más cambios. Push solo si se pide.

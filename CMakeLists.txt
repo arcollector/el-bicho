@@ -1,5 +1,5 @@
 # Monorepo: cada carpeta es un proyecto.
-#   gui/    los widgets (gui.dll / libgui.so), sin nada del bicho: se reusa en otros programas
+#   gui/    the widgets (gui.dll / libgui.so): a submodule, github.com/shittyware/gui
 #   bicho/  BiCHO
 # Todo lo compilado (.exe, .dll, .so) queda junto en la carpeta de compilación (out/xp, out/linux...),
 # así cada programa encuentra sus DLL al lado.
