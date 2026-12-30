@@ -69,6 +69,7 @@ bool program_exists(const std::string& p) {
   return false;
 }
 
+constexpr int kSavedMs = 2500;     // how long "saved" shows next to a settings section
 constexpr int kBlinkMs = 530;      // parpadeo del caret (el de Windows)
 constexpr int kDoubleClickMs = 500;
 constexpr int kAutoscrollMs = 30;  // mientras se arrastra una selección fuera de la vista
@@ -401,6 +402,7 @@ class App : public WindowHandler {
     SerialCheck c = serial_check(v);
     if (c == SerialCheck::Ok || (v.empty() && !cfg_.serial.empty())) {
       cfg_.serial = v;  // vacío: lo borró a mano
+      ++saves_;
       cfg_.save();
       data_.settings_err[SS_SERIAL].clear();
     } else {
@@ -826,8 +828,9 @@ class App : public WindowHandler {
     if (state_.focus == z) return;
     int old = state_.focus;
     state_.focus = z;
-    // Los campos de ajustes se guardan al salir de ellos; la clave se destapa al entrar.
-    if (old != Z_PROMPT && is_field_zone(old)) commit_field(old);
+    // Settings fields are saved on leaving them (Enter leaves too); a key is unmasked on entering.
+    data_.settings_unsaved = -1;
+    if (old != Z_PROMPT && is_field_zone(old)) commit_and_show(old);
     if (int ni = net_of_key_zone(z); ni >= 0) net_key_field(ni).set_text(net_key(ni));
     if (z == Z_FIELD_NDKEY) data_.navidrome_key.set_text(cfg_.navidrome_key);
     update_suggestion();
@@ -1152,6 +1155,10 @@ class App : public WindowHandler {
           window_invalidate();
         }
       }
+    }
+    if (data_.settings_saved >= 0 && t_ms >= saved_until_) {
+      data_.settings_saved = -1;
+      window_invalidate();
     }
     if (t_ms < blink_at_) return;
     // El timer puede ir más rápido que el parpadeo (CD girando): el caret cambia cada kBlinkMs.
@@ -1765,6 +1772,7 @@ class App : public WindowHandler {
       return;
     }
     EditAction a = f->key(e.key, e.mods);
+    if (a == EditAction::Changed || a == EditAction::Cut) mark_unsaved(state_.focus);
     switch (a) {
       case EditAction::Copy:
         clipboard_set(f->selected_text());
@@ -1788,7 +1796,8 @@ class App : public WindowHandler {
         } else if (state_.focus == Z_FIELD_CHAT) {
           set_focus(Z_PROMPT);  // al salir del campo se guarda el nombre
         } else if (state_.focus == Z_FIELD_SERIAL && locked_) {
-          activate_serial();  // malo: el campo sigue con el foco, para corregirlo
+          data_.settings_unsaved = -1;
+          commit_and_show(Z_FIELD_SERIAL);  // malo: el campo sigue con el foco, para corregirlo
         } else {
           set_focus(Z_NONE);
         }
@@ -1825,15 +1834,18 @@ class App : public WindowHandler {
     TextEdit* f = focused_field();
     if (!f) return;
     f->input_char(cp);
+    mark_unsaved(state_.focus);
     update_suggestion();
     wake_caret();
   }
 
   void paste(const std::string& text) {
     TextEdit* f = data_.field(paste_target_);
+    int zone = paste_target_;
     paste_target_ = Z_NONE;
     if (!f || text.empty()) return;
     f->paste(text);
+    if (zone == state_.focus) mark_unsaved(zone);
     update_suggestion();
     wake_caret();
   }
@@ -3243,9 +3255,57 @@ class App : public WindowHandler {
 
   // Solo guarda: cada campo valida lo suyo (Enter en uno no tiene que revisar todos los demás).
   void save_config() {
+    ++saves_;
     cfg_.save();
     scan_sources();
     monitor_.set_player(cfg_.player, cfg_.player_path[cfg_.player]);
+  }
+
+  // The settings section a text field belongs to (-1: not a settings field, or one with its own Enter, like
+  // "+ model").
+  static int settings_section(int zone) {
+    switch (zone) {
+      case Z_FIELD_PLAYER: return SS_PLAYER;
+      case Z_FIELD_OLLAMA:
+      case Z_FIELD_NVKEY:
+      case Z_FIELD_DSKEY:
+      case Z_FIELD_GOKEY:
+      case Z_FIELD_OAKEY:
+      case Z_FIELD_ORKEY: return SS_LLM;
+      case Z_FIELD_ROOTS:
+      case Z_FIELD_NDURL:
+      case Z_FIELD_NDKEY: return SS_ROOTS;
+      case Z_FIELD_SERIAL: return SS_SERIAL;
+      case Z_FIELD_LY_SIZE:
+      case Z_FIELD_LY_W:
+      case Z_FIELD_LY_H: return SS_LYRICS;
+      default: return -1;
+    }
+  }
+
+  // Typing in a settings field: its section says "Enter to save" until it is saved.
+  void mark_unsaved(int zone) {
+    int s = settings_section(zone);
+    if (s < 0 || data_.settings_unsaved == s) return;
+    data_.settings_unsaved = s;
+    if (data_.settings_saved == s) data_.settings_saved = -1;
+    window_invalidate();
+  }
+
+  // "saved" next to the section's title for a moment (unless it has an error: that one shows).
+  void show_saved(int sect) {
+    if (sect < 0 || !data_.settings_err[sect].empty()) return;
+    data_.settings_saved = sect;
+    saved_until_ = now_ms() + kSavedMs;
+    window_invalidate();
+  }
+
+  // Leaving a field, or Enter: it is saved, and the section shows that it was.
+  void commit_and_show(int zone) {
+    int before = saves_;
+    commit_field(zone);
+    if (saves_ != before) show_saved(settings_section(zone));
+    window_invalidate();
   }
 
   void commit_field(int zone) {
@@ -3318,11 +3378,16 @@ class App : public WindowHandler {
       case Z_FIELD_LY_H:
         commit_lyrics_number(zone);
         return;
-      case Z_FIELD_PLAYER:
-        cfg_.player_path[cfg_.player] = trim(data_.player_path.text());
-        save_config();
+      case Z_FIELD_PLAYER: {
+        std::string v = trim(data_.player_path.text());
+        data_.player_path.set_text(v);
+        if (v != cfg_.player_path[cfg_.player]) {
+          cfg_.player_path[cfg_.player] = v;
+          save_config();
+        }
         validate_player();
         return;
+      }
       case Z_FIELD_OLLAMA: {
         std::string v = trim(data_.ollama_url.text());
         bool changed = v != cfg_.ollama_url;
@@ -3402,6 +3467,7 @@ class App : public WindowHandler {
       cfg_.roots = pending_roots_;
       save_config();
       validate_roots();
+      show_saved(SS_ROOTS);
       load_library();
       show_index_stats();
       start_scan();  // de cero con la carpeta nueva
@@ -3491,7 +3557,7 @@ class App : public WindowHandler {
     if (!window_pick_folder(t("scan.pick_title"), cfg_.roots.empty() ? home_dir() : cfg_.roots[0], &out)) return false;
     if (state_.focus == Z_FIELD_ROOTS) set_focus(Z_NONE);
     data_.roots.set_text(out);
-    commit_field(Z_FIELD_ROOTS);
+    commit_and_show(Z_FIELD_ROOTS);
     window_invalidate();
     return true;
   }
@@ -4427,7 +4493,9 @@ class App : public WindowHandler {
       return;
     }
     data_.settings_err[SS_LYRICS].clear();
+    bool changed = v != (int)n;
     v = (int)n;
+    if (changed) ++saves_;
     if (!demo_) cfg_.save();
     apply_lyrics();
   }
@@ -4629,6 +4697,8 @@ class App : public WindowHandler {
   int mx_ = 0, my_ = 0;
   int paste_target_ = Z_NONE;
   double blink_at_ = 0;
+  int saves_ = 0;           // bicho.ini writes from settings: a field that changed something shows "saved"
+  double saved_until_ = 0;  // until when "saved" shows
   double spin_at_ = 0;          // último tick del giro del CD
   double last_click_t_ = 0;
   int last_click_x_ = 0, last_click_y_ = 0, last_click_z_ = 0, clicks_ = 0;

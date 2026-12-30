@@ -328,6 +328,8 @@ struct AppData {
   ScanView scan;
   NowView now;
   std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes
+  int settings_unsaved = -1;           // section whose field has an edit not saved yet: "Enter to save"
+  int settings_saved = -1;             // section just saved: "saved" for a moment
   std::string roots_confirm;           // "¿sacar D:lac_under del índice? enter / esc"
   // Voz a texto: los modelos en ajustes, y el micrófono del chat.
   struct VoiceRow {

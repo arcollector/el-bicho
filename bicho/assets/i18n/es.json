@@ -280,6 +280,8 @@
     "serial_label": "serial:",
     "player": "reproductor",
     "path": "ruta:",
+    "unsaved": "Enter para guardar",
+    "saved": "guardado",
     "no_path": "falta la ruta",
     "llm": "llm providers",
     "url": "url:",
