@@ -328,6 +328,8 @@ struct AppData {
   ScanView scan;
   NowView now;
   std::string settings_err[SS_COUNT];  // aviso corto al lado del título de cada sección de ajustes
+  struct FieldSpot { int zone; Rect r; };
+  std::vector<FieldSpot> settings_fields;  // every settings text field as drawn, also the ones scrolled out (for Tab)
   int settings_saved = -1;             // section just saved: "saved" for a moment
   std::string roots_confirm;           // "¿sacar D:lac_under del índice? enter / esc"
   // Voz a texto: los modelos en ajustes, y el micrófono del chat.

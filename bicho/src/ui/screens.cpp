@@ -2086,6 +2086,12 @@ struct Painter : Gui {
 
     cv.pop_clip();
     d.settings_h = y + d.settings_scroll - y_top;
+    // Tab needs the fields that are scrolled out too: keep them before the clip below drops them.
+    d.settings_fields.clear();
+    for (size_t i = first_zone; i < ui.zones_.size(); ++i) {
+      const Zone& z = ui.zones_.all()[i];
+      if (is_field_zone(z.id)) d.settings_fields.push_back({z.id, z.r});
+    }
     // Las zonas que quedaron fuera de la vista (con scroll) no se pueden clickear.
     ui.zones_.clip(first_zone, view);
     scrollbar(Rect{m.x + m.w + 14, m.y, 3, m.h}, total, m.h, d.settings_scroll);

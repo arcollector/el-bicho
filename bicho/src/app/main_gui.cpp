@@ -1761,25 +1761,21 @@ class App : public WindowHandler {
   // Tab / Shift+Tab in settings: the next / previous text field, in the order they are on screen (only the
   // ones showing), with its text selected, scrolled into view. Leaving a field saves it, as a click would.
   void tab_settings(bool back) {
-    std::vector<int> order;
-    for (const Zone& z : ui_.zones())
-      if (is_field_zone(z.id) && z.id != Z_PROMPT && z.id != Z_FIELD_CHAT && z.id != Z_FIELD_FOLDER &&
-          std::find(order.begin(), order.end(), z.id) == order.end())
-        order.push_back(z.id);
+    const std::vector<AppData::FieldSpot>& order = data_.settings_fields;
     if (order.empty()) return;
     int n = (int)order.size(), i = -1;
     for (int k = 0; k < n; ++k)
-      if (order[k] == state_.focus) i = k;
+      if (order[k].zone == state_.focus) i = k;
     int next = i < 0 ? (back ? n - 1 : 0) : (i + (back ? n - 1 : 1)) % n;
-    set_focus(order[next]);
+    Rect r = order[next].r;  // copied: set_focus can redraw, and that refills the list
+    set_focus(order[next].zone);
     if (TextEdit* f = focused_field()) f->select_all();
-    const Zone* z = ui_.zone(order[next]);
-    const Zone* v = ui_.zone(Z_SETTINGS_VIEW);
-    if (z && v) {
+    if (const Zone* v = ui_.zone(Z_SETTINGS_VIEW)) {
       constexpr int kMargin = 24;
-      if (z->r.y < v->r.y + kMargin) data_.settings_scroll -= (float)(v->r.y + kMargin - z->r.y);
-      else if (z->r.y + z->r.h > v->r.y + v->r.h - kMargin)
-        data_.settings_scroll += (float)(z->r.y + z->r.h - (v->r.y + v->r.h - kMargin));
+      if (next == 0) data_.settings_scroll = 0;  // the first field: the top of settings, its title too
+      else if (r.y < v->r.y + kMargin) data_.settings_scroll -= (float)(v->r.y + kMargin - r.y);
+      else if (r.y + r.h > v->r.y + v->r.h - kMargin)
+        data_.settings_scroll += (float)(r.y + r.h - (v->r.y + v->r.h - kMargin));
     }
     window_invalidate();
   }
@@ -1829,7 +1825,7 @@ class App : public WindowHandler {
         } else if (state_.focus == Z_FIELD_CHAT) {
           set_focus(Z_PROMPT);  // al salir del campo se guarda el nombre
         } else if (state_.focus == Z_FIELD_SERIAL && locked_) {
-          commit_and_show(Z_FIELD_SERIAL);  // malo: el campo sigue con el foco, para corregirlo
+          activate_serial();  // malo: el campo sigue con el foco, para corregirlo
         } else {
           set_focus(Z_NONE);
         }
@@ -3350,7 +3346,8 @@ class App : public WindowHandler {
         finish_rename(true);
         return;
       case Z_FIELD_SERIAL:
-        activate_serial();
+        // Leaving it untouched (Tab through it) checks nothing; "activate" and Enter do.
+        if (trim(data_.serial.text()) != cfg_.serial) activate_serial();
         return;
       case Z_FIELD_NDURL:
       case Z_FIELD_NDKEY: {
@@ -3451,9 +3448,11 @@ class App : public WindowHandler {
             for (const std::string& r : cfg_.roots) was = was || path_equal(n, r);
             added = added || !was;
           }
+          bool same = now.size() == cfg_.roots.size();
+          for (size_t i = 0; same && i < now.size(); ++i) same = now[i] == cfg_.roots[i];
           cfg_.roots = now;
           data_.roots.set_text(join_roots(cfg_.roots));
-          save_config();
+          if (!same) save_config();
           validate_roots();
           if (added) start_scan();  // la carpeta nueva se lee enseguida
           return;
