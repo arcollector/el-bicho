@@ -829,7 +829,6 @@ class App : public WindowHandler {
     int old = state_.focus;
     state_.focus = z;
     // Settings fields are saved on leaving them (Enter leaves too); a key is unmasked on entering.
-    data_.settings_unsaved = -1;
     if (old != Z_PROMPT && is_field_zone(old)) commit_and_show(old);
     if (int ni = net_of_key_zone(z); ni >= 0) net_key_field(ni).set_text(net_key(ni));
     if (z == Z_FIELD_NDKEY) data_.navidrome_key.set_text(cfg_.navidrome_key);
@@ -1772,7 +1771,6 @@ class App : public WindowHandler {
       return;
     }
     EditAction a = f->key(e.key, e.mods);
-    if (a == EditAction::Changed || a == EditAction::Cut) mark_unsaved(state_.focus);
     switch (a) {
       case EditAction::Copy:
         clipboard_set(f->selected_text());
@@ -1796,7 +1794,6 @@ class App : public WindowHandler {
         } else if (state_.focus == Z_FIELD_CHAT) {
           set_focus(Z_PROMPT);  // al salir del campo se guarda el nombre
         } else if (state_.focus == Z_FIELD_SERIAL && locked_) {
-          data_.settings_unsaved = -1;
           commit_and_show(Z_FIELD_SERIAL);  // malo: el campo sigue con el foco, para corregirlo
         } else {
           set_focus(Z_NONE);
@@ -1834,18 +1831,15 @@ class App : public WindowHandler {
     TextEdit* f = focused_field();
     if (!f) return;
     f->input_char(cp);
-    mark_unsaved(state_.focus);
     update_suggestion();
     wake_caret();
   }
 
   void paste(const std::string& text) {
     TextEdit* f = data_.field(paste_target_);
-    int zone = paste_target_;
     paste_target_ = Z_NONE;
     if (!f || text.empty()) return;
     f->paste(text);
-    if (zone == state_.focus) mark_unsaved(zone);
     update_suggestion();
     wake_caret();
   }
@@ -3281,15 +3275,6 @@ class App : public WindowHandler {
       case Z_FIELD_LY_H: return SS_LYRICS;
       default: return -1;
     }
-  }
-
-  // Typing in a settings field: its section says "Enter to save" until it is saved.
-  void mark_unsaved(int zone) {
-    int s = settings_section(zone);
-    if (s < 0 || data_.settings_unsaved == s) return;
-    data_.settings_unsaved = s;
-    if (data_.settings_saved == s) data_.settings_saved = -1;
-    window_invalidate();
   }
 
   // "saved" next to the section's title for a moment (unless it has an error: that one shows).

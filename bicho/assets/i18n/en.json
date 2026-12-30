@@ -280,7 +280,6 @@
     "serial_label": "serial:",
     "player": "player",
     "path": "path:",
-    "unsaved": "Enter to save",
     "saved": "saved",
     "no_path": "the path is missing",
     "llm": "llm providers",

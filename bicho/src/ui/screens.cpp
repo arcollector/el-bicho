@@ -1800,15 +1800,12 @@ struct Painter : Gui {
       } else if (!opts.empty()) {
         modes_w = modes(x + w, bl, opts, active, true, group);
       }
-      // In order: the roots question, an edit not saved yet, the section's error, "saved".
+      // In order: the roots question, the section's error, "saved".
       std::string msg;
       Color col = th.error;
       if (sect < 0) {
       } else if (sect == SS_ROOTS && !d.roots_confirm.empty()) {
         msg = d.roots_confirm;
-      } else if (sect == d.settings_unsaved) {
-        msg = t("settings.unsaved");
-        col = th.text2;
       } else if (!d.settings_err[sect].empty()) {
         msg = d.settings_err[sect];
       } else if (sect == d.settings_saved) {
