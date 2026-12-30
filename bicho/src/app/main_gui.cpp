@@ -1751,7 +1751,37 @@ class App : public WindowHandler {
       window_invalidate();
       return;
     }
+    if (e.key == KEY_TAB && state_.screen == Screen::Settings && !focused_field()) {
+      tab_settings((e.mods & KMOD_SHIFT) != 0);
+      return;
+    }
     if (focused_field()) key_to_field(e);
+  }
+
+  // Tab / Shift+Tab in settings: the next / previous text field, in the order they are on screen (only the
+  // ones showing), with its text selected, scrolled into view. Leaving a field saves it, as a click would.
+  void tab_settings(bool back) {
+    std::vector<int> order;
+    for (const Zone& z : ui_.zones())
+      if (is_field_zone(z.id) && z.id != Z_PROMPT && z.id != Z_FIELD_CHAT && z.id != Z_FIELD_FOLDER &&
+          std::find(order.begin(), order.end(), z.id) == order.end())
+        order.push_back(z.id);
+    if (order.empty()) return;
+    int n = (int)order.size(), i = -1;
+    for (int k = 0; k < n; ++k)
+      if (order[k] == state_.focus) i = k;
+    int next = i < 0 ? (back ? n - 1 : 0) : (i + (back ? n - 1 : 1)) % n;
+    set_focus(order[next]);
+    if (TextEdit* f = focused_field()) f->select_all();
+    const Zone* z = ui_.zone(order[next]);
+    const Zone* v = ui_.zone(Z_SETTINGS_VIEW);
+    if (z && v) {
+      constexpr int kMargin = 24;
+      if (z->r.y < v->r.y + kMargin) data_.settings_scroll -= (float)(v->r.y + kMargin - z->r.y);
+      else if (z->r.y + z->r.h > v->r.y + v->r.h - kMargin)
+        data_.settings_scroll += (float)(z->r.y + z->r.h - (v->r.y + v->r.h - kMargin));
+    }
+    window_invalidate();
   }
 
   void key_to_field(const WinEvent& e) {
@@ -1760,6 +1790,11 @@ class App : public WindowHandler {
     // Tab en el pedido, con "en tu colección: Backstreet Boys" abajo: completa la banda en el campo.
     if (e.key == KEY_TAB && state_.focus == Z_PROMPT) {
       if (complete_hint(*f)) window_invalidate();
+      return;
+    }
+    // Tab in settings goes to the next field (unless a model suggestion is showing: Tab takes it).
+    if (e.key == KEY_TAB && state_.screen == Screen::Settings && suggestion_.empty()) {
+      tab_settings((e.mods & KMOD_SHIFT) != 0);
       return;
     }
     // Tab, o → al final, aceptan el modelo sugerido.
