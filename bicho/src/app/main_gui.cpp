@@ -1902,8 +1902,7 @@ class App : public WindowHandler {
     data_.prompt.set_text(history_[p]);
   }
 
-  // Los íconos del pie de la respuesta k: copiarla, editar su pedido (vuelve al prompt; al mandarlo se
-  // rehace desde ahí) o borrar el pedido con su respuesta.
+  // Los íconos del pie del mensaje k: copiarlo o, en un pedido, volver a mandarlo.
   void msg_action(int k, int action) {
     Conversation* c = convo();
     if (!c || k < 0 || k >= (int)c->msgs.size()) return;
@@ -1924,22 +1923,7 @@ class App : public WindowHandler {
       send_prompt();
       data_.prompt.set_text(typed);
       window_invalidate();
-      return;
     }
-    int req = c->request_of(k);
-    if (action == FOOT_EDIT) {
-      if (req < 0) return;
-      edit_chat_uid_ = chat.uid;
-      edit_from_ = req;
-      data_.prompt.set_text(c->msgs[req].src);
-      data_.prompt_note = t("prompt.editing");
-      set_focus(Z_PROMPT);
-      return;
-    }
-    // Borrar: el pedido y todas las partes de su respuesta.
-    int from = req >= 0 ? req : k, to = c->answer_end(k);
-    remove_messages(chat, from, to);
-    cancel_edit();
   }
 
   // Saca los mensajes [from, to] del chat y de la base.

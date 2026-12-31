@@ -112,7 +112,7 @@ enum ZoneId {
   Z_CHAT_LIST = 850000,  // la lista de chats de la columna (fondo: la rueda la mueve)
   Z_CHAT_ROW,            // Z_CHAT_ROW + i: chat i de la columna
   Z_CHAT_ACT = 900000,   // Z_CHAT_ACT + CHAT_ACTIONS * chat + acción (fijar / renombrar / borrar / sí, borrar)
-  Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / editar / borrar)
+  Z_MSG_ACT = 1000000,   // Z_MSG_ACT + FOOT_ACTIONS * mensaje + acción (copiar / volver a mandar)
   Z_LIST_SHOW = 400000000,   // Z_LIST_SHOW + mensaje: "5 temas · 18:24" en la respuesta: esa lista, a la columna
   Z_TRACK_PLAY = 500000000,  // Z_TRACK_PLAY + 10000 * mensaje + tema: ese tema en la lista de la columna
 };
