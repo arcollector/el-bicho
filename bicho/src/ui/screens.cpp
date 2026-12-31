@@ -999,7 +999,9 @@ struct Painter : Gui {
     // Los temas: número, título (y el artista si es otro) y duración. Clic = suena desde ahí.
     section(t("album.tracks", {{"n", num((int64_t)a.tracks.size())}}));
     constexpr int kRow = 26;
-    float num_w = text_width(ui.mono_sm, "00") + SM;
+    float num_w = text_width(ui.mono_sm, "00");
+    for (const AlbumPanel::Track& t : a.tracks) num_w = std::max(num_w, text_width(ui.mono_sm, t.num));
+    num_w += SM;
     for (size_t i = 0; i < a.tracks.size(); ++i) {
       const AlbumPanel::Track& t = a.tracks[i];
       int z = Z_ALBUM_TRACK + (int)i;
