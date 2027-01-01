@@ -38,12 +38,16 @@ void demo_fill(AppData& d, const Ui& ui) {
   d.chats.clear();
   d.chats.resize(4);
 
-  // 0: el chat del mock, igual que el HTML.
-  d.chats[0].title = "as i lay dying / paredes";
+  // 0: el chat del mock, igual que el HTML. En inglés con --lang en (las capturas para afuera).
+  const bool en = i18n_lang() == "en";
+  d.chats[0].title = en ? "as i lay dying / walls" : "as i lay dying / paredes";
   Conversation& c0 = d.chats[0].convo;
-  c0.add(user("Quiero metalcore para romper las paredes, dame los mejores temas de As I Lay Dying."));
-  c0.add(bicho("Arm\xC3\xA9 5 cl\xC3\xA1sicos sin intros lentas. No ten\xC3\xA9s The Powerless Rise, "
-               "as\xC3\xAD que Parallels qued\xC3\xB3 afuera. Ya los ten\xC3\xA9s en la lista de la izquierda."));
+  c0.add(user(en ? "I want metalcore to tear the walls down, give me the best As I Lay Dying tracks."
+                 : "Quiero metalcore para romper las paredes, dame los mejores temas de As I Lay Dying."));
+  c0.add(bicho(en ? "I picked 5 classics with no slow intros. You don't have The Powerless Rise, so Parallels "
+                    "didn't make it. They're already in your list."
+                  : "Arm\xC3\xA9 5 cl\xC3\xA1sicos sin intros lentas. No ten\xC3\xA9s The Powerless Rise, "
+                    "as\xC3\xAD que Parallels qued\xC3\xB3 afuera. Ya los ten\xC3\xA9s en la lista de la izquierda."));
   Message t0 = tracks({"01 94 Hours \xE2\x80\x94 As I Lay Dying 03:11", "02 Confined \xE2\x80\x94 As I Lay Dying 03:12",
                        "03 Through Struggle \xE2\x80\x94 As I Lay Dying 03:58",
                        "04 Nothing Left \xE2\x80\x94 As I Lay Dying 03:43",
@@ -62,10 +66,14 @@ void demo_fill(AppData& d, const Ui& ui) {
   t0.gen_ms = 17250;
   t0.total_ms = 19400;
   c0.add(t0);
-  c0.add(user("Che, alto tema el que est\xC3\xA1 sonando, \xC2\xBF" "de d\xC3\xB3nde son estos forros?"));
-  Message b0 = bicho("Icon of Evil: death metal de Wroc\xC5\x82" "aw, Polonia (2011, antes se llamaban Evil). Sacado de tu "
-                     "carpeta y del .nfo de Locust Worship. Ten\xC3\xA9s dos discos m\xC3\xA1s de ellos y Vader / "
-                     "Decapitated.");
+  c0.add(user(en ? "Damn, this one slaps. Where are these guys from?"
+                 : "Che, alto tema el que est\xC3\xA1 sonando, \xC2\xBF" "de d\xC3\xB3nde son estos forros?"));
+  Message b0 = bicho(en ? "Icon of Evil: death metal from Wroc\xC5\x82" "aw, Poland (2011, they used to be called Evil). From "
+                          "your folder and the .nfo of Locust Worship. You have two more of their records, and Vader / "
+                          "Decapitated."
+                        : "Icon of Evil: death metal de Wroc\xC5\x82" "aw, Polonia (2011, antes se llamaban Evil). Sacado de tu "
+                          "carpeta y del .nfo de Locust Worship. Ten\xC3\xA9s dos discos m\xC3\xA1s de ellos y Vader / "
+                          "Decapitated.");
   b0.meta = "nvidia \xC2\xB7 qwen2.5 32B \xC2\xB7 23:44";
   b0.tokens = 212;
   b0.tokens_in = 9870;
