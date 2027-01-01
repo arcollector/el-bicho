@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BiCHO Desktop: chat with your music collection</title>
+<meta name="description" content="BiCHO is a chat window for your own MP3 and FLAC collection: ask for music, it builds the playlist and plays it in Winamp, Audacious or Navidrome. Windows 98 to 10 and Linux.">
+<link rel="icon" href="/favicon-48.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:#110e0b;color:#f3eee6;font:17px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+:root{--y:#ffe500;--mute:#a89f93;--card:#1c1814;--line:#2e2822}
+a{color:var(--y)}
+img{max-width:100%;display:block}
+.band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+mono,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+h1,h2,h3{margin:0;line-height:1.05;font-weight:900}
+h1{font-size:clamp(36px,5.4vw,56px);letter-spacing:-.01em}
+h2{font-size:clamp(28px,3.6vw,42px);margin-bottom:20px}
+h3{font-size:20px;font-weight:800;line-height:1.2}
+p{margin:0 0 14px;max-width:62ch}
+header.band{padding-bottom:0;background:radial-gradient(120% 80% at 80% 0%,#2a2208 0%,#110e0b 60%)}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:clamp(28px,4vw,48px)}
+.top img{width:52px;height:52px}
+.top b{font-size:26px;font-weight:900}
+.top span{color:var(--mute);font-size:15px;margin-left:auto}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,644px);gap:clamp(24px,4vw,56px);align-items:center;padding-bottom:clamp(36px,5vw,72px)}
+.pics{margin:0}
+.pics img{border-radius:14px;border:1px solid #3a3226;box-shadow:0 24px 60px -16px #000}
+.pics .c2{width:min(340px,58%);margin:-64px 0 0 auto;position:relative;margin-right:clamp(0px,3vw,32px)}
+.lead{font-size:clamp(18px,1.8vw,21px);color:#dcd4c8;margin-top:20px}
+.buy{display:inline-flex;align-items:center;gap:10px;margin-top:18px;background:var(--y);color:#110e0b;font-weight:900;font-size:18px;padding:14px 24px;border-radius:12px;text-decoration:none;min-height:44px}
+.buy:hover{filter:brightness(1.08)}.buy:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.note{color:var(--mute);font-size:15px;margin-top:12px}
+figcaption{color:var(--mute);font-size:14px;margin-top:12px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;counter-reset:s}
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+.step .ask{font-family:"IBM Plex Mono",monospace;font-size:15px;background:#0c0a08;border-radius:10px;padding:10px 12px;margin:14px 0 0;color:var(--y)}
+.step p{color:#cfc7bb;font-size:16px;margin:10px 0 0}
+.yellow{background:var(--y);color:#110e0b}
+.yellow h2{color:#110e0b}
+.runs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.os{display:flex;flex-direction:column;gap:10px}
+.os div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid #110e0b33;padding-bottom:10px;font-weight:800;font-size:20px}
+.os div span{font-weight:600;font-size:16px}
+.yellow p{color:#2a2410}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:26px 32px}
+.feat h3{color:var(--y);margin-bottom:8px}
+.feat p{color:#cfc7bb;font-size:16px}
+.widget{margin:36px 0 0;max-width:540px}
+.widget img{border-radius:16px;overflow:hidden}
+.price{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(22px,4vw,40px)}
+.price ul{margin:0;padding-left:20px;color:#cfc7bb}
+.price li{margin:4px 0}
+footer{color:var(--mute);font-size:14px;text-align:center}
+@media(max-width:820px){.hero,.runs,.price{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:minmax(0,1fr)}.top span{display:none}}
+@media print{.band{padding-block:24px}.pics img{box-shadow:none}body,.yellow{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="wrap">
+  <div class="top"><img src="/bicho.png" alt="The BiCHO face"><b>BiCHO</b><span>Desktop app · Windows and Linux</span></div>
+  <div class="hero">
+   <div>
+    <h1>Ask for music the way you'd ask a friend who owns every record</h1>
+    <p class="lead">BiCHO is a chat window for your own MP3 and FLAC collection. Tell it what you feel like hearing; it digs through your folders, builds the playlist and puts it on in Winamp, Audacious or Navidrome.</p>
+    <a class="buy" href="https://mosquita-software.itch.io/bicho">Try it free for 14 days</a>
+    <p class="note">On itch.io. One payment, no subscription.</p>
+   </div>
+   <figure class="pics">
+    <img src="chat-crop.png" width="644" height="262" alt="A chat: the user asks for the best As I Lay Dying tracks and BiCHO answers that it picked five classics and put them in the list">
+    <img class="c2" src="list-crop.png" width="340" height="300" alt="The resulting five-track list, sent to Winamp, with the first track playing">
+   </figure>
+  </div>
+ </div>
+</header>
+
+<section class="band">
+ <div class="wrap">
+  <h2>How it works</h2>
+  <div class="steps">
+   <div class="step"><h3>You ask</h3><p>Type or speak, like you would to a person. Moods, scenes, years, countries, "like this but not this".</p><div class="ask">something for a rainy day, like Katatonia but not Katatonia</div></div>
+   <div class="step"><h3>It looks through your collection</h3><p>It reads your tags, folder names and .nfo files, and checks Discogs and Wikipedia to know what each record really is.</p><div class="ask">3 records fit · Anathema, Novembers Doom, October Tide</div></div>
+   <div class="step"><h3>It plays</h3><p>The list goes straight to your player, replacing the queue or added to it. Then keep talking: "where are these guys from?"</p><div class="ask">in Winamp · 5 tracks · 18:24</div></div>
+  </div>
+ </div>
+</section>
+
+<section class="band yellow">
+ <div class="wrap runs">
+  <div>
+   <h2>Now it runs on Windows 98</h2>
+   <p>Tested on a real Windows 98 machine, not an emulator. The same .exe runs on 98, XP and 10, with nothing else to install. Secure connections are built into the program, so even an old PC can talk to the AI on its own.</p>
+   <p>If your music still lives on that old box next to Winamp, BiCHO can live there too. It needs an internet connection to reach the AI, unless you run one on your own network.</p>
+  </div>
+  <div class="os">
+   <div>Windows 98, XP, 10 <span>one 32-bit .exe · Winamp</span></div>
+   <div>Linux 64-bit <span>glibc 2.17 or newer · Audacious</span></div>
+   <div>Linux 32-bit <span>glibc 2.17 or newer · Audacious</span></div>
+   <div>Navidrome <span>play from your own server</span></div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>What else it does</h2>
+  <div class="feat">
+   <div><h3>Any AI you like</h3><p>Run it locally with Ollama, or use a key from NVIDIA, DeepSeek or OpenRouter. Pick the model per chat.</p></div>
+   <div><h3>Talk instead of typing</h3><p>Voice to text with Whisper on your own computer, or Google in the cloud.</p></div>
+   <div><h3>Album pages</h3><p>Click a record for its cover, tracks, format and the Wikipedia article, and play it from any track.</p></div>
+   <div><h3>Lyrics while it plays</h3><p>Follow the song line by line in a big, readable view.</p></div>
+   <div><h3>Chats that remember</h3><p>Each chat keeps its playlists. Go back to "rainy day" next month and it's all there.</p></div>
+   <div><h3>Any language</h3><p>Korean, Japanese, Chinese and symbols in titles show up right; BiCHO finds the characters in your system fonts.</p></div>
+  </div>
+  <figure class="widget">
+   <img src="widget-row.png" width="540" height="60" alt="The desktop widget: cover, song, playback buttons, volume, microphone and the BiCHO face">
+   <figcaption style="margin-top:10px">The desktop widget: what's playing, the buttons and the mic, always at hand. On Windows; not on 98 yet.</figcaption>
+  </figure>
+ </div>
+</section>
+
+<section class="band" style="padding-top:0">
+ <div class="wrap price">
+  <div>
+   <h2 style="margin-bottom:14px">Get BiCHO</h2>
+   <ul>
+    <li>14 days free, then one payment for a serial that stays yours.</li>
+    <li>Windows: installer or zip. Linux: 32 and 64-bit.</li>
+    <li>Your music files stay on your disk.</li>
+   </ul>
+  </div>
+  <a class="buy" href="https://mosquita-software.itch.io/bicho">mosquita-software.itch.io/bicho</a>
+ </div>
+</section>
+
+<footer class="band">BiCHO by Mosquita Software · <a href="https://bicho.fm">bicho.fm</a> for playlists on YouTube, in any browser</footer>
+
+</body>
+</html>
