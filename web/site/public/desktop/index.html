@@ -28,8 +28,9 @@ header.band{padding-bottom:0;background:radial-gradient(120% 80% at 80% 0%,#2a22
 .top b{font-size:26px;font-weight:900}
 .top span{color:var(--mute);font-size:15px;margin-left:auto}
 .home{display:flex;align-items:center;gap:14px;color:inherit;text-decoration:none}
-.back{font-size:15px;font-weight:800;text-decoration:none;border:1px solid #3a3128;border-radius:10px;padding:10px 14px}
-.back:hover{border-color:var(--y)}
+.back{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px;font-size:15px;font-weight:800;text-decoration:none}
+.back svg{width:18px;height:18px}
+.back:hover{text-decoration:underline}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,644px);gap:clamp(24px,4vw,56px);align-items:center;padding-bottom:clamp(36px,5vw,72px)}
 .pics{margin:0;position:relative}
 .app{background:#110e0b;border:1px solid #3a3226;border-radius:14px;box-shadow:0 24px 60px -16px #000}
@@ -102,7 +103,8 @@ footer{color:var(--mute);font-size:14px;text-align:center}
 
 <header class="band">
  <div class="wrap">
-  <div class="top"><a class="home" href="/"><img src="/bicho.png" alt=""><b>BiCHO</b></a><span>Desktop app · Windows and Linux</span><a class="back" href="/">bicho.fm</a></div>
+  <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>Go back to BiCHO.fm</a>
+  <div class="top"><a class="home" href="/"><img src="/bicho.png" alt=""><b>BiCHO</b></a><span>Desktop app · Windows and Linux</span></div>
   <div class="hero">
    <div>
     <h1>Ask for music the way you'd ask a friend who owns every record</h1>
