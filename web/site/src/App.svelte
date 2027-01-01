@@ -258,6 +258,7 @@
     <div class="flex flex-col gap-0.5">
       <span class="font-title text-title-md text-dark-on-surface">{t('foot_t')}</span>
       <span class="font-body text-body-sm text-dark-on-surface-variant">{t('foot')}</span>
+      <a href="/desktop" class="font-body text-body-sm text-dark-primary hover:underline w-fit">{t('foot_more')}</a>
     </div>
     <a href={ITCH} target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-md text-dark-on-surface hover:border-dark-primary transition-colors duration-state-change shrink-0">
       <span class="material-symbols-outlined text-body-sm text-dark-primary" aria-hidden="true">download</span>
