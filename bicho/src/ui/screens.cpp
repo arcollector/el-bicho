@@ -330,6 +330,13 @@ struct Painter : Gui {
   // rayita del tema arriba, el CD, "Artista — Tema" con el tiempo, los botones, el micrófono y el bicho.
   // Grabando: el borde amarillo, las barritas con tu voz y los segundos. Pasando a texto o contestando:
   // el bicho bailando, los tres puntitos y la ✕.
+  // Un pedazo `r` del widget pintado de `c`, sin salirse de sus esquinas redondeadas (las del borde, de 16).
+  void strip(const Rect& r, Color c) {
+    cv.push_clip(r);
+    cv.fill_round_rect(Rect{0, 0, cv.width(), cv.height()}, 16, c);
+    cv.pop_clip();
+  }
+
   void widget() {
     const int W = cv.width(), H = cv.height();
     const NowView& now = d.now;
@@ -338,9 +345,9 @@ struct Painter : Gui {
     bool busy = stt || d.thinking;
     cv.clear(th.sidebar);
 
-    // La rayita del tema (h-0.5), pegada arriba.
-    cv.fill_rect(Rect{0, 1, W, 2}, th.hover);
-    if (now.progress > 0) cv.fill_rect(Rect{0, 1, (int)std::round(W * std::min(1.0f, now.progress)), 2}, th.accent);
+    // La rayita del tema (h-0.5), pegada arriba y recortada por las esquinas redondeadas.
+    strip(Rect{0, 1, W, 2}, th.hover);
+    if (now.progress > 0) strip(Rect{0, 1, (int)std::round(W * std::min(1.0f, now.progress)), 2}, th.accent);
 
     constexpr int kPad = 14, kBtn = 36, kDisc = 42;
     const float cy = 2 + (H - 2) / 2.0f;
@@ -545,8 +552,8 @@ struct Painter : Gui {
     const float cx = W / 2.0f + 1;  // la rayita ocupa la izquierda
 
     // La rayita del tema, a la izquierda, de arriba hacia abajo.
-    cv.fill_rect(Rect{1, 0, 2, H}, th.hover);
-    if (now.progress > 0) cv.fill_rect(Rect{1, 0, 2, (int)std::round(H * std::min(1.0f, now.progress))}, th.accent);
+    strip(Rect{1, 0, 2, H}, th.hover);
+    if (now.progress > 0) strip(Rect{1, 0, 2, (int)std::round(H * std::min(1.0f, now.progress))}, th.accent);
 
     constexpr int kPad = 14, kBtn = 36, kDisc = 42;
     // Abajo de todo: el bicho y el micrófono.
