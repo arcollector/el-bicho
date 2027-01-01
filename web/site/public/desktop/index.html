@@ -28,9 +28,44 @@ header.band{padding-bottom:0;background:radial-gradient(120% 80% at 80% 0%,#2a22
 .top b{font-size:26px;font-weight:900}
 .top span{color:var(--mute);font-size:15px;margin-left:auto}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,644px);gap:clamp(24px,4vw,56px);align-items:center;padding-bottom:clamp(36px,5vw,72px)}
-.pics{margin:0}
-.pics img{border-radius:14px;border:1px solid #3a3226;box-shadow:0 24px 60px -16px #000}
-.pics .c2{width:min(340px,58%);margin:-64px 0 0 auto;position:relative;margin-right:clamp(0px,3vw,32px)}
+.pics{margin:0;position:relative}
+.app{background:#110e0b;border:1px solid #3a3226;border-radius:14px;box-shadow:0 24px 60px -16px #000}
+.chat{padding:20px 20px 18px;font-size:15px;line-height:1.5}
+.me{margin-left:auto;width:fit-content;max-width:80%;background:#231e19;border:1px solid #3a3128;border-radius:14px;padding:10px 16px;color:#f3eee6}
+.acts{display:flex;justify-content:flex-end;gap:10px;margin:6px 2px 18px;color:#8a8176}
+.acts svg,.meta svg{width:14px;height:14px}
+.bot{display:grid;grid-template-columns:40px minmax(0,1fr);gap:16px}
+.bot img{width:40px;height:40px;border-radius:50%;background:#1f1a15}
+.bot p{margin:0;color:#b9b0a4;max-width:none}
+.pill{display:inline-flex;align-items:center;gap:6px;margin-top:8px;border:1px solid #c9b400;background:#2a2406;color:var(--y);border-radius:8px;padding:3px 10px;font:500 13px "IBM Plex Mono",monospace}
+.pill svg{width:12px;height:12px}
+.meta{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:#8a8176;font:12.5px "IBM Plex Mono",monospace}
+.list{position:relative;width:min(340px,62%);margin:-56px clamp(0px,3vw,32px) 0 auto;background:#1c1713;padding:14px 12px 12px}
+.lh{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 10px;color:var(--y);font:500 13px "IBM Plex Mono",monospace}
+.lh span+span{display:flex;gap:4px}
+.lh i{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;background:#0c0a08;color:#8a8176;font-style:normal}
+.lh svg{width:12px;height:12px}
+.tr{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 8px;border-radius:8px}
+.tr b{font-weight:600;font-size:14.5px;color:#f3eee6;display:block;line-height:1.25}
+.tr small{font-size:13px;color:#a89f93}
+.tr em,.tr u{font:13px "IBM Plex Mono",monospace;color:#8a8176;font-style:normal;text-decoration:none}
+.tr.on{background:#3a3208;box-shadow:inset 2px 0 var(--y)}
+.tr.on b,.tr.on small,.tr.on em,.tr.on u{color:var(--y)}
+.wid{display:flex;align-items:center;gap:14px;height:60px;padding:0 12px 0 14px;background:#1a1612;border:1px solid #2e2822;border-radius:16px;position:relative;overflow:hidden;max-width:540px}
+.wid:before{content:"";position:absolute;left:0;top:1px;height:2px;width:100%;background:#2a241e}
+.wid:after{content:"";position:absolute;left:0;top:1px;height:2px;width:62%;background:var(--y)}
+.cd{flex:none;width:42px;height:42px;border-radius:50%;background:radial-gradient(circle,#110e0b 0 5px,#6b1a12 6px,#8a2418 60%,#4a120c 100%)}
+.song{flex:1;line-height:1.3;white-space:nowrap;overflow:hidden}
+.song b{display:block;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+.song small{font:12.5px "IBM Plex Mono",monospace;color:#8a8176}
+.ctl{display:flex;align-items:center;gap:12px;color:#a89f93;flex:none}
+.ctl svg{width:16px;height:16px}.ctl .pp{color:var(--y)}
+.vol{width:64px;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--y) 70%,#3a3128 70%);position:relative}
+.vol:after{content:"";position:absolute;left:70%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--y)}
+.box{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:#231e19;border:1px solid #2e2822;color:#a89f93}
+.box svg{width:16px;height:16px}.box img{width:28px;height:28px}
+.sep{width:1px;height:26px;background:#2e2822;flex:none}
+@media(max-width:560px){.vol,.sep{display:none}.song small{display:none}}
 .lead{font-size:clamp(18px,1.8vw,21px);color:#dcd4c8;margin-top:20px}
 .buy{display:inline-flex;align-items:center;gap:10px;margin-top:18px;background:var(--y);color:#110e0b;font-weight:900;font-size:18px;padding:14px 24px;border-radius:12px;text-decoration:none;min-height:44px}
 .buy:hover{filter:brightness(1.08)}.buy:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -57,7 +92,7 @@ figcaption{color:var(--mute);font-size:14px;margin-top:12px}
 .price li{margin:4px 0}
 footer{color:var(--mute);font-size:14px;text-align:center}
 @media(max-width:820px){.hero,.runs,.price{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:minmax(0,1fr)}.top span{display:none}}
-@media print{.band{padding-block:24px}.pics img{box-shadow:none}body,.yellow{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{.band{padding-block:24px}.app{box-shadow:none}body,.yellow{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -73,8 +108,23 @@ footer{color:var(--mute);font-size:14px;text-align:center}
     <p class="note">On itch.io. One payment, no subscription.</p>
    </div>
    <figure class="pics">
-    <img src="chat-crop.png" width="644" height="262" alt="A chat: the user asks for the best As I Lay Dying tracks and BiCHO answers that it picked five classics and put them in the list">
-    <img class="c2" src="list-crop.png" width="340" height="300" alt="The resulting five-track list, sent to Winamp, with the first track playing">
+    <div class="app chat" role="img" aria-label="A chat: the user asks for the best As I Lay Dying tracks and BiCHO answers that it picked five classics">
+     <div class="me">I want metalcore to tear the walls down, give me the best As I Lay Dying tracks.</div>
+     <div class="acts"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 9h10v12H9zM5 3h10v4H7v10H5z" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+     <div class="bot"><img src="/bicho.png" alt=""><div>
+      <p>I picked 5 classics with no slow intros. You don't have The Powerless Rise, so Parallels didn't make it. They're already in your list.</p>
+      <span class="pill"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg> 5 tracks · 18:24</span>
+      <div class="meta"><span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 9h10v12H9zM5 3h10v4H7v10H5z" fill="none" stroke="currentColor" stroke-width="2"/></svg></span></div>
+     </div></div>
+    </div>
+    <div class="app list" role="img" aria-label="The resulting five-track list, sent to Winamp, with the first track playing">
+     <div class="lh"><span>in Winamp · 5 tracks · 18:24</span><span><i><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></i><i><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></i></span></div>
+     <div class="tr on"><em>01</em><div><b>94 Hours</b><small>As I Lay Dying</small></div><u>03:11</u></div>
+     <div class="tr"><em>02</em><div><b>Confined</b><small>As I Lay Dying</small></div><u>03:12</u></div>
+     <div class="tr"><em>03</em><div><b>Through Struggle</b><small>As I Lay Dying</small></div><u>03:58</u></div>
+     <div class="tr"><em>04</em><div><b>Nothing Left</b><small>As I Lay Dying</small></div><u>03:43</u></div>
+     <div class="tr"><em>05</em><div><b>The Sound of Truth</b><small>As I Lay Dying</small></div><u>04:20</u></div>
+    </div>
    </figure>
   </div>
  </div>
@@ -119,7 +169,13 @@ footer{color:var(--mute);font-size:14px;text-align:center}
    <div><h3>Any language</h3><p>Korean, Japanese, Chinese and symbols in titles show up right; BiCHO finds the characters in your system fonts.</p></div>
   </div>
   <figure class="widget">
-   <img src="widget-row.png" width="540" height="60" alt="The desktop widget: cover, song, playback buttons, volume, microphone and the BiCHO face">
+   <div class="wid" role="img" aria-label="The desktop widget: cover, song, playback buttons, volume, microphone and the BiCHO face">
+    <span class="cd"></span>
+    <span class="song"><b>Icon of Evil — Locust Worship</b><small>02:14 / 03:38</small></span>
+    <span class="ctl"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg><span class="pp"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15 8a5 5 0 0 1 0 8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="vol"></span></span>
+    <span class="sep"></span>
+    <span class="box"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 4a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span class="box"><img src="/bicho.png" alt=""></span>
+   </div>
    <figcaption style="margin-top:10px">The desktop widget: what's playing, the buttons and the mic, always at hand. On Windows; not on 98 yet.</figcaption>
   </figure>
  </div>
